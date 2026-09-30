@@ -2,13 +2,15 @@ from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from ..services.document import DocumentService
 from ..models.document import Document
 from datetime import datetime, timezone
+from ..dependencies.documents import get_document_service
 
 router = APIRouter()
 
 
 @router.post("", tags=["documents"])
 async def upload_document(
-    document: UploadFile = File(...), document_service=Depends(DocumentService)
+    document: UploadFile = File(...),
+    document_service: DocumentService = Depends(get_document_service),
 ):
     name = document.filename
     if name is None or name == "":
