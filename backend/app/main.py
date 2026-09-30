@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from .models.echo_request import EchoRequest
+from .models.echo import EchoRequest, EchoResponse
 
 app = FastAPI()
 
@@ -9,6 +9,6 @@ def health_check():
     return {"status": "ok"}
 
 
-@app.post("/echo")
-def echo(request: EchoRequest):
-    return {"message": request.message}
+@app.post("/echo", response_model=EchoResponse)
+def echo(request: EchoRequest) -> EchoResponse:
+    return EchoResponse(message=request.message)
