@@ -12,3 +12,16 @@ class DocumentPage(BaseModel):
     document_name: str
     page_number: int
     text: str
+
+
+type DocumentPages = list[DocumentPage]
+
+
+class DocumentChunk(BaseModel):
+    document_name: str
+    page_number: int
+    chunk_index: int
+    text: str
+
+
+type DocumentChunks = list[DocumentChunk]

@@ -1,13 +1,13 @@
 from pypdf import PdfReader
 from io import BytesIO
-from ..models.document import Document, DocumentPage
+from ..models.document import Document, DocumentPage, DocumentPages
 
 
 class PdfExtractor:
-    def extract(self, document: Document) -> list[DocumentPage]:
+    def extract(self, document: Document) -> DocumentPages:
         stream = BytesIO(document.content)
         reader = PdfReader(stream=stream)
-        document_pages: list[DocumentPage] = []
+        document_pages: DocumentPages = []
         for page_number, page in enumerate(reader.pages, start=1):
             text_extracted = page.extract_text()
             document_pages.append(
