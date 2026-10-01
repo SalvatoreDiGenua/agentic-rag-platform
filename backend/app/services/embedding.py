@@ -4,6 +4,7 @@ from ..models.document import (
     DocumentChunkEmbedding,
     DocumentChunksEmbedding,
 )
+from collections.abc import Iterable
 
 
 class EmbeddingService:
@@ -11,15 +12,22 @@ class EmbeddingService:
     def __init__(self, embedding_model: TextEmbedding):
         self.embedding_model = embedding_model
 
+    def __get_embed_from_model(self, model: Iterable[Iterable[float]]) -> list[float]:
+        return [float(value) for value in list(model)[0]]
+
     def embed_document_chunks(
         self, document_chunks: DocumentChunks
     ) -> DocumentChunksEmbedding:
         embeddings: DocumentChunksEmbedding = []
+
         for chunk in document_chunks:
-            embedding = list(self.embedding_model.embed([chunk.text]))[0]
+            embedding = self.__get_embed_from_model(
+                self.embedding_model.embed([chunk.text])
+            )
+
             embeddings.append(
                 DocumentChunkEmbedding(
-                    embedding=[float(value) for value in embedding],
+                    embedding=embedding,
                     chunk=chunk,
                 )
             )
@@ -27,5 +35,4 @@ class EmbeddingService:
         return embeddings
 
     def embed_text(self, text: str) -> list[float]:
-        embedding = list(self.embedding_model.embed([text]))[0]
-        return [float(value) for value in embedding]
+        return self.__get_embed_from_model(self.embedding_model.embed([text]))
