@@ -28,6 +28,8 @@ class DocumentService:
     def process_document(self, document: Document) -> DocumentUploadResult:
         pages: DocumentPages = self.pdf_extractor_service.extract(document)
         chunks: DocumentChunks = self.chunking_service.chunk(pages)
-        embedding: DocumentChunksEmbedding = self.embedding_service.embed(chunks)
+        embedding: DocumentChunksEmbedding = (
+            self.embedding_service.embed_document_chunks(chunks)
+        )
         self.vector_repository.insert(embedding)
         return DocumentUploadResult(status="processed", document_name=document.name)
