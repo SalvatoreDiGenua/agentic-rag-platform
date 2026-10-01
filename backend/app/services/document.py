@@ -1,4 +1,9 @@
-from ..models.document import Document, DocumentPages, DocumentChunks
+from ..models.document import (
+    Document,
+    DocumentPages,
+    DocumentChunks,
+    DocumentChunksEmbedding,
+)
 from .pdf_extractor import PdfExtractorService
 from .chunking import ChunkingService
 from .embedding import EmbeddingService
@@ -19,4 +24,5 @@ class DocumentService:
     def process_document(self, document: Document):
         pages: DocumentPages = self.pdf_extractor_service.extract(document)
         chunks: DocumentChunks = self.chunking_service.chunk(pages)
-        return self.embedding_service.embed(chunks)
+        embedding: DocumentChunksEmbedding = self.embedding_service.embed(chunks)
+        return embedding

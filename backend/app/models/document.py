@@ -25,3 +25,11 @@ class DocumentChunk(BaseModel):
 
 
 type DocumentChunks = list[DocumentChunk]
+
+
+class DocumentChunkEmbedding(BaseModel):
+    embedding: list[float]
+    chunk: DocumentChunk
+
+
+type DocumentChunksEmbedding = list[DocumentChunkEmbedding]
