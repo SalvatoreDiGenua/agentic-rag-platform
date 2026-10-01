@@ -4,9 +4,7 @@ from abc import ABC, abstractmethod
 
 class VectorRepository(ABC):
     @abstractmethod
-    def insert(self, embeddings: DocumentChunksEmbedding) -> None:
-        pass
+    def insert(self, embeddings: DocumentChunksEmbedding) -> None: ...
 
     @abstractmethod
-    def search(self, embedding: list[float], top_k: int) -> DocumentRetrievedChunks:
-        pass
+    def search(self, embedding: list[float], top_k: int) -> DocumentRetrievedChunks: ...
