@@ -1,15 +1,43 @@
 from .retrieval import RetrievalService
 from .llm import LLMService
+from ..repositories.vector import VectorRepository
+from .embedding_visualization import EmbeddingVisualizationService
 from ..models.document import DocumentRetrievedChunks
 from ..models.chat import ChatResponse
+from ..services.embedding import EmbeddingService
 
 
 class ChatService:
-    def __init__(self, retrieval_service: RetrievalService, llm_service: LLMService):
+    def __init__(
+        self,
+        retrieval_service: RetrievalService,
+        embedding_service: EmbeddingService,
+        llm_service: LLMService,
+        vector_repository: VectorRepository,
+        visualization_service: EmbeddingVisualizationService,
+    ):
         self.retrieval_service = retrieval_service
+        self.embedding_service = embedding_service
         self.llm_service = llm_service
+        self.vector_repository = vector_repository
+        self.visualization_service = visualization_service
 
-    def chat(self, query: str, top_k: int) -> ChatResponse:
+    def __visualize_graph(self, query: str, retrieved_chunks: DocumentRetrievedChunks):
+        query_embedding = self.embedding_service.embed_text(query)
+        document_vectors = self.vector_repository.get_all()
+
+        coordinates = self.visualization_service.create_matrix_with_query(
+            document_vectors=document_vectors,
+            query_embedding=query_embedding,
+        )
+
+        self.visualization_service.plot(
+            coordinates=coordinates,
+            document_vectors=document_vectors,
+            retrieved_chunks=retrieved_chunks,
+        )
+
+    def chat(self, query: str, top_k: int, visualize: bool) -> ChatResponse:
         resources: DocumentRetrievedChunks = self.retrieval_service.retrieve(
             query=query, top_k=top_k
         )
@@ -19,6 +47,9 @@ class ChatService:
                 answer="Tra l'elenco dei documenti che mi hai fornito non ho trovato nessuna informazione sufficiente. Carica qualche altro documento e riprova",
                 resources=[],
             )
+
+        if visualize:
+            self.__visualize_graph(query, resources)
 
         system_prompt = """Sei un assistente che risponde alle domande utilizzando
         esclusivamente le informazioni presenti nel contesto fornito.

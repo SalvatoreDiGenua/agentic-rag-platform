@@ -3,6 +3,8 @@ from ..models.document import (
     DocumentChunksEmbedding,
     DocumentRetrievedChunk,
     DocumentRetrievedChunks,
+    DocumentVector,
+    DocumentVectors,
 )
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
@@ -88,3 +90,35 @@ class QdrantVectorRepository(VectorRepository):
             )
 
         return document_retrieved_chunks
+
+    def get_all(self) -> DocumentVectors:
+        document_vectors: DocumentVectors = []
+        offset = None
+
+        while True:
+            points, next_offset = self.client.scroll(
+                collection_name=self.collection_name,
+                offset=offset,
+                with_payload=True,
+                with_vectors=True,
+            )
+
+            for point in points:
+                if point.payload is None or point.vector is None:
+                    continue
+
+                document_vectors.append(
+                    DocumentVector(
+                        document_name=str(point.payload.get("document_name")),
+                        page_number=int(point.payload.get("page_number")),  # type: ignore
+                        chunk_index=int(point.payload.get("chunk_index")),  # type: ignore
+                        vector=list(point.vector),  # type: ignore
+                    )
+                )
+
+            if next_offset is None:
+                break
+
+            offset = next_offset
+
+        return document_vectors

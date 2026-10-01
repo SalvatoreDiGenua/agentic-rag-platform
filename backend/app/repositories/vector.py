@@ -1,4 +1,8 @@
-from ..models.document import DocumentChunksEmbedding, DocumentRetrievedChunks
+from ..models.document import (
+    DocumentChunksEmbedding,
+    DocumentRetrievedChunks,
+    DocumentVectors,
+)
 from abc import ABC, abstractmethod
 
 
@@ -8,3 +12,6 @@ class VectorRepository(ABC):
 
     @abstractmethod
     def search(self, embedding: list[float], top_k: int) -> DocumentRetrievedChunks: ...
+
+    @abstractmethod
+    def get_all(self) -> DocumentVectors: ...

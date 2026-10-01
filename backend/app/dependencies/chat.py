@@ -4,10 +4,27 @@ from .retrieval import get_retrieval_service
 from .llm import get_llm_service
 from ..services.retrieval import RetrievalService
 from ..services.llm import LLMService
+from ..repositories.vector import VectorRepository
+from .vector import get_vector_repository
+from ..services.embedding_visualization import EmbeddingVisualizationService
+from .embedding_visualization import get_embedding_visualization_service
+from ..services.embedding import EmbeddingService
+from .embedding import get_embedding_service
 
 
 def get_chat_service(
     retrieval_service: RetrievalService = Depends(get_retrieval_service),
+    embedding_service: EmbeddingService = Depends(get_embedding_service),
     llm_service: LLMService = Depends(get_llm_service),
+    vector_repository: VectorRepository = Depends(get_vector_repository),
+    visualization_service: EmbeddingVisualizationService = Depends(
+        get_embedding_visualization_service
+    ),
 ) -> ChatService:
-    return ChatService(retrieval_service=retrieval_service, llm_service=llm_service)
+    return ChatService(
+        retrieval_service=retrieval_service,
+        embedding_service=embedding_service,
+        llm_service=llm_service,
+        vector_repository=vector_repository,
+        visualization_service=visualization_service,
+    )

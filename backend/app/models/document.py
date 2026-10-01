@@ -49,3 +49,13 @@ class DocumentRetrievedChunk(BaseModel):
 
 
 type DocumentRetrievedChunks = list[DocumentRetrievedChunk]
+
+
+class DocumentVector(BaseModel):
+    document_name: str
+    page_number: int
+    chunk_index: int
+    vector: list[float]
+
+
+type DocumentVectors = list[DocumentVector]

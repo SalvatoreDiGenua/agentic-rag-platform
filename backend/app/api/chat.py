@@ -10,6 +10,7 @@ router = APIRouter()
 def chat(
     query: str,
     top_k: int = 10,
+    visualize: bool = False,
     chat_service: ChatService = Depends(get_chat_service),
 ) -> ChatResponse:
-    return chat_service.chat(query=query, top_k=top_k)
+    return chat_service.chat(query=query, top_k=top_k, visualize=visualize)
