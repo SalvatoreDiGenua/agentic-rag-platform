@@ -7,6 +7,7 @@ from ..models.document import (
 from .pdf_extractor import PdfExtractorService
 from .chunking import ChunkingService
 from .embedding import EmbeddingService
+from ..repositories.vector import VectorRepository
 
 
 class DocumentService:
@@ -16,13 +17,15 @@ class DocumentService:
         pdf_extractor_service: PdfExtractorService,
         chunking_service: ChunkingService,
         embedding_service: EmbeddingService,
-    ):
+        vector_repository: VectorRepository,
+    ) -> None:
         self.pdf_extractor_service = pdf_extractor_service
         self.chunking_service = chunking_service
         self.embedding_service = embedding_service
+        self.vector_repository = vector_repository
 
     def process_document(self, document: Document):
         pages: DocumentPages = self.pdf_extractor_service.extract(document)
         chunks: DocumentChunks = self.chunking_service.chunk(pages)
         embedding: DocumentChunksEmbedding = self.embedding_service.embed(chunks)
-        return embedding
+        self.vector_repository.insert(embedding)

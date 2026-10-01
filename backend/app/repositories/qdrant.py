@@ -1,0 +1,28 @@
+from .vector import VectorRepository
+from ..models.document import DocumentChunksEmbedding
+from qdrant_client import QdrantClient
+from qdrant_client.models import PointStruct
+import uuid
+
+
+class QdrantVectorRepository(VectorRepository):
+    def __init__(self, client: QdrantClient):
+        self.client = client
+
+    def insert(self, embeddings: DocumentChunksEmbedding) -> None:
+        vector_points: list[PointStruct] = []
+        for embedding in embeddings:
+            payload: dict[str, str | int] = {
+                "document_name": embedding.chunk.document_name,
+                "page_number": embedding.chunk.page_number,
+                "chunk_index": embedding.chunk.chunk_index,
+                "text": embedding.chunk.text,
+            }
+            vector_points.append(
+                PointStruct(
+                    id=str(uuid.uuid4()),
+                    vector=embedding.embedding,
+                    payload=payload,
+                )
+            )
+        self.client.upsert(collection_name="documents", points=vector_points)
