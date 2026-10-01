@@ -38,3 +38,14 @@ type DocumentChunksEmbedding = list[DocumentChunkEmbedding]
 class DocumentUploadResult(BaseModel):
     status: str
     document_name: str
+
+
+class DocumentRetrievedChunk(BaseModel):
+    document_name: str
+    page_number: int
+    chunk_index: int
+    text: str
+    score: float
+
+
+type DocumentRetrievedChunks = list[DocumentRetrievedChunk]

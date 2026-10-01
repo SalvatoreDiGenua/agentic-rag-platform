@@ -1,5 +1,9 @@
 from .vector import VectorRepository
-from ..models.document import DocumentChunksEmbedding
+from ..models.document import (
+    DocumentChunksEmbedding,
+    DocumentRetrievedChunk,
+    DocumentRetrievedChunks,
+)
 from qdrant_client import QdrantClient
 from qdrant_client.models import PointStruct
 import uuid
@@ -27,3 +31,29 @@ class QdrantVectorRepository(VectorRepository):
                 )
             )
         self.client.upsert(collection_name=self.collection_name, points=vector_points)
+
+    def search(self, embedding: list[float], top_k: int) -> DocumentRetrievedChunks:
+        document_retrieved_chunks: DocumentRetrievedChunks = []
+        result = self.client.query_points(
+            collection_name=self.collection_name,
+            query=embedding,
+            limit=top_k,
+            with_payload=True,
+            with_vectors=False,
+        )
+
+        for point in result.points:
+            if point.payload is None:
+                continue
+
+            document_retrieved_chunks.append(
+                DocumentRetrievedChunk(
+                    document_name=str(point.payload.get("document_name")),
+                    text=str(point.payload.get("text")),
+                    page_number=int(point.payload.get("page_number")),  # type: ignore
+                    chunk_index=int(point.payload.get("chunk_index")),  # type: ignore
+                    score=point.score,
+                )
+            )
+
+        return document_retrieved_chunks
