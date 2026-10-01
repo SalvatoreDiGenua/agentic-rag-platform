@@ -1,7 +1,8 @@
 from fastapi import FastAPI
-from .api import documents, health
+from .api import documents, health, retrieval
 
 app = FastAPI()
 
 app.include_router(health.router, prefix="/health")
 app.include_router(documents.router, prefix="/documents")
+app.include_router(retrieval.router, prefix="/retrieval")
