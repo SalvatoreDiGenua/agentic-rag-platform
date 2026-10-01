@@ -33,3 +33,8 @@ class DocumentChunkEmbedding(BaseModel):
 
 
 type DocumentChunksEmbedding = list[DocumentChunkEmbedding]
+
+
+class DocumentUploadResult(BaseModel):
+    status: str
+    document_name: str
