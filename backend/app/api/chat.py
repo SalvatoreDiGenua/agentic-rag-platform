@@ -9,7 +9,7 @@ router = APIRouter()
 @router.get("", tags=["chat"], response_model=ChatResponse)
 def chat(
     query: str,
-    top_k: int = 3,
+    top_k: int = 10,
     chat_service: ChatService = Depends(get_chat_service),
 ) -> ChatResponse:
     return chat_service.chat(query=query, top_k=top_k)

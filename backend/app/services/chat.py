@@ -35,6 +35,6 @@ class ChatService:
         {query}
         """
         answer = self.llm_service.generate(
-            system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.5
+            system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.3
         )
         return ChatResponse(query=query, answer=answer, resources=resources)
