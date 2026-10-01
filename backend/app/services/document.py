@@ -1,15 +1,22 @@
 from ..models.document import Document, DocumentPages, DocumentChunks
-from .pdf_extractor import PdfExtractor
+from .pdf_extractor import PdfExtractorService
 from .chunking import ChunkingService
+from .embedding import EmbeddingService
 
 
 class DocumentService:
 
-    def __init__(self, pdf_extractor: PdfExtractor, chunking_service: ChunkingService):
-        self.pdf_extractor = pdf_extractor
+    def __init__(
+        self,
+        pdf_extractor_service: PdfExtractorService,
+        chunking_service: ChunkingService,
+        embedding_service: EmbeddingService,
+    ):
+        self.pdf_extractor_service = pdf_extractor_service
         self.chunking_service = chunking_service
+        self.embedding_service = embedding_service
 
     def process_document(self, document: Document):
-        pages: DocumentPages = self.pdf_extractor.extract(document)
+        pages: DocumentPages = self.pdf_extractor_service.extract(document)
         chunks: DocumentChunks = self.chunking_service.chunk(pages)
-        return chunks
+        return self.embedding_service.embed(chunks)
