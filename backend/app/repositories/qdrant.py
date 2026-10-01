@@ -5,17 +5,38 @@ from ..models.document import (
     DocumentRetrievedChunks,
 )
 from qdrant_client import QdrantClient
-from qdrant_client.models import PointStruct
+from qdrant_client.models import Distance, PointStruct, VectorParams
 import uuid
 
 
 class QdrantVectorRepository(VectorRepository):
-    def __init__(self, client: QdrantClient, collection_name: str):
+    def __init__(
+        self,
+        client: QdrantClient,
+        collection_name: str,
+        vector_size: int,
+    ):
         self.client = client
         self.collection_name = collection_name
+        self.vector_size = vector_size
+
+        self.__ensure_collection()
+
+    def __ensure_collection(self) -> None:
+        if self.client.collection_exists(self.collection_name):
+            return
+
+        self.client.create_collection(
+            collection_name=self.collection_name,
+            vectors_config=VectorParams(
+                size=self.vector_size,
+                distance=Distance.COSINE,
+            ),
+        )
 
     def insert(self, embeddings: DocumentChunksEmbedding) -> None:
         vector_points: list[PointStruct] = []
+
         for embedding in embeddings:
             payload: dict[str, str | int] = {
                 "document_name": embedding.chunk.document_name,
@@ -23,6 +44,7 @@ class QdrantVectorRepository(VectorRepository):
                 "chunk_index": embedding.chunk.chunk_index,
                 "text": embedding.chunk.text,
             }
+
             vector_points.append(
                 PointStruct(
                     id=str(uuid.uuid4()),
@@ -30,10 +52,19 @@ class QdrantVectorRepository(VectorRepository):
                     payload=payload,
                 )
             )
-        self.client.upsert(collection_name=self.collection_name, points=vector_points)
 
-    def search(self, embedding: list[float], top_k: int) -> DocumentRetrievedChunks:
+        self.client.upsert(
+            collection_name=self.collection_name,
+            points=vector_points,
+        )
+
+    def search(
+        self,
+        embedding: list[float],
+        top_k: int,
+    ) -> DocumentRetrievedChunks:
         document_retrieved_chunks: DocumentRetrievedChunks = []
+
         result = self.client.query_points(
             collection_name=self.collection_name,
             query=embedding,
