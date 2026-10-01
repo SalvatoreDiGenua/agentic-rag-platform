@@ -1,7 +1,7 @@
 from fastapi import Depends
 from ..services.document import DocumentService
 from ..services.pdf_extractor import PdfExtractor
-from ..services.chunking_service import ChunkingService
+from ..services.chunking import ChunkingService
 from .chunking_service import get_chunking_service
 
 

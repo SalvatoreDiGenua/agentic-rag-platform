@@ -1,4 +1,4 @@
-from ..services.chunking_service import ChunkingService
+from ..services.chunking import ChunkingService
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 

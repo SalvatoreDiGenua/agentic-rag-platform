@@ -1,6 +1,6 @@
 from ..models.document import Document, DocumentPages, DocumentChunks
 from .pdf_extractor import PdfExtractor
-from .chunking_service import ChunkingService
+from .chunking import ChunkingService
 
 
 class DocumentService:
