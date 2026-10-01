@@ -3,7 +3,7 @@ from io import BytesIO
 from ..models.document import Document, DocumentPage, DocumentPages
 
 
-class PdfExtractor:
+class PdfExtractorService:
     def extract(self, document: Document) -> DocumentPages:
         stream = BytesIO(document.content)
         reader = PdfReader(stream=stream)
