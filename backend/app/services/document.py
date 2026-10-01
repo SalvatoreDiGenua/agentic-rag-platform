@@ -28,4 +28,4 @@ class DocumentService:
         pages: DocumentPages = self.pdf_extractor_service.extract(document)
         chunks: DocumentChunks = self.chunking_service.chunk(pages)
         embedding: DocumentChunksEmbedding = self.embedding_service.embed(chunks)
-        self.vector_repository.insert(embedding)
+        return self.vector_repository.insert(embedding)
