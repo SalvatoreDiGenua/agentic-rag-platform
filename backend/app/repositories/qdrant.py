@@ -1,7 +1,7 @@
 from .vector import VectorRepository
 from ..models.document import DocumentChunksEmbedding
 from qdrant_client import QdrantClient
-from qdrant_client.models import PointStruct, UpdateResult
+from qdrant_client.models import PointStruct
 import uuid
 
 
@@ -10,7 +10,7 @@ class QdrantVectorRepository(VectorRepository):
         self.client = client
         self.collection_name = collection_name
 
-    def insert(self, embeddings: DocumentChunksEmbedding) -> UpdateResult:  # type: ignore
+    def insert(self, embeddings: DocumentChunksEmbedding) -> None:
         vector_points: list[PointStruct] = []
         for embedding in embeddings:
             payload: dict[str, str | int] = {
@@ -26,6 +26,4 @@ class QdrantVectorRepository(VectorRepository):
                     payload=payload,
                 )
             )
-        return self.client.upsert(
-            collection_name=self.collection_name, points=vector_points
-        )
+        self.client.upsert(collection_name=self.collection_name, points=vector_points)
