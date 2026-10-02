@@ -84,6 +84,7 @@ def create_message(
         conversation_id=conversation_id,
         role="assistant",
         content=chat_response.answer,
+        resources=chat_response.resources,
     )
 
     return ConversationMessageResponse(
