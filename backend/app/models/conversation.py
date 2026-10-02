@@ -13,7 +13,7 @@ class ConversationMessage(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     role: MessageRole
     content: str
-    resources: DocumentRetrievedChunks = Field(default_factory=list) # type: ignore
+    resources: DocumentRetrievedChunks = Field(default_factory=list)  # type: ignore
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -22,7 +22,10 @@ type ConversationMessages = list[ConversationMessage]
 
 class Conversation(BaseModel):
     id: UUID = Field(default_factory=uuid4)
-    messages: ConversationMessages = Field(default_factory=list) # type: ignore
+    messages: ConversationMessages = Field(default_factory=list)  # type: ignore
+
+
+type Conversations = list[Conversation]
 
 
 class CreateMessageRequest(BaseModel):

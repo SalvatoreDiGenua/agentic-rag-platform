@@ -1,12 +1,15 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
-from ..models.conversation import Conversation, ConversationMessage
+from ..models.conversation import Conversation, Conversations, ConversationMessage
 
 
 class ConversationRepository(ABC):
     @abstractmethod
     def create(self) -> Conversation: ...
+
+    @abstractmethod
+    def get_all(self) -> Conversations: ...
 
     @abstractmethod
     def get(self, conversation_id: UUID) -> Conversation | None: ...

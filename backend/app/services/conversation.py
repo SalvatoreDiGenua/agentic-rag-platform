@@ -1,6 +1,11 @@
 from uuid import UUID
 
-from ..models.conversation import Conversation, ConversationMessage, MessageRole
+from ..models.conversation import (
+    Conversation,
+    Conversations,
+    ConversationMessage,
+    MessageRole,
+)
 from ..models.document import DocumentRetrievedChunks
 from ..repositories.conversation import ConversationRepository
 
@@ -11,6 +16,9 @@ class ConversationService:
 
     def create(self) -> Conversation:
         return self.repository.create()
+
+    def get_all(self) -> Conversations:
+        return self.repository.get_all()
 
     def get(self, conversation_id: UUID) -> Conversation | None:
         return self.repository.get(conversation_id)

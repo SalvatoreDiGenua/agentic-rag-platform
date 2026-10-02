@@ -7,6 +7,7 @@ from ..dependencies.conversation import get_conversation_service
 from ..models.chat import ChatResponse
 from ..models.conversation import (
     Conversation,
+    Conversations,
     ConversationMessage,
     ConversationMessageResponse,
     CreateMessageRequest,
@@ -27,6 +28,18 @@ def create_conversation(
     conversation_service: ConversationService = Depends(get_conversation_service),
 ) -> Conversation:
     return conversation_service.create()
+
+
+@router.get(
+    "",
+    response_model=Conversations,
+    status_code=status.HTTP_200_OK,
+    tags=["conversations"],
+)
+def get_all_conversations(
+    conversation_service: ConversationService = Depends(get_conversation_service),
+) -> Conversations:
+    return conversation_service.get_all()
 
 
 @router.get(

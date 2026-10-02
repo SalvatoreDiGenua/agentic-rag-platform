@@ -1,12 +1,18 @@
 from uuid import UUID
 
-from ..models.conversation import Conversation, ConversationMessage
+from ..models.conversation import Conversation, Conversations, ConversationMessage
 from .conversation import ConversationRepository
 
 
 class InMemoryConversationRepository(ConversationRepository):
     def __init__(self):
         self._conversations: dict[UUID, Conversation] = {}
+
+    def get_all(self) -> Conversations:
+        conversations: Conversations = [
+            self._conversations[key] for key in self._conversations
+        ]
+        return conversations
 
     def create(self) -> Conversation:
         conversation = Conversation()
