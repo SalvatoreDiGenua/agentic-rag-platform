@@ -4,6 +4,7 @@ from ..repositories.vector import VectorRepository
 from .embedding_visualization import EmbeddingVisualizationService
 from ..models.document import DocumentRetrievedChunks
 from ..models.chat import ChatResponse
+from ..models.conversation import ConversationMessage
 from ..services.embedding import EmbeddingService
 
 
@@ -37,7 +38,13 @@ class ChatService:
             retrieved_chunks=retrieved_chunks,
         )
 
-    def chat(self, query: str, top_k: int, visualize: bool) -> ChatResponse:
+    def chat(
+        self,
+        query: str,
+        top_k: int,
+        visualize: bool,
+        history: list[ConversationMessage] | None = None,
+    ) -> ChatResponse:
         resources: DocumentRetrievedChunks = self.retrieval_service.retrieve(
             query=query, top_k=top_k
         )
@@ -53,18 +60,32 @@ class ChatService:
 
         system_prompt = """Sei un assistente che risponde alle domande utilizzando
         esclusivamente le informazioni presenti nel contesto fornito.
+        La cronologia della conversazione serve solo a comprendere il riferimento
+        della domanda corrente, ma non deve essere usata come fonte di conoscenza.
         Se il contesto non contiene informazioni sufficienti,
         dichiara di non avere informazioni sufficienti.
         """
+
+        history_text = "\n".join(
+            f"{message.role}: {message.content}"
+            for message in (history or [])
+        )
+
         context = "\n\n".join(
             f"[Documento: {chunk.document_name}, pagina: {chunk.page_number}]\n{chunk.text}"
             for chunk in resources
         )
-        user_prompt = f"""Contesto:
+
+        user_prompt = f"""Cronologia della conversazione:
+        {history_text or "(nessun messaggio precedente)"}
+
+        Contesto recuperato dalla knowledge base:
         {context}
-        Domanda:
+
+        Domanda corrente:
         {query}
         """
+
         answer = self.llm_service.generate(
             system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.3
         )
