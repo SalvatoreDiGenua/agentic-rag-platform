@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from ..models.conversation import Conversation, ConversationMessage, MessageRole
-from ..models.document import DocumentRetrievedChunk
+from ..models.document import DocumentRetrievedChunks
 from ..repositories.conversation import ConversationRepository
 
 
@@ -20,7 +20,7 @@ class ConversationService:
         conversation_id: UUID,
         role: MessageRole,
         content: str,
-        resources: list[DocumentRetrievedChunk] | None = None,
+        resources: DocumentRetrievedChunks | None = None,
     ) -> ConversationMessage:
         message = ConversationMessage(
             role=role,

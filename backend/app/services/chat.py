@@ -4,7 +4,7 @@ from ..repositories.vector import VectorRepository
 from .embedding_visualization import EmbeddingVisualizationService
 from ..models.document import DocumentRetrievedChunks
 from ..models.chat import ChatResponse
-from ..models.conversation import ConversationMessage
+from ..models.conversation import ConversationMessages
 from ..services.embedding import EmbeddingService
 
 
@@ -43,7 +43,7 @@ class ChatService:
         query: str,
         top_k: int,
         visualize: bool,
-        history: list[ConversationMessage] | None = None,
+        history: ConversationMessages | None = None,
     ) -> ChatResponse:
         resources: DocumentRetrievedChunks = self.retrieval_service.retrieve(
             query=query, top_k=top_k
@@ -67,8 +67,7 @@ class ChatService:
         """
 
         history_text = "\n".join(
-            f"{message.role}: {message.content}"
-            for message in (history or [])
+            f"{message.role}: {message.content}" for message in (history or [])
         )
 
         context = "\n\n".join(

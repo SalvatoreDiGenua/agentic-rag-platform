@@ -4,8 +4,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 
-from ..models.document import DocumentRetrievedChunk
-
+from ..models.document import DocumentRetrievedChunks
 
 MessageRole = Literal["user", "assistant"]
 
@@ -14,13 +13,16 @@ class ConversationMessage(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     role: MessageRole
     content: str
-    resources: list[DocumentRetrievedChunk] = Field(default_factory=list)
+    resources: DocumentRetrievedChunks = Field(default_factory=list) # type: ignore
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+type ConversationMessages = list[ConversationMessage]
 
 
 class Conversation(BaseModel):
     id: UUID = Field(default_factory=uuid4)
-    messages: list[ConversationMessage] = Field(default_factory=list)
+    messages: ConversationMessages = Field(default_factory=list) # type: ignore
 
 
 class CreateMessageRequest(BaseModel):

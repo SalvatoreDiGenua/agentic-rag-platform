@@ -7,6 +7,7 @@ from ..dependencies.conversation import get_conversation_service
 from ..models.chat import ChatResponse
 from ..models.conversation import (
     Conversation,
+    ConversationMessage,
     ConversationMessageResponse,
     CreateMessageRequest,
 )
@@ -59,7 +60,7 @@ def create_message(
     conversation_service: ConversationService = Depends(get_conversation_service),
     chat_service: ChatService = Depends(get_chat_service),
 ) -> ConversationMessageResponse:
-    conversation = conversation_service.get(conversation_id)
+    conversation: Conversation | None = conversation_service.get(conversation_id)
 
     if conversation is None:
         raise HTTPException(
@@ -67,7 +68,7 @@ def create_message(
             detail="Conversation not found",
         )
 
-    user_message = conversation_service.add_message(
+    user_message: ConversationMessage = conversation_service.add_message(
         conversation_id=conversation_id,
         role="user",
         content=request.content,
@@ -80,7 +81,7 @@ def create_message(
         history=conversation.messages[:-1],
     )
 
-    assistant_message = conversation_service.add_message(
+    assistant_message: ConversationMessage = conversation_service.add_message(
         conversation_id=conversation_id,
         role="assistant",
         content=chat_response.answer,
