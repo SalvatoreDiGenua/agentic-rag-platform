@@ -6,7 +6,7 @@ from ..dependencies.chat import get_chat_service
 router = APIRouter()
 
 
-@router.get("", tags=["chat"], response_model=ChatResponse)
+@router.post("", tags=["chat"], response_model=ChatResponse)
 def chat(
     query: str,
     top_k: int = 10,
