@@ -1,6 +1,7 @@
 from uuid import UUID
 
-from ..models.conversation import Conversation, ConversationMessage
+from ..models.conversation import Conversation, ConversationMessage, MessageRole
+from ..models.document import DocumentRetrievedChunk
 from ..repositories.conversation import ConversationRepository
 
 
@@ -17,9 +18,14 @@ class ConversationService:
     def add_message(
         self,
         conversation_id: UUID,
-        role: str,
+        role: MessageRole,
         content: str,
+        resources: list[DocumentRetrievedChunk] | None = None,
     ) -> ConversationMessage:
-        message = ConversationMessage(role=role, content=content)
+        message = ConversationMessage(
+            role=role,
+            content=content,
+            resources=resources or [],
+        )
         self.repository.add_message(conversation_id, message)
         return message
