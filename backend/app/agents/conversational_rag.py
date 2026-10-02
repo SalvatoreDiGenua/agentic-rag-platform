@@ -1,5 +1,5 @@
 from typing import Any
-from langchain.agents import create_agent,
+from langchain.agents import create_agent
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage
 from ..models.agent_runtime import AgentRuntime
