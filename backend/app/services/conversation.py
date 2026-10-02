@@ -1,5 +1,6 @@
 from uuid import UUID
-
+from ..tools.search_knowledge_base import SearchKnowledgeBaseContext
+from ..models.agent_runtime import AgentRuntime
 from ..models.conversation import (
     Conversation,
     Conversations,
@@ -11,8 +12,13 @@ from ..repositories.conversation import ConversationRepository
 
 
 class ConversationService:
-    def __init__(self, repository: ConversationRepository):
+    def __init__(
+        self,
+        repository: ConversationRepository,
+        agent: AgentRuntime[SearchKnowledgeBaseContext],
+    ):
         self.repository = repository
+        self.agent = agent
 
     def create(self) -> Conversation:
         return self.repository.create()
@@ -37,3 +43,18 @@ class ConversationService:
         )
         self.repository.add_message(conversation_id, message)
         return message
+
+    def add_message_with_agent(
+        self,
+        conversation_id: UUID,
+        role: MessageRole,
+        content: str,
+        resources: DocumentRetrievedChunks | None = None,
+    ) -> ConversationMessage:
+        message = self.agent.invoke({"messages": [{"role": role, "content": content}]})
+        print(message)
+        return ConversationMessage(
+            role=role,
+            content=content,
+            resources=resources or [],
+        )
