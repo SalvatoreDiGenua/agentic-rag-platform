@@ -1,16 +1,16 @@
 from uuid import UUID
-
 from ..models.agent_runtime import AgentRuntime
 from ..models.conversation import (
     Conversation,
     Conversations,
     ConversationMessage,
+    ConversationMessages,
     MessageRole,
 )
 from ..models.document import DocumentRetrievedChunks
 from ..repositories.conversation import ConversationRepository
 from ..tools.search_knowledge_base import SearchKnowledgeBaseContext
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 
 class ConversationService:
@@ -59,17 +59,11 @@ class ConversationService:
             content=content,
         )
 
-        agent_result = self.agent.invoke(
-            {
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": content,
-                    }
-                ]
-            }
-        )
+        conversation = self.get(conversation_id=conversation_id)
+        assert conversation is not None
+        messages = self.map_messages_to_langchain(conversation.messages)
 
+        agent_result = self.agent.invoke({"messages": messages})
         messages = agent_result["messages"]
         assistant_content = ""
         resources: DocumentRetrievedChunks = []
@@ -89,3 +83,15 @@ class ConversationService:
         )
 
         return user_message, assistant_message
+
+    def map_messages_to_langchain(
+        self, messages: ConversationMessages
+    ) -> list[AIMessage | HumanMessage]:
+        return [
+            (
+                AIMessage(content=message.content)
+                if message.role == "assistant"
+                else HumanMessage(content=message.content)
+            )
+            for message in messages
+        ]
