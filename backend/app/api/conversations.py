@@ -1,18 +1,12 @@
 from uuid import UUID
-
 from fastapi import APIRouter, Depends, HTTPException, status
-
-from ..dependencies.chat import get_chat_service
 from ..dependencies.conversation import get_conversation_service
-from ..models.chat import ChatResponse
 from ..models.conversation import (
     Conversation,
     Conversations,
-    ConversationMessage,
     ConversationMessageResponse,
     CreateMessageRequest,
 )
-from ..services.chat import ChatService
 from ..services.conversation import ConversationService
 
 router = APIRouter()
@@ -71,7 +65,6 @@ def create_message(
     conversation_id: UUID,
     request: CreateMessageRequest,
     conversation_service: ConversationService = Depends(get_conversation_service),
-    chat_service: ChatService = Depends(get_chat_service),
 ) -> ConversationMessageResponse:
     conversation: Conversation | None = conversation_service.get(conversation_id)
 
@@ -81,24 +74,9 @@ def create_message(
             detail="Conversation not found",
         )
 
-    user_message: ConversationMessage = conversation_service.add_message(
+    user_message, assistant_message = conversation_service.add_message_with_agent(
         conversation_id=conversation_id,
-        role="user",
-        content=request.content,
-    )
-
-    chat_response: ChatResponse = chat_service.chat(
-        query=request.content,
-        top_k=10,
-        visualize=False,
-        history=conversation.messages[:-1],
-    )
-
-    assistant_message: ConversationMessage = conversation_service.add_message(
-        conversation_id=conversation_id,
-        role="assistant",
-        content=chat_response.answer,
-        resources=chat_response.resources,
+        content=request.query,
     )
 
     return ConversationMessageResponse(

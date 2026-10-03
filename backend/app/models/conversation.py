@@ -29,7 +29,7 @@ type Conversations = list[Conversation]
 
 
 class CreateMessageRequest(BaseModel):
-    content: str = Field(min_length=1)
+    query: str = Field(min_length=1)
 
 
 class ConversationMessageResponse(BaseModel):
