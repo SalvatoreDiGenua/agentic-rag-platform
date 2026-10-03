@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
+from pydantic import Field, SecretStr
 
 
 class Settings(BaseSettings):
@@ -10,5 +10,7 @@ class Settings(BaseSettings):
     embedding_model: str = Field(validation_alias="EMBEDDING_MODEL")
 
     omniroute_url: str = Field(validation_alias="OMNIROUTE_URL")
-    omniroute_api_key: str = Field(validation_alias="OMNIROUTE_API_KEY")
+    omniroute_api_key: SecretStr = Field(validation_alias="OMNIROUTE_API_KEY")
     omniroute_model: str = Field(validation_alias="OMNIROUTE_MODEL")
+
+    open_ai_url: str = Field(validation_alias="OPEN_AI_URL")

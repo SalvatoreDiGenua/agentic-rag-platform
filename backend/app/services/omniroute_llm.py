@@ -1,10 +1,11 @@
 import httpx
 from .llm import LLMService
+from pydantic import SecretStr
 
 
 class OmnirouteLLMService(LLMService):
 
-    def __init__(self, url: str, api_key: str, model: str):
+    def __init__(self, url: str, api_key: SecretStr, model: str):
         self.url = url
         self.api_key = api_key
         self.model = model
@@ -22,7 +23,7 @@ class OmnirouteLLMService(LLMService):
         response = httpx.post(
             self.url,
             headers={
-                "Authorization": f"Bearer {self.api_key}",
+                "Authorization": f"Bearer {self.api_key.get_secret_value()}",
                 "Content-Type": "application/json",
             },
             json={

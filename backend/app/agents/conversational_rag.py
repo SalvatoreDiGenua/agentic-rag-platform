@@ -1,4 +1,6 @@
 from langchain.agents import create_agent
+from langchain_openai import ChatOpenAI
+from ..dependencies.open_ai_model import get_open_ai_model
 from ..models.agent_runtime import AgentRuntime
 from ..services.retrieval import RetrievalService
 from ..tools.search_knowledge_base import (
@@ -7,14 +9,14 @@ from ..tools.search_knowledge_base import (
 )
 from ..dependencies.retrieval import get_retrieval_service
 from fastapi import Depends
-from .fake_agent import FakeAgent
 
 
 def get_conversation_agent_runtime(
+    open_ai_model: ChatOpenAI = Depends(get_open_ai_model),
     retrieval_service: RetrievalService = Depends(get_retrieval_service),
 ) -> AgentRuntime[SearchKnowledgeBaseContext]:
     agent = create_agent(
-        model=FakeAgent(),
+        model=open_ai_model,
         tools=[search_knowledge_base],
         context_schema=SearchKnowledgeBaseContext,
     )
