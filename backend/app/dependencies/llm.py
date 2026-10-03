@@ -7,5 +7,7 @@ from ..dependencies.config import get_settings
 
 def get_llm_service(settings: Settings = Depends(get_settings)) -> LLMService:
     return OmnirouteLLMService(
-        api_key=settings.omniroute_api_key, model=settings.omniroute_model
+        url=settings.omniroute_url,
+        api_key=settings.omniroute_api_key,
+        model=settings.omniroute_model,
     )

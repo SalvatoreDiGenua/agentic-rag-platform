@@ -4,7 +4,8 @@ from .llm import LLMService
 
 class OmnirouteLLMService(LLMService):
 
-    def __init__(self, api_key: str, model: str):
+    def __init__(self, url: str, api_key: str, model: str):
+        self.url = url
         self.api_key = api_key
         self.model = model
 
@@ -19,7 +20,7 @@ class OmnirouteLLMService(LLMService):
             raise RuntimeError("OMNIROUTE_API_KEY is not configured")
 
         response = httpx.post(
-            "http://localhost:20128/v1/chat/completions",
+            self.url,
             headers={
                 "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": "application/json",

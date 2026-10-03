@@ -9,5 +9,6 @@ class Settings(BaseSettings):
     qdrant_collection: str = Field(validation_alias="QDRANT_COLLECTION")
     embedding_model: str = Field(validation_alias="EMBEDDING_MODEL")
 
+    omniroute_url: str = Field(validation_alias="OMNIROUTE_URL")
     omniroute_api_key: str = Field(validation_alias="OMNIROUTE_API_KEY")
     omniroute_model: str = Field(validation_alias="OMNIROUTE_MODEL")
