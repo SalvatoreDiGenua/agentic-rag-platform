@@ -1,9 +1,10 @@
 from pydantic import BaseModel
 from ..models.document import DocumentRetrievedChunk
+from .types import NonEmptyString
 
 
 class RetrievalRequest(BaseModel):
-    query: str
+    query: NonEmptyString
     top_k: int
 
 

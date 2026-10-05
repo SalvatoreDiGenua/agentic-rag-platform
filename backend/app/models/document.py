@@ -1,27 +1,28 @@
 from pydantic import BaseModel
 from datetime import datetime
+from .types import NonEmptyString
 
 
 class Document(BaseModel):
-    name: str
+    name: NonEmptyString
     content: bytes
     uploaded_at: datetime
 
 
 class DocumentPage(BaseModel):
-    document_name: str
+    document_name: NonEmptyString
     page_number: int
-    text: str
+    text: NonEmptyString
 
 
 type DocumentPages = list[DocumentPage]
 
 
 class DocumentChunk(BaseModel):
-    document_name: str
+    document_name: NonEmptyString
     page_number: int
     chunk_index: int
-    text: str
+    text: NonEmptyString
 
 
 type DocumentChunks = list[DocumentChunk]
