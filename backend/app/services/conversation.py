@@ -9,7 +9,7 @@ from ..models.conversation import (
 )
 from ..models.document import DocumentRetrievedChunks
 from ..repositories.conversation import ConversationRepository
-from ..tools.search_knowledge_base import SearchKnowledgeBaseContext
+from ..agents.tools.search_knowledge_base import SearchKnowledgeBaseContext
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 

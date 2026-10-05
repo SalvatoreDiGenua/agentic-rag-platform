@@ -64,6 +64,7 @@ class QdrantVectorRepository(VectorRepository):
         self,
         embedding: list[float],
         top_k: int,
+        score_threshold: float
     ) -> DocumentRetrievedChunks:
         document_retrieved_chunks: DocumentRetrievedChunks = []
 
@@ -71,6 +72,7 @@ class QdrantVectorRepository(VectorRepository):
             collection_name=self.collection_name,
             query=embedding,
             limit=top_k,
+            score_threshold=score_threshold,
             with_payload=True,
             with_vectors=False,
         )

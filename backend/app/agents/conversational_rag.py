@@ -3,7 +3,7 @@ from langchain_openai import ChatOpenAI
 from ..dependencies.open_ai_model import get_open_ai_model
 from ..models.agent_runtime import AgentRuntime
 from ..services.retrieval import RetrievalService
-from ..tools.search_knowledge_base import (
+from .tools.search_knowledge_base import (
     SearchKnowledgeBaseContext,
     search_knowledge_base,
 )
