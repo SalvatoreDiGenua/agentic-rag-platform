@@ -14,6 +14,7 @@ class ChunkingService:
             for chunk_index, chunk in enumerate(chunks):
                 document_chunks.append(
                     DocumentChunk(
+                        document_id=page.document_id,
                         document_name=page.document_name,
                         page_number=page.page_number,
                         text=chunk,

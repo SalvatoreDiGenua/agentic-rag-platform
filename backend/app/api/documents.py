@@ -3,6 +3,7 @@ from ..services.document import DocumentService
 from ..models.document import Document, DocumentUploadResult
 from datetime import datetime, timezone
 from ..dependencies.documents import get_document_service
+import uuid
 
 router = APIRouter()
 
@@ -18,7 +19,8 @@ async def upload_document(
 
     content = await document.read()
     uploaded_at = datetime.now(timezone.utc)
+    id: str = str(uuid.uuid4())
 
     return document_service.process_document(
-        Document(name=name, content=content, uploaded_at=uploaded_at)
+        Document(id=id, name=name, content=content, uploaded_at=uploaded_at)
     )

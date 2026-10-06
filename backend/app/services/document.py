@@ -32,4 +32,6 @@ class DocumentService:
             self.embedding_service.embed_document_chunks(chunks)
         )
         self.vector_repository.insert(embedding)
-        return DocumentUploadResult(status="processed", document_name=document.name)
+        return DocumentUploadResult(
+            status="processed", document_id=document.id, document_name=document.name
+        )

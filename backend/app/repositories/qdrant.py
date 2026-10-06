@@ -41,6 +41,7 @@ class QdrantVectorRepository(VectorRepository):
 
         for embedding in embeddings:
             payload: dict[str, str | int] = {
+                "document_id": embedding.chunk.document_id,
                 "document_name": embedding.chunk.document_name,
                 "page_number": embedding.chunk.page_number,
                 "chunk_index": embedding.chunk.chunk_index,
@@ -61,10 +62,7 @@ class QdrantVectorRepository(VectorRepository):
         )
 
     def search(
-        self,
-        embedding: list[float],
-        top_k: int,
-        score_threshold: float
+        self, embedding: list[float], top_k: int, score_threshold: float
     ) -> DocumentRetrievedChunks:
         document_retrieved_chunks: DocumentRetrievedChunks = []
 
@@ -83,6 +81,7 @@ class QdrantVectorRepository(VectorRepository):
 
             document_retrieved_chunks.append(
                 DocumentRetrievedChunk(
+                    document_id=str(point.payload.get("document_id")),
                     document_name=str(point.payload.get("document_name")),
                     text=str(point.payload.get("text")),
                     page_number=int(point.payload.get("page_number")),  # type: ignore
@@ -111,6 +110,7 @@ class QdrantVectorRepository(VectorRepository):
 
                 document_vectors.append(
                     DocumentVector(
+                        document_id=str(point.payload.get("document_id")),
                         document_name=str(point.payload.get("document_name")),
                         page_number=int(point.payload.get("page_number")),  # type: ignore
                         chunk_index=int(point.payload.get("chunk_index")),  # type: ignore
