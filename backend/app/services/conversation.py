@@ -7,7 +7,7 @@ from ..models.conversation import (
     ConversationMessages,
     MessageRole,
 )
-from ..models.document import DocumentRetrievedChunks
+from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ..repositories.conversation import ConversationRepository
 from ..agents.tools.search_knowledge_base import SearchKnowledgeBaseContext
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -66,20 +66,41 @@ class ConversationService:
         agent_result = self.agent.invoke({"messages": messages})
         messages = agent_result["messages"]
         assistant_content = ""
-        resources: DocumentRetrievedChunks = []
+        resources_map: dict[
+            tuple[str, int, int], DocumentRetrievedChunk
+        ] = {}
 
         for message in messages:
             if isinstance(message, ToolMessage):
-                resources = message.artifact
+                artifacts = message.artifact or []
+                for resource in artifacts:
+                    if resource is None:
+                        continue
+
+                    resource_key = (
+                        resource.document_id,
+                        resource.page_number,
+                        resource.chunk_index,
+                    )
+
+                    current_resource = resources_map.get(resource_key)
+
+                    if (
+                        current_resource is None
+                        or resource.score > current_resource.score
+                    ):
+                        resources_map[resource_key] = resource
 
             elif isinstance(message, AIMessage) and not message.tool_calls:
                 assistant_content = message.content
+
+        flattened_resources = list(resources_map.values())
 
         assistant_message = self.add_message(
             conversation_id=conversation_id,
             role="assistant",
             content=str(assistant_content),
-            resources=resources,
+            resources=flattened_resources,
         )
 
         return user_message, assistant_message
