@@ -16,20 +16,20 @@ class SearchKnowledgeBaseContext:
 
 class SearchKnowledgeBaseRequest(BaseModel):
     query: NonEmptyString
-    search_depth: SearchKnowledgeBaseSearchMode
+    depth_search: SearchKnowledgeBaseSearchMode
 
 
 type SearchKnowledgeBaseResponse = tuple[str, DocumentRetrievedChunks]
 
 
-def get_score_threshold_from_search_depth(
-    search_depth: SearchKnowledgeBaseSearchMode,
+def depth_get_score_threshold_from_search(
+    depth_search: SearchKnowledgeBaseSearchMode,
 ) -> float:
-    if search_depth == "strict":
+    if depth_search == "strict":
         return 0.7
-    elif search_depth == "normal":
+    elif depth_search == "normal":
         return 0.5
-    elif search_depth == "relaxed":
+    elif depth_search == "relaxed":
         return 0.3
     else:
         return 0.2
@@ -40,7 +40,7 @@ def get_score_threshold_from_search_depth(
     description="""Cerca nella knowledge base le informazioni necessarie per rispondere alla domanda dell'utente.
                     Utilizza questo tool quando la risposta richiede informazioni contenute nei documenti.
 
-                    Il parametro search_depth determina quanto deve essere restrittiva la ricerca:
+                    Il parametro "depth_search" determina quanto deve essere restrittiva la ricerca:
                     - strict: utilizza solo risultati con elevata rilevanza.
                     - normal: utilizza risultati con rilevanza normale.
                     - relaxed: utilizza una soglia di rilevanza più bassa per ampliare la ricerca.
@@ -52,20 +52,32 @@ def get_score_threshold_from_search_depth(
 )
 def search_knowledge_base(
     query: NonEmptyString,
-    search_depth: SearchKnowledgeBaseSearchMode,
+    depth_search: SearchKnowledgeBaseSearchMode,
     runtime: ToolRuntime[SearchKnowledgeBaseContext],
 ) -> SearchKnowledgeBaseResponse:
+    print(search_knowledge_base.args_schema)
     resources: DocumentRetrievedChunks = runtime.context.retrieval_service.retrieve(
         query=query,
-        score_threshold=get_score_threshold_from_search_depth(search_depth),
+        score_threshold=depth_get_score_threshold_from_search(depth_search),
     )
 
-    content = "\n\n".join(
-        [
-            f"[Documento: {resource.document_name}, pagina: {resource.page_number}]\n{resource.text}"
-            for resource in resources
-        ]
+    content = (
+        f"""Nessun risultato sufficientemente rilevante è stato trovato nella knowledge base con
+        depth_search="{depth_search}".
+        """
+        if not resources
+        else "\n\n".join(
+            [
+                (
+                    f"[Documento: {resource.document_name}, "
+                    f"pagina: {resource.page_number}]\n"
+                    f"{resource.text}"
+                )
+                for resource in resources
+            ]
+        )
     )
+
     return (
         content,
         resources,
