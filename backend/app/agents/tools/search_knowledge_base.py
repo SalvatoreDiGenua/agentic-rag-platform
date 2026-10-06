@@ -45,7 +45,11 @@ def depth_get_score_threshold_from_search(
                     - normal: utilizza risultati con rilevanza normale.
                     - relaxed: utilizza una soglia di rilevanza più bassa per ampliare la ricerca.
 
-                    Se una ricerca non restituisce risultati sufficientemente rilevanti, puoi ripetere la ricerca con un livello meno restrittivo.
+                    Una singola risorsa potrebbe non essere sufficiente per rispondere
+                    in modo completo. Cerca di ottenere almeno 3 risorse rilevanti quando
+                    la domanda richiede una risposta basata sulla knowledge base.
+                    Se i risultati sono insufficienti, puoi ripetere la ricerca con un
+                    livello meno restrittivo.
                 """,
     args_schema=SearchKnowledgeBaseRequest,
     response_format="content_and_artifact",
@@ -69,7 +73,7 @@ def search_knowledge_base(
         else "\n\n".join(
             [
                 (
-                    f"[Documento: {resource.document_name}, "
+                    f"[Documento: {resource.document_name} | "
                     f"pagina: {resource.page_number}]\n"
                     f"{resource.text}"
                 )
