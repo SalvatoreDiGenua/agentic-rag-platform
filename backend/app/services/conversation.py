@@ -82,9 +82,7 @@ class ConversationService:
         messages: list[AIMessage | ToolMessage],
     ) -> tuple[str, DocumentRetrievedChunks]:
         assistant_content = ""
-        resources_map: dict[
-            tuple[str, int, int], DocumentRetrievedChunk
-        ] = {}
+        resources_map: dict[tuple[str, int, int], DocumentRetrievedChunk] = {}
 
         for message in messages:
             if isinstance(message, ToolMessage):

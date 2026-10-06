@@ -12,7 +12,7 @@ class RetrievalService:
         self.vector_repository = vector_repository
 
     def retrieve(
-        self, query: str, top_k: int = 10, score_threshold: float = 0.3
+        self, query: str, top_k: int = 10, score_threshold: float = 0.5
     ) -> DocumentRetrievedChunks:
         embedding = self.embedding_service.embed_text(query)
         return self.vector_repository.search(
