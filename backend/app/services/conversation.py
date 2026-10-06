@@ -64,7 +64,23 @@ class ConversationService:
         messages = self.map_messages_to_langchain(conversation.messages)
 
         agent_result = self.agent.invoke({"messages": messages})
-        messages = agent_result["messages"]
+        assistant_content, resources = self._extract_agent_response(
+            agent_result["messages"]
+        )
+
+        assistant_message = self.add_message(
+            conversation_id=conversation_id,
+            role="assistant",
+            content=str(assistant_content),
+            resources=resources,
+        )
+
+        return user_message, assistant_message
+
+    def _extract_agent_response(
+        self,
+        messages: list[AIMessage | ToolMessage],
+    ) -> tuple[str, DocumentRetrievedChunks]:
         assistant_content = ""
         resources_map: dict[
             tuple[str, int, int], DocumentRetrievedChunk
@@ -72,11 +88,7 @@ class ConversationService:
 
         for message in messages:
             if isinstance(message, ToolMessage):
-                artifacts = message.artifact or []
-                for resource in artifacts:
-                    if resource is None:
-                        continue
-
+                for resource in message.artifact or []:
                     resource_key = (
                         resource.document_id,
                         resource.page_number,
@@ -94,16 +106,7 @@ class ConversationService:
             elif isinstance(message, AIMessage) and not message.tool_calls:
                 assistant_content = message.content
 
-        flattened_resources = list(resources_map.values())
-
-        assistant_message = self.add_message(
-            conversation_id=conversation_id,
-            role="assistant",
-            content=str(assistant_content),
-            resources=flattened_resources,
-        )
-
-        return user_message, assistant_message
+        return assistant_content, list(resources_map.values())
 
     def map_messages_to_langchain(
         self, messages: ConversationMessages
