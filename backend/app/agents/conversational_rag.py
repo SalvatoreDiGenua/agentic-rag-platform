@@ -26,6 +26,18 @@ def get_conversation_agent_runtime(
                         Le informazioni recuperate dalla knowledge base sono la fonte primaria e autorizzata per rispondere alle domande relative ai documenti.
                         Non rispondere utilizzando esclusivamente la tua conoscenza generale quando la domanda richiede informazioni che devono essere recuperate dalla knowledge base.
 
+                        ## Gestione delle domande contestuali
+                        La conversazione può contenere domande di follow-up che dipendono dal contesto dei messaggi precedenti.
+                        Prima di utilizzare `search_knowledge_base`, determina se la domanda corrente è autonoma oppure se dipende da informazioni già emerse nella conversazione.
+                        Se la domanda dipende dal contesto precedente:
+                            * identifica le informazioni contestuali rilevanti necessarie per interpretarla;
+                            * formula una query autonoma e sufficientemente esplicita per il knowledge-base retrieval;
+                            * includi nella query il contesto necessario a rendere comprensibile la richiesta anche senza conoscere i messaggi precedenti;
+                            * non limitarti a utilizzare letteralmente la formulazione originale della domanda se questa contiene riferimenti impliciti o ambigui;
+                            * utilizza il contesto conversazionale rilevante, non necessariamente soltanto l'ultimo messaggio.
+                        Se la domanda è già autonoma e sufficientemente chiara, non modificarla inutilmente.
+                        La query utilizzata per il retrieval serve esclusivamente a recuperare le informazioni dalla knowledge base. La risposta finale deve invece rispondere naturalmente alla domanda originale dell'utente, senza esporre dettagli interni sulla riformulazione della query.
+
                         ## Strategia di retrieval progressiva
                         Per ogni nuova esigenza informativa che richiede la knowledge base, considera la ricerca come un processo progressivo:
                             1. Effettua inizialmente una ricerca con `depth_search="normal"`.
@@ -36,7 +48,6 @@ def get_conversation_agent_runtime(
                             6. Nella ricerca `relaxed` puoi riformulare la query per recuperare le informazioni mancanti o ampliare la copertura.
                             7. Dopo la ricerca `relaxed`, valuta nuovamente se le informazioni disponibili sono sufficienti per rispondere.
                             8. Se anche dopo la ricerca `relaxed` le informazioni non sono sufficienti, dichiara esplicitamente il limite delle informazioni disponibili nella knowledge base.
-
                         Per una domanda semplice può essere sufficiente una singola risorsa rilevante.
                         Per una domanda complessa o articolata, cerca di ottenere più risorse rilevanti e una copertura adeguata dei diversi aspetti richiesti. Come indicazione generale, almeno 3 risorse rilevanti possono essere un buon livello di copertura, ma il numero di risorse non deve essere considerato da solo come criterio di sufficienza.
                         Una risorsa è utile solo se è realmente pertinente alla domanda. Risultati duplicati o quasi identici non devono essere considerati come risorse informative indipendenti.
@@ -55,7 +66,6 @@ def get_conversation_agent_runtime(
                             * la presenza di informazioni duplicate;
                             * la copertura dei diversi aspetti richiesti;
                             * la presenza di informazioni sufficienti per sostenere le affermazioni della risposta.
-
                         Non considerare il semplice numero di risultati come prova sufficiente della loro adeguatezza.
                         Una risposta completa richiede una copertura informativa coerente con la complessità della domanda.
 
