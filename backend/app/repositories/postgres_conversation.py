@@ -28,7 +28,16 @@ class PostgresConversationRepository(ConversationRepository):
         )
 
     def get_all(self) -> Conversations:
-        return []
+        query = select(ConversationModel).options(
+            selectinload(ConversationModel.messages)
+        )
+
+        conversation_models = self.session.scalars(query).all()
+
+        return [
+            self._to_domain(conversation_model)
+            for conversation_model in conversation_models
+        ]
 
     def get(self, conversation_id: UUID) -> Conversation | None:
         query = (
@@ -42,6 +51,19 @@ class PostgresConversationRepository(ConversationRepository):
         if conversation_model is None:
             return None
 
+        return self._to_domain(conversation_model)
+
+    def add_message(
+        self, conversation_id: UUID, message: ConversationMessage
+    ) -> Conversation: ...
+
+    def delete(self, conversation_id: UUID) -> bool:
+        return True
+
+    def _to_domain(
+        self,
+        conversation_model: ConversationModel,
+    ) -> Conversation:
         return Conversation(
             id=conversation_model.id,
             created_at=conversation_model.created_at,
@@ -57,10 +79,3 @@ class PostgresConversationRepository(ConversationRepository):
                 for message_model in conversation_model.messages
             ],
         )
-
-    def add_message(
-        self, conversation_id: UUID, message: ConversationMessage
-    ) -> Conversation: ...
-
-    def delete(self, conversation_id: UUID) -> bool:
-        return True
