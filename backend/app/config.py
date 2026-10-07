@@ -14,3 +14,9 @@ class Settings(BaseSettings):
     omniroute_model: str = Field(validation_alias="OMNIROUTE_MODEL")
 
     open_ai_url: str = Field(validation_alias="OPEN_AI_URL")
+
+    postgres_host: str = Field(validation_alias="POSTGRES_HOST")
+    postgres_port: int = Field(validation_alias="POSTGRES_PORT")
+    postgres_db: str = Field(validation_alias="POSTGRES_DB")
+    postgres_user: str = Field(validation_alias="POSTGRES_USER")
+    postgres_password: SecretStr = Field(validation_alias="POSTGRES_PASSWORD")
