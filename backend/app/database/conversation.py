@@ -9,7 +9,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 class ConversationModel(Base):
     __tablename__ = "conversations"
 
-    id: Mapped[UUID] = mapped_column(primary_key=True, nullable=False)
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True,
+        nullable=False,
+        server_default=text("uuidv4()"),
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -20,6 +24,7 @@ class ConversationModel(Base):
     messages: Mapped[list["ConversationMessageModel"]] = relationship(
         back_populates="conversation",
         cascade="all, delete-orphan",
+        order_by="ConversationMessageModel.created_at",
     )
 
 
@@ -37,6 +42,7 @@ class ConversationMessageModel(Base):
     id: Mapped[UUID] = mapped_column(
         primary_key=True,
         nullable=False,
+        server_default=text("uuidv4()"),
     )
 
     conversation_id: Mapped[UUID] = mapped_column(

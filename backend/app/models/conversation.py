@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Literal
-from uuid import UUID, uuid4
+from uuid import UUID
 from pydantic import BaseModel, Field
 from ..models.document import DocumentRetrievedChunks
 from .types import NonEmptyString
@@ -9,7 +9,7 @@ MessageRole = Literal["user", "assistant"]
 
 
 class Conversation(BaseModel):
-    id: UUID = Field(default_factory=uuid4)
+    id: UUID
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     messages: ConversationMessages = Field(default_factory=list)
 
@@ -18,7 +18,7 @@ type Conversations = list[Conversation]
 
 
 class ConversationMessage(BaseModel):
-    id: UUID = Field(default_factory=uuid4)
+    id: UUID
     conversation_id: UUID
     role: MessageRole
     content: NonEmptyString
