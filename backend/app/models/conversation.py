@@ -8,6 +8,15 @@ from .types import NonEmptyString
 MessageRole = Literal["user", "assistant"]
 
 
+class Conversation(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    messages: ConversationMessages = Field(default_factory=list)
+
+
+type Conversations = list[Conversation]
+
+
 class ConversationMessage(BaseModel):
     id: UUID = Field(default_factory=uuid4)
     role: MessageRole
@@ -17,14 +26,6 @@ class ConversationMessage(BaseModel):
 
 
 type ConversationMessages = list[ConversationMessage]
-
-
-class Conversation(BaseModel):
-    id: UUID = Field(default_factory=uuid4)
-    messages: ConversationMessages = Field(default_factory=list)
-
-
-type Conversations = list[Conversation]
 
 
 class CreateMessageRequest(BaseModel):
