@@ -19,6 +19,7 @@ type Conversations = list[Conversation]
 
 class ConversationMessage(BaseModel):
     id: UUID = Field(default_factory=uuid4)
+    conversation_id: UUID
     role: MessageRole
     content: NonEmptyString
     resources: DocumentRetrievedChunks = Field(default_factory=list)
