@@ -28,3 +28,7 @@ class InMemoryConversationRepository(ConversationRepository):
         conversation = self._conversations[conversation_id]
         conversation.messages.append(message)
         return conversation
+
+    def delete(self, conversation_id: UUID) -> bool:
+        self._conversations.pop(conversation_id)
+        return True

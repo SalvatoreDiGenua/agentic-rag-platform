@@ -61,7 +61,7 @@ class ConversationService:
 
         conversation = self.get(conversation_id=conversation_id)
         assert conversation is not None
-        messages = self.map_messages_to_langchain(conversation.messages)
+        messages = self._map_messages_to_langchain(conversation.messages)
 
         agent_result = self.agent.invoke({"messages": messages})
         assistant_content, resources = self._extract_agent_response(
@@ -76,6 +76,9 @@ class ConversationService:
         )
 
         return user_message, assistant_message
+
+    def delete(self, conversation_id: UUID):
+        return self.repository.delete(conversation_id=conversation_id)
 
     def _extract_agent_response(
         self,
@@ -106,7 +109,7 @@ class ConversationService:
 
         return assistant_content, list(resources_map.values())
 
-    def map_messages_to_langchain(
+    def _map_messages_to_langchain(
         self, messages: ConversationMessages
     ) -> list[AIMessage | HumanMessage]:
         return [

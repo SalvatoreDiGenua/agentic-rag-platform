@@ -18,3 +18,6 @@ class ConversationRepository(ABC):
     def add_message(
         self, conversation_id: UUID, message: ConversationMessage
     ) -> Conversation: ...
+
+    @abstractmethod
+    def delete(self, conversation_id: UUID) -> bool: ...

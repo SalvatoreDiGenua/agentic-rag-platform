@@ -56,6 +56,18 @@ def get_conversation(
     return conversation
 
 
+@router.delete(
+    "/{conversation_id}",
+    response_model=bool,
+    tags=["conversations"],
+)
+def delete_conversation(
+    conversation_id: UUID,
+    conversation_service: ConversationService = Depends(get_conversation_service),
+) -> bool:
+    return conversation_service.delete(conversation_id)
+
+
 @router.post(
     "/{conversation_id}/messages",
     response_model=ConversationMessageResponse,
