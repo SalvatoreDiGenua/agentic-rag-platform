@@ -2,12 +2,20 @@ from fastapi import Depends
 from sqlalchemy import create_engine, Engine
 from ..config import Settings
 from .config import get_settings
+from sqlalchemy.orm import Session
 
 
-def get_db_engine(settings: Settings = Depends(get_settings)) -> Engine:
+def get_engine(settings: Settings = Depends(get_settings)) -> Engine:
     url: str = _get_database_url(settings)
     engine: Engine = create_engine(url)
     return engine
+
+
+def get_session(
+    engine: Engine = Depends(get_engine),
+):
+    with Session(engine) as session:
+        yield session
 
 
 def _get_database_url(settings: Settings) -> str:

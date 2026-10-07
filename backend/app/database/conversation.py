@@ -1,0 +1,57 @@
+from datetime import datetime
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, text
+from ..models.conversation import MessageRole
+from .base import Base
+from uuid import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+
+class ConversationModel(Base):
+    __tablename__ = "conversations"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("CURRENT_TIMESTAMP"),
+        nullable=False,
+    )
+
+    messages: Mapped[list["ConversationMessageModel"]] = relationship(
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+    )
+
+
+class ConversationMessageModel(Base):
+    __tablename__ = "conversation_messages"
+
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('user', 'assistant')",
+            name="ck_conversation_message_role",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True,
+        nullable=False,
+    )
+
+    conversation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    role: Mapped[MessageRole] = mapped_column(nullable=False)
+    content: Mapped[str] = mapped_column(nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("CURRENT_TIMESTAMP"),
+        nullable=False,
+    )
+
+    conversation: Mapped["ConversationModel"] = relationship(
+        back_populates="messages",
+    )
