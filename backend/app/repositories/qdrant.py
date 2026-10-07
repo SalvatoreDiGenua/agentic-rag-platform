@@ -8,7 +8,7 @@ from ..models.document import (
 )
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
-import uuid
+from uuid import UUID, uuid4
 
 
 class QdrantVectorRepository(VectorRepository):
@@ -40,7 +40,7 @@ class QdrantVectorRepository(VectorRepository):
         vector_points: list[PointStruct] = []
 
         for embedding in embeddings:
-            payload: dict[str, str | int] = {
+            payload: dict[str, str | int | UUID] = {
                 "document_id": embedding.chunk.document_id,
                 "document_name": embedding.chunk.document_name,
                 "page_number": embedding.chunk.page_number,
@@ -50,7 +50,7 @@ class QdrantVectorRepository(VectorRepository):
 
             vector_points.append(
                 PointStruct(
-                    id=str(uuid.uuid4()),
+                    id=str(uuid4()),
                     vector=embedding.embedding,
                     payload=payload,
                 )
@@ -81,7 +81,7 @@ class QdrantVectorRepository(VectorRepository):
 
             document_retrieved_chunks.append(
                 DocumentRetrievedChunk(
-                    document_id=str(point.payload.get("document_id")),
+                    document_id=point.payload.get("document_id"),  # type: ignore
                     document_name=str(point.payload.get("document_name")),
                     text=str(point.payload.get("text")),
                     page_number=int(point.payload.get("page_number")),  # type: ignore
@@ -110,7 +110,7 @@ class QdrantVectorRepository(VectorRepository):
 
                 document_vectors.append(
                     DocumentVector(
-                        document_id=str(point.payload.get("document_id")),
+                        document_id=point.payload.get("document_id"),  # type: ignore
                         document_name=str(point.payload.get("document_name")),
                         page_number=int(point.payload.get("page_number")),  # type: ignore
                         chunk_index=int(point.payload.get("chunk_index")),  # type: ignore
