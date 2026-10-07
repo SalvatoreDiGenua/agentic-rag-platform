@@ -1,3 +1,4 @@
+from functools import lru_cache
 from fastapi import Depends
 from sqlalchemy import create_engine, Engine
 from ..config import Settings
@@ -5,7 +6,9 @@ from .config import get_settings
 from sqlalchemy.orm import Session
 
 
-def get_engine(settings: Settings = Depends(get_settings)) -> Engine:
+@lru_cache
+def get_engine() -> Engine:
+    settings: Settings = get_settings()
     url: str = _get_database_url(settings)
     engine: Engine = create_engine(url)
     return engine

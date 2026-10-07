@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, text
 from ..models.conversation import MessageRole
 from .base import Base
 from uuid import UUID
@@ -31,6 +31,7 @@ class ConversationMessageModel(Base):
             "role IN ('user', 'assistant')",
             name="ck_conversation_message_role",
         ),
+        Index("ix_conversation_messages_conversation_id", "conversation_id"),
     )
 
     id: Mapped[UUID] = mapped_column(
