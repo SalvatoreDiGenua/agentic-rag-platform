@@ -39,6 +39,7 @@ class ConversationService:
         resources: DocumentRetrievedChunks | None = None,
     ) -> ConversationMessage:
         message = ConversationMessage(
+            conversation_id=conversation_id,
             role=role,
             content=content,
             resources=resources or [],
