@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from ..database.conversation import ConversationModel
+from ..database.conversation import ConversationMessageModel, ConversationModel
 from .conversation import ConversationRepository
 from ..models.conversation import (
     Conversation,
@@ -55,7 +55,23 @@ class PostgresConversationRepository(ConversationRepository):
 
     def add_message(
         self, conversation_id: UUID, message: ConversationMessage
-    ) -> Conversation: ...
+    ) -> ConversationMessage:
+        conversation_message_model = ConversationMessageModel(
+            conversation_id=conversation_id,
+            role=message.role,
+            content=message.content,
+        )
+        self.session.add(conversation_message_model)
+        self.session.commit()
+        self.session.refresh(conversation_message_model)
+        return ConversationMessage(
+            id=conversation_message_model.id,
+            conversation_id=conversation_message_model.conversation_id,
+            content=conversation_message_model.content,
+            role=conversation_message_model.role,
+            resources=[],
+            created_at=conversation_message_model.created_at,
+        )
 
     def delete(self, conversation_id: UUID) -> bool:
         return True

@@ -37,7 +37,23 @@ class ConversationService:
         role: MessageRole,
         content: str,
         resources: DocumentRetrievedChunks | None = None,
-    ) -> ConversationMessage: ...
+    ) -> ConversationMessage:
+        _resources = (
+            [resource for resource in resources]
+            if resources is not None and len(resources) > 0
+            else []
+        )
+        conversation_message = ConversationMessage(
+            id=None,
+            conversation_id=conversation_id,
+            content=content,
+            role=role,
+            resources=_resources,
+            created_at=None,
+        )
+        return self.repository.add_message(
+            conversation_id=conversation_id, message=conversation_message
+        )
 
     def add_message_with_agent(
         self,

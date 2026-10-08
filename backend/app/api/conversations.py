@@ -73,7 +73,7 @@ def delete_conversation(
     response_model=ConversationMessageResponse,
     tags=["conversations"],
 )
-def create_message(
+def add_message(
     conversation_id: UUID,
     request: CreateMessageRequest,
     conversation_service: ConversationService = Depends(get_conversation_service),
