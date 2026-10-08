@@ -28,7 +28,6 @@ class DocumentPageModel(Base):
 
     __table_args__ = (
         Index("ix_document_pages_document_id", "document_id"),
-        Index("ix_document_pages_page_id", "page_id"),
         UniqueConstraint(
             "document_id",
             "page_number",
