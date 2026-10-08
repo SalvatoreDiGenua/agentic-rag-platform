@@ -1,19 +1,21 @@
+from uuid import UUID
 from ...models.document import (
-    DocumentChunksEmbedding,
-    DocumentRetrievedChunks,
-    DocumentVectors,
+    Document,
+    DocumentChunk,
+    DocumentPage,
 )
 from abc import ABC, abstractmethod
 
 
 class DocumentRepository(ABC):
     @abstractmethod
-    def insert(self, embeddings: DocumentChunksEmbedding) -> None: ...
+    def add(self, document: Document) -> Document: ...
 
     @abstractmethod
-    def search(
-        self, embedding: list[float], top_k: int, score_threshold: float
-    ) -> DocumentRetrievedChunks: ...
+    def delete(self, document_id: UUID) -> bool: ...
 
     @abstractmethod
-    def get_all_vector(self) -> DocumentVectors: ...
+    def insert_document_page(self, document_page: DocumentPage) -> DocumentPage: ...
+
+    @abstractmethod
+    def insert_document_chunk(self, chunk: DocumentChunk) -> DocumentChunk: ...
