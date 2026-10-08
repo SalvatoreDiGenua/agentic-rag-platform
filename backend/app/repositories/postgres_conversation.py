@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from ..database.conversation import ConversationMessageModel, ConversationModel
 from .conversation import ConversationRepository
 from ..models.conversation import (
@@ -64,7 +64,19 @@ class PostgresConversationRepository(ConversationRepository):
 
         self.session.delete(conversation_model)
         self.session.commit()
+        
         return True
+
+    def exsist(self, conversation_id: UUID) -> bool:
+        query = select(
+            exists(ConversationModel).where(ConversationModel.id == conversation_id)
+        )
+
+        result = self.session.scalar(query)
+        if result is None:
+            return False
+
+        return result
 
     def add_message(
         self, conversation_id: UUID, message: ConversationMessage

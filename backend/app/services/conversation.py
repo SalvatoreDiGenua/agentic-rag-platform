@@ -88,6 +88,9 @@ class ConversationService:
     def delete(self, conversation_id: UUID):
         return self.repository.delete(conversation_id=conversation_id)
 
+    def exsist(self, conversation_id: UUID):
+        return self.repository.exsist(conversation_id=conversation_id)
+
     def _extract_agent_response(
         self,
         messages: list[AIMessage | ToolMessage],

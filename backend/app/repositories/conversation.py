@@ -22,6 +22,9 @@ class ConversationRepository(ABC):
     def delete(self, conversation_id: UUID) -> bool: ...
 
     @abstractmethod
+    def exsist(self, conversation_id: UUID) -> bool: ...
+
+    @abstractmethod
     def add_message(
         self, conversation_id: UUID, message: ConversationMessage
     ) -> ConversationMessage: ...
