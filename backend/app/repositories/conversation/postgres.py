@@ -1,5 +1,4 @@
 from uuid import UUID
-
 from sqlalchemy import exists, select
 from ...database.conversation import ConversationMessageModel, ConversationModel
 from .repository import ConversationRepository

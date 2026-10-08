@@ -12,8 +12,8 @@ class Document(BaseModel):
 
 
 class DocumentPage(BaseModel):
+    id: UUID | None
     document_id: UUID | None
-    document_name: NonEmptyString
     page_number: int
     text: NonEmptyString
 
@@ -22,11 +22,11 @@ type DocumentPages = list[DocumentPage]
 
 
 class DocumentChunk(BaseModel):
-    document_id: UUID | None
-    document_name: NonEmptyString
-    page_number: int
+    id: UUID | None
+    page_id: UUID | None
     chunk_index: int
     text: NonEmptyString
+    embedding: list[float]
 
 
 type DocumentChunks = list[DocumentChunk]

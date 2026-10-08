@@ -1,4 +1,112 @@
+from uuid import UUID
+from sqlalchemy import select
+from ...database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
+from ...models.document import Document, DocumentChunk, DocumentPage
 from .repository import DocumentRepository
+from sqlalchemy.orm import Session
 
 
-class PostgresDocumentRepository(DocumentRepository): ...
+class PostgresDocumentRepository(DocumentRepository):
+    def __init__(self, session: Session):
+        self.session = session
+
+    def get(self, document_id: UUID) -> Document | None:
+        query = select(DocumentModel).where(DocumentModel.id == document_id)
+
+        document_model = self.session.scalar(query)
+        if document_model is None:
+            return None
+
+        return self._to_domain_document(document_model)
+
+    def insert(self, document: Document) -> Document:
+        document_model = DocumentModel(
+            id=document.id,
+            name=document.name,
+            content=document.content,
+            uploaded_at=document.uploaded_at,
+        )
+
+        self.session.add(document_model)
+        # add pages
+        # add chunks
+        self.session.commit()
+        self.session.refresh(document_model)
+
+        return self._to_domain_document(document_model)
+
+    def get_document_page(self, page_id: UUID) -> DocumentPage | None:
+        query = select(DocumentPageModel).where(DocumentPageModel.id == page_id)
+
+        document_page_model = self.session.scalar(query)
+        if document_page_model is None:
+            return None
+
+        return self._to_domain_document_page(document_page_model)
+
+    def insert_document_page(self, document_page: DocumentPage) -> DocumentPage:
+        document_page_model = DocumentPageModel(
+            id=document_page.id,
+            document_id=document_page.document_id,
+            page_number=document_page.page_number,
+            text=document_page.text,
+        )
+
+        self.session.add(document_page_model)
+        self.session.commit()
+        self.session.refresh(document_page_model)
+
+        return self._to_domain_document_page(document_page_model)
+
+    def get_document_chunk(self, chunk_id: UUID) -> DocumentChunk | None:
+        query = select(DocumentChunkModel).where(DocumentChunkModel.id == chunk_id)
+
+        document_chunk_model = self.session.scalar(query)
+        if document_chunk_model is None:
+            return None
+
+        return self._to_domain_document_chunk(document_chunk_model)
+
+    def insert_document_chunk(self, document_chunk: DocumentChunk) -> DocumentChunk:
+        document_chunk_model = DocumentChunkModel(
+            id=document_chunk.id,
+            page_id=document_chunk.page_id,
+            chunk_index=document_chunk.chunk_index,
+            text=document_chunk.text,
+            embedding=document_chunk.embedding,
+        )
+
+        self.session.add(document_chunk_model)
+        self.session.commit()
+        self.session.refresh(document_chunk_model)
+
+        return self._to_domain_document_chunk(document_chunk_model)
+
+    def _to_domain_document(self, document_model: DocumentModel) -> Document:
+        return Document(
+            id=document_model.id,
+            name=document_model.name,
+            content=document_model.content,
+            uploaded_at=document_model.uploaded_at,
+        )
+
+    def _to_domain_document_page(
+        self, document_page_model: DocumentPageModel
+    ) -> DocumentPage:
+        return DocumentPage(
+            id=document_page_model.id,
+            document_id=document_page_model.document_id,
+            page_number=document_page_model.page_number,
+            text=document_page_model.text,
+        )
+
+    def _to_domain_document_chunk(
+        self, document_chunk_model: DocumentChunkModel
+    ) -> DocumentChunk:
+        return DocumentChunk(
+            id=document_chunk_model.id,
+            page_id=document_chunk_model.page_id,
+            chunk_index=document_chunk_model.chunk_index,
+            text=document_chunk_model.text,
+            embedding=document_chunk_model.embedding,
+        )
