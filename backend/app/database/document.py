@@ -1,0 +1,78 @@
+from datetime import datetime
+from uuid import UUID
+from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint, text
+from .base import Base
+from sqlalchemy.orm import Mapped, mapped_column
+from pgvector.sqlalchemy import Vector
+
+
+class DocumentModel(Base):
+    __tablename__ = "documents"
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True,
+        nullable=False,
+        server_default=text("uuidv4()"),
+    )
+    name: Mapped[str] = mapped_column(nullable=False)
+    content: Mapped[bytes] = mapped_column(nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("CURRENT_TIMESTAMP"),
+        nullable=False,
+    )
+
+
+class DocumentPageModel(Base):
+    __tablename__ = "document_pages"
+
+    __table_args__ = (
+        Index("ix_document_pages_document_id", "document_id"),
+        Index("ix_document_pages_page_id", "page_id"),
+        UniqueConstraint(
+            "document_id",
+            "page_number",
+            name="uq_document_pages_document_page",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True,
+        nullable=False,
+        server_default=text("uuidv4()"),
+    )
+    document_id: Mapped[UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    page_number: Mapped[int] = mapped_column(nullable=False)
+    text: Mapped[str] = mapped_column(nullable=False)
+
+
+class DocumentChunkModel(Base):
+    __tablename__ = "document_chunks"
+
+    __table_args__ = (
+        Index("ix_document_chunks_page_id", "page_id"),
+        UniqueConstraint(
+            "page_id",
+            "chunk_index",
+            name="uq_document_chunks_page_index",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True,
+        nullable=False,
+        server_default=text("uuidv4()"),
+    )
+    page_id: Mapped[UUID] = mapped_column(
+        ForeignKey("document_pages.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    chunk_index: Mapped[int] = mapped_column(nullable=False)
+    text: Mapped[str] = mapped_column(nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(
+        Vector(384),
+        nullable=False,
+    )

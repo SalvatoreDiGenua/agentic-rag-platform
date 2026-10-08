@@ -33,5 +33,5 @@ class DocumentService:
         )
         self.vector_repository.insert(embedding)
         return DocumentUploadResult(
-            status="processed", document_id=document.id, document_name=document.name
+            status="processed", document_id=None, document_name=document.name
         )

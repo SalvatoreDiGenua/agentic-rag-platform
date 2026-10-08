@@ -14,6 +14,7 @@ def get_vector_repository(
 ) -> VectorRepository:
     client = QdrantClient(url=settings.qdrant_url)
     collection_name = settings.qdrant_collection
+    print(embedding_service.vector_size)
     return QdrantVectorRepository(
         client=client,
         collection_name=collection_name,

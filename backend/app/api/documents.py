@@ -20,5 +20,5 @@ async def upload_document(
     uploaded_at = datetime.now(timezone.utc)
 
     return document_service.process_document(
-        Document(name=name, content=content, uploaded_at=uploaded_at)
+        Document(id=None, name=name, content=content, uploaded_at=uploaded_at)
     )

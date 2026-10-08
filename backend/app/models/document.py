@@ -1,11 +1,11 @@
-from uuid import UUID, uuid4
-from pydantic import BaseModel, Field
+from uuid import UUID
+from pydantic import BaseModel
 from datetime import datetime
 from .types import NonEmptyString
 
 
 class Document(BaseModel):
-    id: UUID = Field(default_factory=uuid4)
+    id: UUID | None
     name: NonEmptyString
     content: bytes
     uploaded_at: datetime
@@ -42,7 +42,7 @@ type DocumentChunksEmbedding = list[DocumentChunkEmbedding]
 
 class DocumentUploadResult(BaseModel):
     status: str
-    document_id: UUID
+    document_id: UUID | None
     document_name: str
 
 
