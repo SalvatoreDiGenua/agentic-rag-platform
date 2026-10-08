@@ -12,7 +12,7 @@ class Document(BaseModel):
 
 
 class DocumentPage(BaseModel):
-    document_id: UUID
+    document_id: UUID | None
     document_name: NonEmptyString
     page_number: int
     text: NonEmptyString
@@ -22,7 +22,7 @@ type DocumentPages = list[DocumentPage]
 
 
 class DocumentChunk(BaseModel):
-    document_id: UUID
+    document_id: UUID | None
     document_name: NonEmptyString
     page_number: int
     chunk_index: int
@@ -47,7 +47,7 @@ class DocumentUploadResult(BaseModel):
 
 
 class DocumentRetrievedChunk(BaseModel):
-    document_id: UUID
+    document_id: UUID | None
     document_name: str
     page_number: int
     chunk_index: int
@@ -59,7 +59,7 @@ type DocumentRetrievedChunks = list[DocumentRetrievedChunk]
 
 
 class DocumentVector(BaseModel):
-    document_id: UUID
+    document_id: UUID | None
     document_name: str
     page_number: int
     chunk_index: int
