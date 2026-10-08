@@ -74,6 +74,15 @@ class PostgresConversationRepository(ConversationRepository):
         )
 
     def delete(self, conversation_id: UUID) -> bool:
+        conversation_model = self.session.get(
+            entity=ConversationModel,
+            ident=conversation_id,
+        )
+        if conversation_model is None:
+            return False
+
+        self.session.delete(conversation_model)
+        self.session.commit()
         return True
 
     def _to_domain(
