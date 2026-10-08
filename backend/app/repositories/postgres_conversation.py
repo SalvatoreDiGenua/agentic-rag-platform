@@ -6,6 +6,7 @@ from .conversation import ConversationRepository
 from ..models.conversation import (
     Conversation,
     ConversationMessage,
+    ConversationMessages,
     Conversations,
 )
 from sqlalchemy.orm import Session, selectinload
@@ -35,7 +36,7 @@ class PostgresConversationRepository(ConversationRepository):
         conversation_models = self.session.scalars(query).all()
 
         return [
-            self._to_domain(conversation_model)
+            self._to_domain_conversation(conversation_model)
             for conversation_model in conversation_models
         ]
 
@@ -51,27 +52,7 @@ class PostgresConversationRepository(ConversationRepository):
         if conversation_model is None:
             return None
 
-        return self._to_domain(conversation_model)
-
-    def add_message(
-        self, conversation_id: UUID, message: ConversationMessage
-    ) -> ConversationMessage:
-        conversation_message_model = ConversationMessageModel(
-            conversation_id=conversation_id,
-            role=message.role,
-            content=message.content,
-        )
-        self.session.add(conversation_message_model)
-        self.session.commit()
-        self.session.refresh(conversation_message_model)
-        return ConversationMessage(
-            id=conversation_message_model.id,
-            conversation_id=conversation_message_model.conversation_id,
-            content=conversation_message_model.content,
-            role=conversation_message_model.role,
-            resources=[],
-            created_at=conversation_message_model.created_at,
-        )
+        return self._to_domain_conversation(conversation_model)
 
     def delete(self, conversation_id: UUID) -> bool:
         conversation_model = self.session.get(
@@ -85,7 +66,34 @@ class PostgresConversationRepository(ConversationRepository):
         self.session.commit()
         return True
 
-    def _to_domain(
+    def add_message(
+        self, conversation_id: UUID, message: ConversationMessage
+    ) -> ConversationMessage:
+        conversation_message_model = ConversationMessageModel(
+            conversation_id=conversation_id,
+            role=message.role,
+            content=message.content,
+        )
+        self.session.add(conversation_message_model)
+        self.session.commit()
+        self.session.refresh(conversation_message_model)
+        return self._to_domain_conversation_message(conversation_message_model)
+
+    def get_messages(self, conversation_id: UUID) -> ConversationMessages:
+        query = (
+            select(ConversationMessageModel)
+            .where(ConversationMessageModel.conversation_id == conversation_id)
+            .order_by(ConversationMessageModel.created_at.asc())
+        )
+
+        conversation_messsages_model = self.session.scalars(query).all()
+
+        return [
+            self._to_domain_conversation_message(conversation_message_model)
+            for conversation_message_model in conversation_messsages_model
+        ]
+
+    def _to_domain_conversation(
         self,
         conversation_model: ConversationModel,
     ) -> Conversation:
@@ -93,14 +101,20 @@ class PostgresConversationRepository(ConversationRepository):
             id=conversation_model.id,
             created_at=conversation_model.created_at,
             messages=[
-                ConversationMessage(
-                    id=message_model.id,
-                    conversation_id=message_model.conversation_id,
-                    created_at=message_model.created_at,
-                    content=message_model.content,
-                    role=message_model.role,
-                    resources=[],
-                )
-                for message_model in conversation_model.messages
+                self._to_domain_conversation_message(conversation_message_model)
+                for conversation_message_model in conversation_model.messages
             ],
+        )
+
+    def _to_domain_conversation_message(
+        self,
+        conversation_message_model: ConversationMessageModel,
+    ) -> ConversationMessage:
+        return ConversationMessage(
+            id=conversation_message_model.id,
+            conversation_id=conversation_message_model.conversation_id,
+            content=conversation_message_model.content,
+            role=conversation_message_model.role,
+            resources=[],
+            created_at=conversation_message_model.created_at,
         )

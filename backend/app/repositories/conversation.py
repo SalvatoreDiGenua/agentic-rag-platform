@@ -1,6 +1,11 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
-from ..models.conversation import Conversation, Conversations, ConversationMessage
+from ..models.conversation import (
+    Conversation,
+    ConversationMessages,
+    Conversations,
+    ConversationMessage,
+)
 
 
 class ConversationRepository(ABC):
@@ -14,9 +19,12 @@ class ConversationRepository(ABC):
     def get(self, conversation_id: UUID) -> Conversation | None: ...
 
     @abstractmethod
+    def delete(self, conversation_id: UUID) -> bool: ...
+
+    @abstractmethod
     def add_message(
         self, conversation_id: UUID, message: ConversationMessage
     ) -> ConversationMessage: ...
 
     @abstractmethod
-    def delete(self, conversation_id: UUID) -> bool: ...
+    def get_messages(self, conversation_id: UUID) -> ConversationMessages: ...

@@ -59,16 +59,17 @@ class ConversationService:
         self,
         conversation_id: UUID,
         content: str,
-    ):
+    ) -> tuple[ConversationMessage, ConversationMessage]:
         user_message = self.add_message(
             conversation_id=conversation_id,
             role="user",
             content=content,
         )
 
-        conversation = self.get(conversation_id=conversation_id)
-        assert conversation is not None
-        messages = self._map_messages_to_langchain(conversation.messages)
+        conversation_messages = self.repository.get_messages(
+            conversation_id=conversation_id
+        )
+        messages = self._map_messages_to_langchain(conversation_messages)
 
         agent_result = self.agent.invoke({"messages": messages})
         assistant_content, resources = self._extract_agent_response(
