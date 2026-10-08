@@ -64,13 +64,11 @@ class PostgresConversationRepository(ConversationRepository):
 
         self.session.delete(conversation_model)
         self.session.commit()
-        
+
         return True
 
-    def exsist(self, conversation_id: UUID) -> bool:
-        query = select(
-            exists(ConversationModel).where(ConversationModel.id == conversation_id)
-        )
+    def exists(self, conversation_id: UUID) -> bool:
+        query = select(exists().where(ConversationModel.id == conversation_id))
 
         result = self.session.scalar(query)
         if result is None:

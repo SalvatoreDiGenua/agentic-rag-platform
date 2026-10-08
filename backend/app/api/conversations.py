@@ -78,9 +78,9 @@ def add_message(
     request: CreateMessageRequest,
     conversation_service: ConversationService = Depends(get_conversation_service),
 ) -> ConversationMessageResponse:
-    conversation: bool = conversation_service.exsist(conversation_id)
+    conversation_exists: bool = conversation_service.exsist(conversation_id)
 
-    if conversation is False:
+    if conversation_exists is False:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Conversation not found",

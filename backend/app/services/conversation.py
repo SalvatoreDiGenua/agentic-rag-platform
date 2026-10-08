@@ -85,11 +85,11 @@ class ConversationService:
 
         return user_message, assistant_message
 
-    def delete(self, conversation_id: UUID):
+    def delete(self, conversation_id: UUID) -> bool:
         return self.repository.delete(conversation_id=conversation_id)
 
-    def exsist(self, conversation_id: UUID):
-        return self.repository.exsist(conversation_id=conversation_id)
+    def exsist(self, conversation_id: UUID) -> bool:
+        return self.repository.exists(conversation_id=conversation_id)
 
     def _extract_agent_response(
         self,
