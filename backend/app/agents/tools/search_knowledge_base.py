@@ -59,7 +59,6 @@ def search_knowledge_base(
     depth_search: SearchKnowledgeBaseSearchMode,
     runtime: ToolRuntime[SearchKnowledgeBaseContext],
 ) -> SearchKnowledgeBaseResponse:
-    print(search_knowledge_base.args_schema)
     resources: DocumentRetrievedChunks = runtime.context.retrieval_service.retrieve(
         query=query,
         score_threshold=depth_get_score_threshold_from_search(depth_search),
