@@ -1,7 +1,13 @@
 from uuid import UUID
 from sqlalchemy import select
 from ...database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
-from ...models.document import Document, DocumentChunk, DocumentPage
+from ...models.document import (
+    Document,
+    DocumentChunk,
+    DocumentChunks,
+    DocumentPage,
+    DocumentPages,
+)
 from .repository import DocumentRepository
 from sqlalchemy.orm import Session
 
@@ -19,7 +25,12 @@ class PostgresDocumentRepository(DocumentRepository):
 
         return self._to_domain_document(document_model)
 
-    def insert(self, document: Document) -> Document:
+    def insert(
+        self,
+        document: Document,
+        document_pages: DocumentPages,
+        document_chunks: DocumentChunks,
+    ) -> Document:
         document_model = DocumentModel(
             id=document.id,
             name=document.name,
@@ -28,8 +39,13 @@ class PostgresDocumentRepository(DocumentRepository):
         )
 
         self.session.add(document_model)
-        # add pages
-        # add chunks
+
+        for page in document_pages:
+            self.__insert_document_page(page)
+
+        for chunk in document_chunks:
+            self.__insert_document_chunk(chunk)
+
         self.session.commit()
         self.session.refresh(document_model)
 
@@ -44,7 +60,7 @@ class PostgresDocumentRepository(DocumentRepository):
 
         return self._to_domain_document_page(document_page_model)
 
-    def insert_document_page(self, document_page: DocumentPage) -> DocumentPage:
+    def __insert_document_page(self, document_page: DocumentPage) -> DocumentPage:
         document_page_model = DocumentPageModel(
             id=document_page.id,
             document_id=document_page.document_id,
@@ -53,7 +69,7 @@ class PostgresDocumentRepository(DocumentRepository):
         )
 
         self.session.add(document_page_model)
-        self.session.commit()
+        self.session.flush()
         self.session.refresh(document_page_model)
 
         return self._to_domain_document_page(document_page_model)
@@ -67,7 +83,7 @@ class PostgresDocumentRepository(DocumentRepository):
 
         return self._to_domain_document_chunk(document_chunk_model)
 
-    def insert_document_chunk(self, document_chunk: DocumentChunk) -> DocumentChunk:
+    def __insert_document_chunk(self, document_chunk: DocumentChunk) -> DocumentChunk:
         document_chunk_model = DocumentChunkModel(
             id=document_chunk.id,
             page_id=document_chunk.page_id,
@@ -77,7 +93,7 @@ class PostgresDocumentRepository(DocumentRepository):
         )
 
         self.session.add(document_chunk_model)
-        self.session.commit()
+        self.session.flush()
         self.session.refresh(document_chunk_model)
 
         return self._to_domain_document_chunk(document_chunk_model)

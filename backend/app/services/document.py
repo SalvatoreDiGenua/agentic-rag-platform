@@ -31,7 +31,7 @@ class DocumentService:
         embedding: DocumentChunksEmbedding = (
             self.embedding_service.embed_document_chunks(chunks)
         )
-        self.document_repository.insert(embedding)
+        self.document_repository.insert(document, pages, chunks)
         return DocumentUploadResult(
             status="processed", document_id=None, document_name=document.name
         )
