@@ -40,7 +40,7 @@ class QdrantVectorRepository(VectorRepository):
         vector_points: list[PointStruct] = []
 
         for embedding in embeddings:
-            payload: dict[str, str | int | UUID] = {
+            payload: dict[str, str | int | UUID | None] = {
                 "document_id": embedding.chunk.document_id,
                 "document_name": embedding.chunk.document_name,
                 "page_number": embedding.chunk.page_number,
