@@ -1,9 +1,9 @@
 from uuid import UUID
 
 from sqlalchemy import exists, select
-from ..database.conversation import ConversationMessageModel, ConversationModel
-from .conversation import ConversationRepository
-from ..models.conversation import (
+from ...database.conversation import ConversationMessageModel, ConversationModel
+from .repository import ConversationRepository
+from ...models.conversation import (
     Conversation,
     ConversationMessage,
     ConversationMessages,

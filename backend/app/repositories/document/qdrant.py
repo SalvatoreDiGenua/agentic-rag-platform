@@ -1,5 +1,5 @@
-from .vector import VectorRepository
-from ..models.document import (
+from .repository import DocumentRepository
+from ...models.document import (
     DocumentChunksEmbedding,
     DocumentRetrievedChunk,
     DocumentRetrievedChunks,
@@ -11,7 +11,7 @@ from qdrant_client.models import Distance, PointStruct, VectorParams
 from uuid import UUID, uuid4
 
 
-class QdrantVectorRepository(VectorRepository):
+class QdrantVectorRepository(DocumentRepository):
     def __init__(
         self,
         client: QdrantClient,
@@ -92,7 +92,7 @@ class QdrantVectorRepository(VectorRepository):
 
         return document_retrieved_chunks
 
-    def get_all(self) -> DocumentVectors:
+    def get_all_vector(self) -> DocumentVectors:
         document_vectors: DocumentVectors = []
         offset = None
 

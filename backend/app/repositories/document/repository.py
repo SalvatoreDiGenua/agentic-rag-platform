@@ -1,4 +1,4 @@
-from ..models.document import (
+from ...models.document import (
     DocumentChunksEmbedding,
     DocumentRetrievedChunks,
     DocumentVectors,
@@ -6,12 +6,14 @@ from ..models.document import (
 from abc import ABC, abstractmethod
 
 
-class VectorRepository(ABC):
+class DocumentRepository(ABC):
     @abstractmethod
     def insert(self, embeddings: DocumentChunksEmbedding) -> None: ...
 
     @abstractmethod
-    def search(self, embedding: list[float], top_k: int, score_threshold: float) -> DocumentRetrievedChunks: ...
+    def search(
+        self, embedding: list[float], top_k: int, score_threshold: float
+    ) -> DocumentRetrievedChunks: ...
 
     @abstractmethod
-    def get_all(self) -> DocumentVectors: ...
+    def get_all_vector(self) -> DocumentVectors: ...

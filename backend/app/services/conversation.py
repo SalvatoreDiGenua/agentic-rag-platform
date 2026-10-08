@@ -8,7 +8,7 @@ from ..models.conversation import (
     MessageRole,
 )
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
-from ..repositories.conversation import ConversationRepository
+from ..repositories.conversation.repository import ConversationRepository
 from ..agents.tools.search_knowledge_base import SearchKnowledgeBaseContext
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 

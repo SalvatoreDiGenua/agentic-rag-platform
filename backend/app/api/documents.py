@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from ..services.document import DocumentService
 from ..models.document import Document, DocumentUploadResult
 from datetime import datetime, timezone
-from ..dependencies.documents import get_document_service
+from ..dependencies.document import get_document_service
 
 router = APIRouter()
 

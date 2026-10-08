@@ -1,14 +1,13 @@
 from .base import Base
-from .conversation import ConversationModel # type: ignore
-from ..dependencies.config import get_settings
+from .conversation import ConversationModel, ConversationMessageModel  # type: ignore
+from .document import DocumentModel, DocumentPageModel, DocumentChunkModel  # type: ignore
 from ..dependencies.database import get_engine
 
 # docker exec -it agentic-rag-postgres psql -U agentic_rag -d agentic_rag
 
 
 def create_tables():
-    settings = get_settings()
-    engine = get_engine(settings)
+    engine = get_engine()
     Base.metadata.create_all(engine)
 
 

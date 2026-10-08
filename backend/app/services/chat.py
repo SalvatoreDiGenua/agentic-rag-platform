@@ -1,6 +1,6 @@
 from .retrieval import RetrievalService
 from .llm import LLMService
-from ..repositories.vector import VectorRepository
+from ..repositories.document.repository import DocumentRepository
 from .embedding_visualization import EmbeddingVisualizationService
 from ..models.document import DocumentRetrievedChunks
 from ..models.chat import ChatResponse
@@ -14,18 +14,18 @@ class ChatService:
         retrieval_service: RetrievalService,
         embedding_service: EmbeddingService,
         llm_service: LLMService,
-        vector_repository: VectorRepository,
+        document_repository: DocumentRepository,
         visualization_service: EmbeddingVisualizationService,
     ):
         self.retrieval_service = retrieval_service
         self.embedding_service = embedding_service
         self.llm_service = llm_service
-        self.vector_repository = vector_repository
+        self.document_repository = document_repository
         self.visualization_service = visualization_service
 
     def __visualize_graph(self, query: str, retrieved_chunks: DocumentRetrievedChunks):
         query_embedding = self.embedding_service.embed_text(query)
-        document_vectors = self.vector_repository.get_all()
+        document_vectors = self.document_repository.get_all_vector()
 
         coordinates = self.visualization_service.create_matrix_with_query(
             document_vectors=document_vectors,
