@@ -13,7 +13,7 @@ class Document(BaseModel):
 
 class DocumentPage(BaseModel):
     id: UUID = Field(default_factory=uuid4)
-    document_id: UUID | None
+    document_id: UUID
     page_number: int
     text: NonEmptyString
 
@@ -23,7 +23,7 @@ type DocumentPages = list[DocumentPage]
 
 class DocumentChunk(BaseModel):
     id: UUID | None
-    page_id: UUID | None
+    page_id: UUID
     chunk_index: int
     text: NonEmptyString
     embedding: list[float]
