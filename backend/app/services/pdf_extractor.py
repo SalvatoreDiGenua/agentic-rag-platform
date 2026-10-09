@@ -1,4 +1,3 @@
-from uuid import uuid4
 from pypdf import PdfReader
 from io import BytesIO
 from ..models.document import Document, DocumentPage, DocumentPages
@@ -13,7 +12,6 @@ class PdfExtractorService:
             text_extracted = page.extract_text()
             document_pages.append(
                 DocumentPage(
-                    id=uuid4(),
                     document_id=document.id,
                     page_number=page_number,
                     text=text_extracted,

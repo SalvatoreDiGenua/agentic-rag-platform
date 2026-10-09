@@ -26,7 +26,7 @@ async def upload_document(
 
     content = await document.read()
     return document_service.insert(
-        Document(id=None, name=name, content=content, uploaded_at=None)
+        Document(name=name, content=content, uploaded_at=None)
     )
 
 

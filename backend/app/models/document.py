@@ -1,18 +1,18 @@
-from uuid import UUID
-from pydantic import BaseModel
+from uuid import UUID, uuid4
+from pydantic import BaseModel, Field
 from datetime import datetime
 from .types import NonEmptyString
 
 
 class Document(BaseModel):
-    id: UUID | None
+    id: UUID = Field(default_factory=uuid4)
     name: NonEmptyString
     content: bytes
     uploaded_at: datetime | None
 
 
 class DocumentPage(BaseModel):
-    id: UUID | None
+    id: UUID = Field(default_factory=uuid4)
     document_id: UUID | None
     page_number: int
     text: NonEmptyString
