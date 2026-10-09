@@ -39,6 +39,12 @@ class DocumentUploadResult(BaseModel):
     uploaded_at: datetime
 
 
+class DocumentGetResponse(BaseModel):
+    id: UUID
+    filename: NonEmptyString
+    uploaded_at: datetime | None
+
+
 class DocumentRetrievedChunk(BaseModel):
     document_id: UUID | None
     document_name: str
