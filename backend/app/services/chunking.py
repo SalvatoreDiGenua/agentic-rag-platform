@@ -22,7 +22,7 @@ class ChunkingService:
                 document_chunks.append(
                     DocumentChunk(
                         id=None,
-                        page_id=None,
+                        page_id=page.id,
                         chunk_index=chunk_index,
                         text=chunk,
                         embedding=embedding,
