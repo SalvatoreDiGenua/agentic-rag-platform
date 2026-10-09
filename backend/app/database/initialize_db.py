@@ -5,7 +5,7 @@ from .document import DocumentModel, DocumentPageModel, DocumentChunkModel  # ty
 from ..dependencies.database import get_engine
 
 # docker exec -it agentic-rag-postgres psql -U agentic_rag -d agentic_rag
-# python -m app.database.create_tables
+# python -m app.database.initialize_db
 
 
 def create_tables():
