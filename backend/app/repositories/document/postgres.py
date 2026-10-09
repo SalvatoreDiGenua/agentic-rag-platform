@@ -7,6 +7,8 @@ from ...models.document import (
     DocumentChunks,
     DocumentPage,
     DocumentPages,
+    DocumentRetrievedChunk,
+    DocumentRetrievedChunks,
 )
 from .repository import DocumentRepository
 from sqlalchemy.orm import Session
@@ -63,6 +65,49 @@ class PostgresDocumentRepository(DocumentRepository):
         self.session.commit()
 
         return True
+
+    def search(
+        self, embedding: list[float], top_k: int, score_threshold: float
+    ) -> DocumentRetrievedChunks:
+        distance = DocumentChunkModel.embedding.cosine_distance(embedding)
+        score = (1 - distance).label("score")
+        query = (
+            select(
+                DocumentModel.id.label("document_id"),
+                DocumentModel.name.label("document_name"),
+                DocumentPageModel.page_number.label("page_number"),
+                DocumentChunkModel.chunk_index.label("chunk_index"),
+                DocumentChunkModel.text.label("text"),
+                score,
+            )
+            .select_from(DocumentChunkModel)
+            .join(  # I will get page of chunk
+                DocumentPageModel,
+                DocumentChunkModel.page_id == DocumentPageModel.id,
+            )
+            .join(  # I will get document of page
+                DocumentModel,
+                DocumentPageModel.document_id == DocumentModel.id,
+            )
+            .where(score >= score_threshold)
+            .order_by(distance.asc())
+            .limit(top_k)
+        )
+
+        rows = self.session.execute(query).mappings().all()
+        chunks = [
+            DocumentRetrievedChunk(
+                document_id=row["document_id"],
+                document_name=row["document_name"],
+                page_number=row["page_number"],
+                chunk_index=row["chunk_index"],
+                text=row["text"],
+                score=row["score"],
+            )
+            for row in rows
+        ]
+
+        return chunks
 
     def get_document_page(self, page_id: UUID) -> DocumentPage | None:
         query = select(DocumentPageModel).where(DocumentPageModel.id == page_id)

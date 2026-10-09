@@ -6,7 +6,9 @@ from ..services.embedding import EmbeddingService
 class RetrievalService:
 
     def __init__(
-        self, embedding_service: EmbeddingService, document_repository: DocumentRepository
+        self,
+        embedding_service: EmbeddingService,
+        document_repository: DocumentRepository,
     ):
         self.embedding_service = embedding_service
         self.document_repository = document_repository

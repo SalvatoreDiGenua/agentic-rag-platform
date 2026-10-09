@@ -5,6 +5,7 @@ from ...models.document import (
     DocumentChunks,
     DocumentPage,
     DocumentPages,
+    DocumentRetrievedChunks,
 )
 from abc import ABC, abstractmethod
 
@@ -23,6 +24,11 @@ class DocumentRepository(ABC):
 
     @abstractmethod
     def delete(self, document_id: UUID) -> bool: ...
+
+    @abstractmethod
+    def search(
+        self, embedding: list[float], top_k: int, score_threshold: float
+    ) -> DocumentRetrievedChunks: ...
 
     @abstractmethod
     def get_document_page(self, page_id: UUID) -> DocumentPage | None: ...

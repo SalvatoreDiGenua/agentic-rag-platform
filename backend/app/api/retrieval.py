@@ -15,7 +15,7 @@ router = APIRouter()
 def retrieval(
     request: RetrievalRequest,
     retrieval_service: RetrievalService = Depends(get_retrieval_service),
-):
+) -> RetrievalResponse:
     start = time.perf_counter()
 
     chunks = retrieval_service.retrieve(

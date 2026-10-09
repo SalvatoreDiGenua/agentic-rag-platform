@@ -46,7 +46,7 @@ class DocumentGetResponse(BaseModel):
 
 
 class DocumentRetrievedChunk(BaseModel):
-    document_id: UUID | None
+    document_id: UUID
     document_name: str
     page_number: int
     chunk_index: int
