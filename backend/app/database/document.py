@@ -70,6 +70,6 @@ class DocumentChunkModel(Base):
     chunk_index: Mapped[int] = mapped_column(nullable=False)
     text: Mapped[str] = mapped_column(nullable=False)
     embedding: Mapped[list[float]] = mapped_column(
-        Vector(384),
+        Vector(768),
         nullable=False,
     )
