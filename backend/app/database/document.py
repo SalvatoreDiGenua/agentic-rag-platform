@@ -12,7 +12,6 @@ class DocumentModel(Base):
     id: Mapped[UUID] = mapped_column(
         primary_key=True,
         nullable=False,
-        server_default=text("uuidv4()"),
     )
     name: Mapped[str] = mapped_column(nullable=False)
     content: Mapped[bytes] = mapped_column(nullable=False)
@@ -38,7 +37,6 @@ class DocumentPageModel(Base):
     id: Mapped[UUID] = mapped_column(
         primary_key=True,
         nullable=False,
-        server_default=text("uuidv4()"),
     )
     document_id: Mapped[UUID] = mapped_column(
         ForeignKey("documents.id", ondelete="CASCADE"),
