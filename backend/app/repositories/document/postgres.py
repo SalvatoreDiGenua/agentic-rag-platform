@@ -51,6 +51,19 @@ class PostgresDocumentRepository(DocumentRepository):
 
         return self._to_domain_document(document_model)
 
+    def delete(self, document_id: UUID) -> bool:
+        document_model = self.session.get(
+            entity=DocumentModel,
+            ident=document_id,
+        )
+        if document_model is None:
+            return False
+
+        self.session.delete(document_model)
+        self.session.commit()
+
+        return True
+
     def get_document_page(self, page_id: UUID) -> DocumentPage | None:
         query = select(DocumentPageModel).where(DocumentPageModel.id == page_id)
 

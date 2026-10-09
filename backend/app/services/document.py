@@ -1,13 +1,12 @@
+from uuid import UUID
 from ..models.document import (
     Document,
     DocumentPages,
     DocumentChunks,
-    DocumentChunksEmbedding,
     DocumentUploadResult,
 )
 from .pdf_extractor import PdfExtractorService
 from .chunking import ChunkingService
-from .embedding import EmbeddingService
 from ..repositories.document.repository import DocumentRepository
 
 
@@ -17,21 +16,25 @@ class DocumentService:
         self,
         pdf_extractor_service: PdfExtractorService,
         chunking_service: ChunkingService,
-        embedding_service: EmbeddingService,
         document_repository: DocumentRepository,
     ):
         self.pdf_extractor_service = pdf_extractor_service
         self.chunking_service = chunking_service
-        self.embedding_service = embedding_service
         self.document_repository = document_repository
 
-    def process_document(self, document: Document) -> DocumentUploadResult:
+    def get(self, document_id: UUID) -> Document | None:
+        return self.document_repository.get(document_id)
+
+    def insert(self, document: Document) -> DocumentUploadResult:
         pages: DocumentPages = self.pdf_extractor_service.extract(document)
         chunks: DocumentChunks = self.chunking_service.chunk(pages)
-        embedding: DocumentChunksEmbedding = (
-            self.embedding_service.embed_document_chunks(chunks)
-        )
-        self.document_repository.insert(document, pages, chunks)
+        document_added = self.document_repository.insert(document, pages, chunks)
         return DocumentUploadResult(
-            status="processed", document_id=None, document_name=document.name
+            status="processed",
+            document_id=document_added.id,  # type: ignore
+            document_name=document_added.name,
+            uploaded_at=document_added.uploaded_at,  # type: ignore
         )
+
+    def delete(self, document_id: UUID) -> bool | None:
+        return self.document_repository.delete(document_id)

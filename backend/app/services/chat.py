@@ -24,7 +24,7 @@ class ChatService:
         self.visualization_service = visualization_service
 
     def __visualize_graph(self, query: str, retrieved_chunks: DocumentRetrievedChunks):
-        query_embedding = self.embedding_service.embed_text(query)
+        query_embedding = self.embedding_service.embed(query)
         document_vectors = self.document_repository.get_all_vector()
 
         coordinates = self.visualization_service.create_matrix_with_query(

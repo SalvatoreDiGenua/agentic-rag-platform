@@ -8,7 +8,7 @@ class Document(BaseModel):
     id: UUID | None
     name: NonEmptyString
     content: bytes
-    uploaded_at: datetime
+    uploaded_at: datetime | None
 
 
 class DocumentPage(BaseModel):
@@ -32,18 +32,11 @@ class DocumentChunk(BaseModel):
 type DocumentChunks = list[DocumentChunk]
 
 
-class DocumentChunkEmbedding(BaseModel):
-    embedding: list[float]
-    chunk: DocumentChunk
-
-
-type DocumentChunksEmbedding = list[DocumentChunkEmbedding]
-
-
 class DocumentUploadResult(BaseModel):
     status: str
-    document_id: UUID | None
+    document_id: UUID
     document_name: str
+    uploaded_at: datetime
 
 
 class DocumentRetrievedChunk(BaseModel):

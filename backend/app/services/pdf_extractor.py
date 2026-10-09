@@ -12,10 +12,10 @@ class PdfExtractorService:
             text_extracted = page.extract_text()
             document_pages.append(
                 DocumentPage(
+                    id=None,
                     document_id=document.id,
                     page_number=page_number,
                     text=text_extracted,
-                    document_name=document.name,
                 )
             )
 
