@@ -1,4 +1,4 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 from ..models.document import (
     Document,
     DocumentPages,
@@ -26,6 +26,10 @@ class DocumentService:
         return self.document_repository.get(document_id)
 
     def insert(self, document: Document) -> DocumentUploadResult:
+        # Generate the parent ID before extraction so every page can reference it.
+        if document.id is None:
+            document = document.model_copy(update={"id": uuid4()})
+
         pages: DocumentPages = self.pdf_extractor_service.extract(document)
         chunks: DocumentChunks = self.chunking_service.chunk(pages)
         document_added = self.document_repository.insert(document, pages, chunks)
