@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID
 from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint, text
 from .base import Base
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from pgvector.sqlalchemy import Vector
 
 
@@ -72,4 +72,9 @@ class DocumentChunkModel(Base):
     embedding: Mapped[list[float]] = mapped_column(
         Vector(768),
         nullable=False,
+    )
+
+    message_links: Mapped[list["ConversationMessageChunkModel"]] = relationship(
+        back_populates="chunk",
+        passive_deletes=True,
     )
