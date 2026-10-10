@@ -1,6 +1,11 @@
 from uuid import UUID
 from sqlalchemy import exists, select
-from ...database.conversation import ConversationMessageModel, ConversationModel
+from ...models.document import DocumentRetrievedChunks
+from ...database.conversation import (
+    ConversationMessageChunkModel,
+    ConversationMessageModel,
+    ConversationModel,
+)
 from .repository import ConversationRepository
 from ...models.conversation import (
     Conversation,
@@ -35,7 +40,7 @@ class PostgresConversationRepository(ConversationRepository):
         conversation_models = self.session.scalars(query).all()
 
         return [
-            self._to_domain_conversation(conversation_model)
+            self.__to_domain_conversation(conversation_model)
             for conversation_model in conversation_models
         ]
 
@@ -51,7 +56,7 @@ class PostgresConversationRepository(ConversationRepository):
         if conversation_model is None:
             return None
 
-        return self._to_domain_conversation(conversation_model)
+        return self.__to_domain_conversation(conversation_model)
 
     def delete(self, conversation_id: UUID) -> bool:
         conversation_model = self.session.get(
@@ -83,10 +88,24 @@ class PostgresConversationRepository(ConversationRepository):
             role=message.role,
             content=message.content,
         )
-        self.session.add(conversation_message_model)
-        self.session.commit()
-        self.session.refresh(conversation_message_model)
-        return self._to_domain_conversation_message(conversation_message_model)
+
+        try:
+            self.session.add(conversation_message_model)
+            self.session.flush()
+
+            self.__add_conversation_message_chunks(
+                conversation_message_model=conversation_message_model,
+                document_retrieved_chunks=message.resources,
+            )
+
+            self.session.commit()
+            self.session.refresh(conversation_message_model)
+
+        except Exception:
+            self.session.rollback()
+            raise
+
+        return self.__to_domain_conversation_message(conversation_message_model)
 
     def get_messages(self, conversation_id: UUID) -> ConversationMessages:
         query = (
@@ -98,11 +117,25 @@ class PostgresConversationRepository(ConversationRepository):
         conversation_messsages_model = self.session.scalars(query).all()
 
         return [
-            self._to_domain_conversation_message(conversation_message_model)
+            self.__to_domain_conversation_message(conversation_message_model)
             for conversation_message_model in conversation_messsages_model
         ]
 
-    def _to_domain_conversation(
+    def __add_conversation_message_chunks(
+        self,
+        conversation_message_model: ConversationMessageModel,
+        document_retrieved_chunks: DocumentRetrievedChunks,
+    ) -> None:
+        for resource in document_retrieved_chunks:
+            conversation_message_chunk_model = ConversationMessageChunkModel(
+                message_id=conversation_message_model.id,
+                chunk_id=resource.chunk_id,
+                score=resource.score,
+            )
+
+            self.session.add(conversation_message_chunk_model)
+
+    def __to_domain_conversation(
         self,
         conversation_model: ConversationModel,
     ) -> Conversation:
@@ -110,12 +143,12 @@ class PostgresConversationRepository(ConversationRepository):
             id=conversation_model.id,
             created_at=conversation_model.created_at,
             messages=[
-                self._to_domain_conversation_message(conversation_message_model)
+                self.__to_domain_conversation_message(conversation_message_model)
                 for conversation_message_model in conversation_model.messages
             ],
         )
 
-    def _to_domain_conversation_message(
+    def __to_domain_conversation_message(
         self,
         conversation_message_model: ConversationMessageModel,
     ) -> ConversationMessage:

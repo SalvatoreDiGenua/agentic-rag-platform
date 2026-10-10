@@ -96,15 +96,18 @@ class ConversationService:
         messages: list[AIMessage | ToolMessage],
     ) -> tuple[str, DocumentRetrievedChunks]:
         assistant_content = ""
-        resources_map: dict[tuple[str, int, int], DocumentRetrievedChunk] = {}
+        resources_map: dict[
+            tuple[UUID, UUID, UUID],
+            DocumentRetrievedChunk,
+        ] = {}
 
         for message in messages:
             if isinstance(message, ToolMessage):
                 for resource in message.artifact or []:
                     resource_key = (
                         resource.document_id,
-                        resource.page_number,
-                        resource.chunk_index,
+                        resource.page_id,
+                        resource.chunk_id,
                     )
 
                     current_resource = resources_map.get(resource_key)
