@@ -39,7 +39,7 @@ def get_search_config(
     if depth_search == "relaxed":
         return SearchKnowledgeBase(score_threshold=0.3, top_k=15)
 
-    raise ValueError(f"Unsupported depth_search: {depth_search}")
+    raise SearchKnowledgeBase(score_threshold=0.5, top_k=10)
 
 
 @tool(
