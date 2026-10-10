@@ -40,21 +40,21 @@ def depth_get_score_threshold_from_search(
     description="""Cerca nella knowledge base le informazioni necessarie per rispondere alla domanda dell'utente.
                     Utilizza questo tool quando la risposta richiede informazioni contenute nei documenti.
 
-                    Il parametro "depth_search" determina quanto deve essere restrittiva la ricerca:
-                    - strict: utilizza solo risultati con elevata rilevanza.
-                    - normal: utilizza risultati con rilevanza normale.
-                    - relaxed: utilizza una soglia di rilevanza più bassa per ampliare la ricerca.
+                    Scegli "depth_search" in base alla necessità:
+                    - strict: soglia più alta; privilegia la precisione quando serve un'evidenza
+                      puntuale o quando i risultati precedenti erano pertinenti ma poco specifici.
+                    - normal: soglia predefinita per le normali domande informative.
+                    - relaxed: soglia più bassa; amplia il recupero quando mancano risultati o
+                      informazioni per coprire aspetti importanti della domanda.
 
-                    Valuta la pertinenza e la copertura dei risultati, non soltanto il loro numero.
+                    Valuta pertinenza, copertura e duplicati, non soltanto il numero di chunk.
                     Per una domanda semplice può bastare una singola risorsa rilevante.
-
-                    Effettua al massimo due ricerche per rispondere alla stessa domanda:
-                    prima con depth_search="normal" e, soltanto se necessario, una seconda
-                    con depth_search="relaxed".
-                    Non ripetere ricerche con query uguali o sostanzialmente equivalenti.
-                    Se i risultati sono già pertinenti e sufficienti, rispondi senza altre ricerche.
-                    Se anche la seconda ricerca non fornisce informazioni sufficienti, dichiara
-                    il limite della knowledge base e non inventare informazioni.
+                    Se i risultati sono sufficienti, non effettuare altre ricerche.
+                    Non ripetere query identiche o semanticamente equivalenti. Ogni nuova ricerca
+                    deve avere uno scopo distinto, per esempio aumentare la precisione (strict)
+                    oppure recuperare informazioni mancanti (relaxed).
+                    Se le informazioni restano insufficienti, dichiara il limite della knowledge
+                    base e non inventare informazioni.
                 """,
     args_schema=SearchKnowledgeBaseRequest,
     response_format="content_and_artifact",
