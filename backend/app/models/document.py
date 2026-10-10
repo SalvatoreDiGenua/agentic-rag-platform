@@ -48,8 +48,8 @@ class DocumentGetResponse(BaseModel):
 class DocumentRetrievedChunk(BaseModel):
     document_id: UUID
     document_name: str
-    page_number: int
-    chunk_index: int
+    page_id: UUID
+    chunk_id: UUID
     text: str
     score: float
 

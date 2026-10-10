@@ -75,8 +75,8 @@ class PostgresDocumentRepository(DocumentRepository):
             select(
                 DocumentModel.id.label("document_id"),
                 DocumentModel.name.label("document_name"),
-                DocumentPageModel.page_number.label("page_number"),
-                DocumentChunkModel.chunk_index.label("chunk_index"),
+                DocumentPageModel.id.label("page_id"),
+                DocumentChunkModel.id.label("chunk_id"),
                 DocumentChunkModel.text.label("text"),
                 score,
             )
@@ -99,8 +99,8 @@ class PostgresDocumentRepository(DocumentRepository):
             DocumentRetrievedChunk(
                 document_id=row["document_id"],
                 document_name=row["document_name"],
-                page_number=row["page_number"],
-                chunk_index=row["chunk_index"],
+                page_id=row["page_id"],
+                chunk_id=row["chunk_id"],
                 text=row["text"],
                 score=row["score"],
             )
