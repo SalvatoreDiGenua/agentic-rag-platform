@@ -45,11 +45,16 @@ def depth_get_score_threshold_from_search(
                     - normal: utilizza risultati con rilevanza normale.
                     - relaxed: utilizza una soglia di rilevanza più bassa per ampliare la ricerca.
 
-                    Una singola risorsa potrebbe non essere sufficiente per rispondere
-                    in modo completo. Cerca di ottenere almeno 3 risorse rilevanti quando
-                    la domanda richiede una risposta basata sulla knowledge base.
-                    Se i risultati sono insufficienti, puoi ripetere la ricerca con un
-                    livello meno restrittivo.
+                    Valuta la pertinenza e la copertura dei risultati, non soltanto il loro numero.
+                    Per una domanda semplice può bastare una singola risorsa rilevante.
+
+                    Effettua al massimo due ricerche per rispondere alla stessa domanda:
+                    prima con depth_search="normal" e, soltanto se necessario, una seconda
+                    con depth_search="relaxed".
+                    Non ripetere ricerche con query uguali o sostanzialmente equivalenti.
+                    Se i risultati sono già pertinenti e sufficienti, rispondi senza altre ricerche.
+                    Se anche la seconda ricerca non fornisce informazioni sufficienti, dichiara
+                    il limite della knowledge base e non inventare informazioni.
                 """,
     args_schema=SearchKnowledgeBaseRequest,
     response_format="content_and_artifact",
