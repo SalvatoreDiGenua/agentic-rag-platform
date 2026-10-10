@@ -73,7 +73,7 @@ def search_knowledge_base(
             [
                 (
                     f"[Documento: {resource.document_name} | "
-                    f"pagina: {resource.page_number}]\n"
+                    f"id pagina: {resource.page_id}]\n"
                     f"{resource.text}"
                 )
                 for resource in resources

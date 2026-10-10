@@ -1,6 +1,7 @@
 from uuid import UUID
 from sqlalchemy import exists, select
-from ...models.document import DocumentRetrievedChunks
+from ...database.document import DocumentChunkModel, DocumentPageModel
+from ...models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ...database.conversation import (
     ConversationMessageChunkModel,
     ConversationMessageModel,
@@ -110,6 +111,12 @@ class PostgresConversationRepository(ConversationRepository):
     def get_messages(self, conversation_id: UUID) -> ConversationMessages:
         query = (
             select(ConversationMessageModel)
+            .options(
+                selectinload(ConversationMessageModel.chunk_links)
+                .selectinload(ConversationMessageChunkModel.chunk)
+                .selectinload(DocumentChunkModel.page)
+                .selectinload(DocumentPageModel.document)
+            )
             .where(ConversationMessageModel.conversation_id == conversation_id)
             .order_by(ConversationMessageModel.created_at.asc())
         )
@@ -152,11 +159,29 @@ class PostgresConversationRepository(ConversationRepository):
         self,
         conversation_message_model: ConversationMessageModel,
     ) -> ConversationMessage:
+        resources: DocumentRetrievedChunks = []
+
+        for link in conversation_message_model.chunk_links:
+            chunk = link.chunk
+            page = chunk.page
+            document = page.document
+
+            resources.append(
+                DocumentRetrievedChunk(
+                    document_id=document.id,
+                    document_name=document.name,
+                    page_id=page.id,
+                    chunk_id=chunk.id,
+                    text=chunk.text,
+                    score=link.score,
+                )
+            )
+
         return ConversationMessage(
             id=conversation_message_model.id,
             conversation_id=conversation_message_model.conversation_id,
             content=conversation_message_model.content,
             role=conversation_message_model.role,
-            resources=[],
+            resources=resources,
             created_at=conversation_message_model.created_at,
         )

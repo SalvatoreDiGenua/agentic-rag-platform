@@ -21,6 +21,11 @@ class DocumentModel(Base):
         nullable=False,
     )
 
+    pages: Mapped[list["DocumentPageModel"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+    )
+
 
 class DocumentPageModel(Base):
     __tablename__ = "document_pages"
@@ -44,6 +49,15 @@ class DocumentPageModel(Base):
     )
     page_number: Mapped[int] = mapped_column(nullable=False)
     text: Mapped[str] = mapped_column(nullable=False)
+
+    document: Mapped["DocumentModel"] = relationship(
+        back_populates="pages",
+    )
+
+    chunks: Mapped[list["DocumentChunkModel"]] = relationship(
+        back_populates="page",
+        cascade="all, delete-orphan",
+    )
 
 
 class DocumentChunkModel(Base):
@@ -72,6 +86,10 @@ class DocumentChunkModel(Base):
     embedding: Mapped[list[float]] = mapped_column(
         Vector(768),
         nullable=False,
+    )
+
+    page: Mapped["DocumentPageModel"] = relationship(
+        back_populates="chunks",
     )
 
     message_links: Mapped[list["ConversationMessageChunkModel"]] = relationship(
