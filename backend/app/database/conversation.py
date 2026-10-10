@@ -2,6 +2,7 @@ from datetime import datetime
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, text
 from ..models.conversation import MessageRole
 from .base import Base
+from .document import DocumentChunkModel
 from uuid import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -63,8 +64,9 @@ class ConversationMessageModel(Base):
         back_populates="messages",
     )
 
-    resources: Mapped[list["ConversationMessageChunkModel"]] = relationship(
-        back_populates="resource"
+    chunk_links: Mapped[list["ConversationMessageChunkModel"]] = relationship(
+        back_populates="message",
+        cascade="all, delete-orphan",
     )
 
 
@@ -86,5 +88,8 @@ class ConversationMessageChunkModel(Base):
     score: Mapped[float] = mapped_column(nullable=False)
 
     message: Mapped["ConversationMessageModel"] = relationship(
-        back_populates="resources"
+        back_populates="chunk_links",
+    )
+    chunk: Mapped["DocumentChunkModel"] = relationship(
+        back_populates="message_links",
     )
