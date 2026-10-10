@@ -1,5 +1,5 @@
 from langchain.agents import create_agent
-from langchain.agents.middleware.tool_call_limit import ToolCallLimitMiddleware
+from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_openai import ChatOpenAI
 from ..dependencies.open_ai_model import get_open_ai_model
 from ..models.agent_runtime import AgentRuntime
@@ -22,7 +22,7 @@ def get_conversation_agent_runtime(
         middleware=[
             ToolCallLimitMiddleware(
                 tool_name="search_knowledge_base",
-                run_limit=2,
+                run_limit=3,
                 exit_behavior="continue",
             )
         ],
@@ -46,14 +46,14 @@ def get_conversation_agent_runtime(
                         Se la domanda è già autonoma e sufficientemente chiara, non modificarla inutilmente.
                         La query utilizzata per il retrieval serve esclusivamente a recuperare le informazioni dalla knowledge base. La risposta finale deve invece rispondere naturalmente alla domanda originale dell'utente, senza esporre dettagli interni sulla riformulazione della query.
 
-                        ## Strategia di retrieval
-                        Per ogni domanda che richiede la knowledge base, segui questa procedura:
-                            1. Esegui una prima ricerca con `depth_search="normal"` usando una query chiara e autonoma.
-                            2. Valuta pertinenza, qualità e copertura dei risultati rispetto alla domanda originale.
-                            3. Se i risultati sono sufficienti, formula subito la risposta senza altre ricerche.
-                            4. Se mancano informazioni importanti, puoi eseguire una sola seconda ricerca con `depth_search="relaxed"`, riformulando la query per puntare agli aspetti mancanti.
-                            5. Dopo la seconda ricerca, rispondi con le informazioni disponibili e dichiara chiaramente le lacune residue.
-                        Non effettuare più di due ricerche per la stessa domanda. Non ripetere la ricerca con query identiche o semanticamente equivalenti e non effettuare una terza ricerca.
+                        ## Strategia di retrieval adattiva
+                        Scegli la modalità di ricerca in base alla domanda e ai risultati già ottenuti; non eseguire tutte le modalità automaticamente.
+                        - `strict`: usala quando la domanda richiede precisione elevata, verifica puntuale o un'evidenza documentale particolarmente forte. Puoi partire da strict se il requisito di precisione è esplicito, oppure usarla dopo normal se i risultati sono pertinenti ma includono elementi deboli o poco specifici.
+                        - `normal`: è la modalità predefinita per le normali domande informative.
+                        - `relaxed`: usala quando mancano risultati o la ricerca non copre aspetti importanti della domanda; riformula la query per puntare alle informazioni mancanti.
+                        Dopo ogni ricerca, valuta pertinenza, copertura e duplicati. Se i risultati sono sufficienti, rispondi senza altre chiamate.
+                        Puoi effettuare al massimo tre chiamate a `search_knowledge_base` per la stessa risposta. Questo è un limite massimo, non un obiettivo: effettua meno chiamate quando bastano.
+                        Se una ricerca aggiuntiva non ha uno scopo distinto e concreto, non eseguirla. Non ripetere query identiche o semanticamente equivalenti. Usa le modalità necessarie tra strict, normal e relaxed; non è obbligatorio usarle tutte nella stessa risposta.
                         Per una domanda semplice può bastare una singola risorsa pertinente. Per una domanda articolata, valuta se i risultati coprono i diversi aspetti richiesti; il numero di chunk da solo non determina la sufficienza. Risultati duplicati o quasi identici non costituiscono copertura aggiuntiva.
 
                         ## Valutazione della sufficienza
