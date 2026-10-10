@@ -2,7 +2,6 @@ from datetime import datetime
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, text
 from ..models.conversation import MessageRole
 from .base import Base
-from .document import DocumentChunkModel
 from uuid import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 

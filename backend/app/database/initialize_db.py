@@ -1,7 +1,15 @@
 from sqlalchemy import text
 from .base import Base
-from .conversation import ConversationModel, ConversationMessageModel  # type: ignore
-from .document import DocumentModel, DocumentPageModel, DocumentChunkModel  # type: ignore
+from .conversation import (
+    ConversationModel,
+    ConversationMessageModel,
+    ConversationMessageChunkModel,
+)
+from .document import (
+    DocumentModel,
+    DocumentPageModel,
+    DocumentChunkModel,
+)
 from ..dependencies.database import get_engine
 
 # docker exec -it agentic-rag-postgres psql -U agentic_rag -d agentic_rag
