@@ -62,3 +62,29 @@ class ConversationMessageModel(Base):
     conversation: Mapped["ConversationModel"] = relationship(
         back_populates="messages",
     )
+
+    resources: Mapped[list["ConversationMessageChunkModel"]] = relationship(
+        back_populates="resource"
+    )
+
+
+class ConversationMessageChunkModel(Base):
+    __tablename__ = "conversation_message_chunks"
+
+    __table_args__ = (Index("ix_conversation_message_chunks_chunk_id", "chunk_id"),)
+
+    message_id: Mapped[UUID] = mapped_column(
+        ForeignKey("conversation_messages.id", ondelete="CASCADE"),
+        primary_key=True,
+        nullable=False,
+    )
+    chunk_id: Mapped[UUID] = mapped_column(
+        ForeignKey("document_chunks.id", ondelete="CASCADE"),
+        primary_key=True,
+        nullable=False,
+    )
+    score: Mapped[float] = mapped_column(nullable=False)
+
+    message: Mapped["ConversationMessageModel"] = relationship(
+        back_populates="resources"
+    )

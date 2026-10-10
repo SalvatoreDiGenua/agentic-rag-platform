@@ -29,6 +29,12 @@ class ConversationMessage(BaseModel):
 type ConversationMessages = list[ConversationMessage]
 
 
+class ConversationMessageChunks(BaseModel):
+    message_id: UUID
+    chunk_id: UUID
+    score: float
+
+
 class CreateMessageRequest(BaseModel):
     query: NonEmptyString
 
