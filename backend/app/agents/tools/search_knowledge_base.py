@@ -78,7 +78,8 @@ def search_knowledge_base(
             [
                 (
                     f"[Documento: {resource.document_name} | "
-                    f"id pagina: {resource.page_id}]\n"
+                    f"id pagina: {resource.page_id} | "
+                    f"score di similarità: {resource.score:.3f}]\n"
                     f"{resource.text}"
                 )
                 for resource in resources
