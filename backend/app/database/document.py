@@ -1,6 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint, text
+from ..database.conversation import ConversationMessageChunkModel
 from .base import Base
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from pgvector.sqlalchemy import Vector
