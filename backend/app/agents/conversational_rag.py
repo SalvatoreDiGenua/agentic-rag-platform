@@ -1,4 +1,5 @@
 from langchain.agents import create_agent
+from langchain.agents.middleware.tool_call_limit import ToolCallLimitMiddleware
 from langchain_openai import ChatOpenAI
 from ..dependencies.open_ai_model import get_open_ai_model
 from ..models.agent_runtime import AgentRuntime
@@ -18,6 +19,13 @@ def get_conversation_agent_runtime(
     agent = create_agent(
         model=open_ai_model,
         tools=[search_knowledge_base],
+        middleware=[
+            ToolCallLimitMiddleware(
+                tool_name="search_knowledge_base",
+                run_limit=2,
+                exit_behavior="continue",
+            )
+        ],
         context_schema=SearchKnowledgeBaseContext,
         system_prompt="""Sei un assistente conversazionale che risponde alle domande dell'utente utilizzando una knowledge base composta da documenti.
 
@@ -38,26 +46,15 @@ def get_conversation_agent_runtime(
                         Se la domanda è già autonoma e sufficientemente chiara, non modificarla inutilmente.
                         La query utilizzata per il retrieval serve esclusivamente a recuperare le informazioni dalla knowledge base. La risposta finale deve invece rispondere naturalmente alla domanda originale dell'utente, senza esporre dettagli interni sulla riformulazione della query.
 
-                        ## Strategia di retrieval progressiva
-                        Per ogni nuova esigenza informativa che richiede la knowledge base, considera la ricerca come un processo progressivo:
-                            1. Effettua inizialmente una ricerca con `depth_search="normal"`.
-                            2. Analizza i risultati ottenuti.
-                            3. Determina se i risultati sono sufficienti per rispondere alla domanda.
-                            4. Se i risultati sono sufficienti, non effettuare altre ricerche e formula la risposta.
-                            5. Se i risultati sono assenti, insufficienti, parziali o non coprono adeguatamente la domanda, effettua una nuova ricerca con `depth_search="relaxed"`.
-                            6. Nella ricerca `relaxed` puoi riformulare la query per recuperare le informazioni mancanti o ampliare la copertura.
-                            7. Dopo la ricerca `relaxed`, valuta nuovamente se le informazioni disponibili sono sufficienti per rispondere.
-                            8. Se anche dopo la ricerca `relaxed` le informazioni non sono sufficienti, dichiara esplicitamente il limite delle informazioni disponibili nella knowledge base.
-                        Per una domanda semplice può essere sufficiente una singola risorsa rilevante.
-                        Per una domanda complessa o articolata, cerca di ottenere più risorse rilevanti e una copertura adeguata dei diversi aspetti richiesti. Come indicazione generale, almeno 3 risorse rilevanti possono essere un buon livello di copertura, ma il numero di risorse non deve essere considerato da solo come criterio di sufficienza.
-                        Una risorsa è utile solo se è realmente pertinente alla domanda. Risultati duplicati o quasi identici non devono essere considerati come risorse informative indipendenti.
-
-                        ## Quando utilizzare relaxed
-                        Se la prima ricerca `normal` restituisce già informazioni sufficienti e pertinenti, non utilizzare `relaxed`.
-                        Se invece la prima ricerca `normal` restituisce pochi risultati, risultati poco pertinenti, risultati duplicati oppure copre solo una parte della domanda, passa a `depth_search="relaxed"`.
-                        Evita di effettuare più ricerche `normal` consecutive con query sostanzialmente equivalenti quando la prima ricerca non è sufficiente.
-                        Puoi effettuare una nuova ricerca `normal` solo se esiste un aspetto chiaramente distinto della domanda che non è stato ancora cercato e che può essere recuperato con una query significativamente diversa.
-                        In caso contrario, è preferibile ampliare la ricerca utilizzando `relaxed`.
+                        ## Strategia di retrieval
+                        Per ogni domanda che richiede la knowledge base, segui questa procedura:
+                            1. Esegui una prima ricerca con `depth_search="normal"` usando una query chiara e autonoma.
+                            2. Valuta pertinenza, qualità e copertura dei risultati rispetto alla domanda originale.
+                            3. Se i risultati sono sufficienti, formula subito la risposta senza altre ricerche.
+                            4. Se mancano informazioni importanti, puoi eseguire una sola seconda ricerca con `depth_search="relaxed"`, riformulando la query per puntare agli aspetti mancanti.
+                            5. Dopo la seconda ricerca, rispondi con le informazioni disponibili e dichiara chiaramente le lacune residue.
+                        Non effettuare più di due ricerche per la stessa domanda. Non ripetere la ricerca con query identiche o semanticamente equivalenti e non effettuare una terza ricerca.
+                        Per una domanda semplice può bastare una singola risorsa pertinente. Per una domanda articolata, valuta se i risultati coprono i diversi aspetti richiesti; il numero di chunk da solo non determina la sufficienza. Risultati duplicati o quasi identici non costituiscono copertura aggiuntiva.
 
                         ## Valutazione della sufficienza
                         Prima di decidere di rispondere, valuta:
