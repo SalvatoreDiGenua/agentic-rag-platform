@@ -9,6 +9,11 @@ from typing import Literal
 SearchKnowledgeBaseSearchMode = Literal["strict", "normal", "relaxed"]
 
 
+class SearchKnowledgeBase(BaseModel):
+    score_threshold: float
+    top_k: int
+
+
 @dataclass
 class SearchKnowledgeBaseContext:
     retrieval_service: RetrievalService
@@ -22,17 +27,19 @@ class SearchKnowledgeBaseRequest(BaseModel):
 type SearchKnowledgeBaseResponse = tuple[str, DocumentRetrievedChunks]
 
 
-def depth_get_score_threshold_from_search(
+def get_search_config(
     depth_search: SearchKnowledgeBaseSearchMode,
-) -> float:
+) -> SearchKnowledgeBase:
     if depth_search == "strict":
-        return 0.7
-    elif depth_search == "normal":
-        return 0.5
-    elif depth_search == "relaxed":
-        return 0.3
-    else:
-        return 0.2
+        return SearchKnowledgeBase(score_threshold=0.7, top_k=5)
+
+    if depth_search == "normal":
+        return SearchKnowledgeBase(score_threshold=0.5, top_k=10)
+
+    if depth_search == "relaxed":
+        return SearchKnowledgeBase(score_threshold=0.3, top_k=15)
+
+    raise ValueError(f"Unsupported depth_search: {depth_search}")
 
 
 @tool(
@@ -64,9 +71,11 @@ def search_knowledge_base(
     depth_search: SearchKnowledgeBaseSearchMode,
     runtime: ToolRuntime[SearchKnowledgeBaseContext],
 ) -> SearchKnowledgeBaseResponse:
+    search_config = get_search_config(depth_search)
     resources: DocumentRetrievedChunks = runtime.context.retrieval_service.retrieve(
         query=query,
-        score_threshold=depth_get_score_threshold_from_search(depth_search),
+        score_threshold=search_config.score_threshold,
+        top_k=search_config.top_k,
     )
 
     content = (
