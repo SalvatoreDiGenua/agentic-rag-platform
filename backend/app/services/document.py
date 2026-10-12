@@ -1,3 +1,4 @@
+from typing import Any
 from uuid import UUID
 from ..models.document import (
     Document,
@@ -38,3 +39,14 @@ class DocumentService:
 
     def delete(self, document_id: UUID) -> bool | None:
         return self.document_repository.delete(document_id)
+
+    async def to_domain_document(self, document: Any) -> Document | None:
+        if document is None:
+            return None
+
+        name = document.filename
+        if name is None:
+            return None
+
+        content = await document.read()
+        return Document(name=name, content=content, uploaded_at=None)

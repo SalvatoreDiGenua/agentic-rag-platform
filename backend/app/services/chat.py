@@ -72,7 +72,10 @@ class ChatService:
         )
 
         context = "\n\n".join(
-            f"[Documento: {chunk.document_name}, pagina: {chunk.page_number}]\n{chunk.text}"
+            f"[Documento: {chunk.document_name} | "
+            f"id pagina: {chunk.page_id} | "
+            f"score di similarità: {chunk.score:.3f}]\n"
+            f"{chunk.text}"
             for chunk in resources
         )
 

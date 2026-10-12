@@ -35,10 +35,6 @@ class ConversationMessageChunks(BaseModel):
     score: float
 
 
-class CreateMessageRequest(BaseModel):
-    query: NonEmptyString
-
-
 class ConversationMessageResponse(BaseModel):
     conversation_id: UUID
     user_message: ConversationMessage

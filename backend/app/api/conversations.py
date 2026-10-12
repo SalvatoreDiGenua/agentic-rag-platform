@@ -1,13 +1,17 @@
+from typing import Annotated
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from ..models.types import NonEmptyString
+from ..models.document import Document
 from ..dependencies.conversation import get_conversation_service
+from ..dependencies.document import get_document_service
 from ..models.conversation import (
     Conversation,
     Conversations,
     ConversationMessageResponse,
-    CreateMessageRequest,
 )
 from ..services.conversation import ConversationService
+from ..services.document import DocumentService
 
 router = APIRouter()
 
@@ -73,13 +77,20 @@ def delete_conversation(
     response_model=ConversationMessageResponse,
     tags=["conversations"],
 )
-def add_message(
+async def add_message(
     conversation_id: UUID,
-    request: CreateMessageRequest,
+    query: Annotated[NonEmptyString, Form()],
+    file: Annotated[UploadFile | None, File()] = None,
     conversation_service: ConversationService = Depends(get_conversation_service),
+    document_service: DocumentService = Depends(get_document_service),
 ) -> ConversationMessageResponse:
-    conversation_exists: bool = conversation_service.exsist(conversation_id)
+    document = await document_service.to_domain_document(file)
+    if document is not None:
+        document_service.insert(
+            Document(name=document.name, content=document.content, uploaded_at=None)
+        )
 
+    conversation_exists: bool = conversation_service.exsist(conversation_id)
     if conversation_exists is False:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -88,7 +99,7 @@ def add_message(
 
     user_message, assistant_message = conversation_service.add_message_with_agent(
         conversation_id=conversation_id,
-        content=request.query,
+        content=query,
     )
 
     return ConversationMessageResponse(
