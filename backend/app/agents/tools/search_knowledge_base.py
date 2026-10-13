@@ -1,7 +1,9 @@
 from langchain.tools import tool, ToolRuntime
 from pydantic import BaseModel
 from dataclasses import dataclass
+from langchain_openai import ChatOpenAI
 from ...services.retrieval import RetrievalService
+from ...repositories.document.repository import DocumentRepository
 from ...models.document import DocumentRetrievedChunks
 from ...models.types import NonEmptyString
 from typing import Literal
@@ -17,6 +19,8 @@ class SearchKnowledgeBase(BaseModel):
 @dataclass
 class SearchKnowledgeBaseContext:
     retrieval_service: RetrievalService
+    document_repository: DocumentRepository
+    model: ChatOpenAI
 
 
 class SearchKnowledgeBaseRequest(BaseModel):
