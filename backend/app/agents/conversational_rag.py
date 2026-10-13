@@ -1,3 +1,4 @@
+from functools import lru_cache
 from langchain.agents import create_agent
 from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_openai import ChatOpenAI
@@ -12,6 +13,7 @@ from ..dependencies.retrieval import get_retrieval_service
 from fastapi import Depends
 
 
+@lru_cache
 def get_conversation_agent_runtime(
     open_ai_model: ChatOpenAI = Depends(get_open_ai_model),
     retrieval_service: RetrievalService = Depends(get_retrieval_service),

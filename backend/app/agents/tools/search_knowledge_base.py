@@ -9,7 +9,7 @@ from typing import Literal
 SearchKnowledgeBaseSearchMode = Literal["strict", "normal", "relaxed"]
 
 
-class SearchKnowledgeBase(BaseModel):
+class SearchKnowledgeConfig(BaseModel):
     score_threshold: float
     top_k: int
 
@@ -29,17 +29,17 @@ type SearchKnowledgeBaseResponse = tuple[str, DocumentRetrievedChunks]
 
 def get_search_config(
     depth_search: SearchKnowledgeBaseSearchMode,
-) -> SearchKnowledgeBase:
+) -> SearchKnowledgeConfig:
     if depth_search == "strict":
-        return SearchKnowledgeBase(score_threshold=0.7, top_k=5)
+        return SearchKnowledgeConfig(score_threshold=0.7, top_k=5)
 
     if depth_search == "normal":
-        return SearchKnowledgeBase(score_threshold=0.5, top_k=10)
+        return SearchKnowledgeConfig(score_threshold=0.5, top_k=10)
 
     if depth_search == "relaxed":
-        return SearchKnowledgeBase(score_threshold=0.3, top_k=15)
+        return SearchKnowledgeConfig(score_threshold=0.3, top_k=15)
 
-    raise SearchKnowledgeBase(score_threshold=0.5, top_k=10)
+    return SearchKnowledgeConfig(score_threshold=0.5, top_k=10)
 
 
 @tool(
