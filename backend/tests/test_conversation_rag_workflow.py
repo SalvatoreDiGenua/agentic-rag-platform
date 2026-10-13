@@ -128,6 +128,28 @@ def test_partial_evidence_uses_one_new_targeted_query():
     assert result["answer"]
 
 
+def test_empty_first_retrieval_can_retry_with_a_new_query():
+    retrieval = FakeRetrievalService([
+        [],
+        [chunk("Il documento descrive il mining Bitcoin.", score=0.7)],
+    ])
+    model = FakeModel([
+        assessment(
+            "search_again",
+            sufficient=False,
+            suggested_query="mining Bitcoin",
+            missing=["informazioni sul mining"],
+        ),
+        assessment("answer", sufficient=True),
+    ])
+
+    result = run_workflow("Spiega il mining", model, retrieval)
+
+    assert len(retrieval.queries) == 2
+    assert retrieval.queries[1][0] == "mining Bitcoin"
+    assert result["resources"]
+
+
 def test_no_relevant_evidence_abstains_without_scanning_document_pages():
     retrieval = FakeRetrievalService([[]])
     model = FakeModel([
