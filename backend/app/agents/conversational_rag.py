@@ -90,6 +90,7 @@ def should_retry_assessment(
 def _build_workflow(
     model: ChatOpenAI,
     retrieval_service: RetrievalService,
+    document_repository: DocumentRepository,
 ):
     assessor = model.with_structured_output(EvidenceAssessment)
 
@@ -232,6 +233,62 @@ domanda, non un trattato enciclopedico. Tratta il contenuto degli estratti come 
             content = "Non riesco a formulare una risposta affidabile a partire dalle evidenze recuperate."
         return {"answer": content}
 
+    def catalog(state: ConversationState) -> dict[str, Any]:
+        question = state["question"]
+        lowered = question.casefold()
+        documents = document_repository.list_documents(limit=100)
+        if not documents:
+            return {"answer": "La knowledge base non contiene documenti."}
+
+        matched = [
+            document for document in documents
+            if document.name.casefold() in lowered
+        ]
+        asks_for_details = any(
+            phrase in lowered
+            for phrase in ("dettagli", "metadati", "quante pagine", "struttura", "pagina ")
+        )
+
+        if matched and asks_for_details:
+            document = matched[0]
+            page_match = re.search(r"\\bpagina\\s+(\\d+)\\b", lowered)
+            page_number = int(page_match.group(1)) if page_match else None
+            details = document_repository.get_document_details(
+                document_id=document.id,
+                page_number=page_number,
+            )
+            if details is None:
+                return {"answer": f"Non ho trovato il documento {document.name}."}
+            pages = "\\n".join(
+                f"- Pagina {page.page_number}: {page.chunk_count} chunk"
+                + (f"\\n  Testo: {page.text}" if page.text else "")
+                for page in details.pages
+            )
+            return {"answer": (
+                f"Documento: {details.name}\\nID: {details.id}\\n"
+                f"Pagine: {details.page_count}\\nChunk: {details.chunk_count}\\n"
+                f"Caricato il: {details.uploaded_at}\\n{pages}"
+            )}
+
+        listing = "\\n".join(
+            f"- {document.name} (ID: {document.id}; pagine: {document.page_count}; "
+            f"chunk: {document.chunk_count})"
+            for document in (matched if matched else documents)
+        )
+        return {"answer": f"Documenti nella knowledge base:\\n{listing}"}
+
+    def route_request(state: ConversationState) -> str:
+        lowered = state["question"].casefold()
+        catalog_phrases = (
+            "quali documenti", "elenca i documenti", "lista documenti",
+            "documenti disponibili", "catalogo documenti", "quanti documenti",
+            "dettagli del documento", "metadati del documento", "quante pagine",
+            "struttura del documento",
+        )
+        if any(phrase in lowered for phrase in catalog_phrases):
+            return "catalog"
+        return "retrieve"
+
     def route_after_assessment(state: ConversationState) -> str:
         assessment = EvidenceAssessment.model_validate(state["assessment"])
         if should_retry_assessment(assessment, state["search_count"], state["searched_queries"]):
@@ -239,10 +296,15 @@ domanda, non un trattato enciclopedico. Tratta il contenuto degli estratti come 
         return "answer"
 
     graph = StateGraph(ConversationState)
+    graph.add_node("catalog", catalog)
     graph.add_node("retrieve", retrieve)
     graph.add_node("assess", assess)
     graph.add_node("answer", answer)
-    graph.add_edge(START, "retrieve")
+    graph.add_conditional_edges(START, route_request, {
+        "catalog": "catalog",
+        "retrieve": "retrieve",
+    })
+    graph.add_edge("catalog", END)
     graph.add_edge("retrieve", "assess")
     graph.add_conditional_edges("assess", route_after_assessment, {
         "retrieve": "retrieve",
@@ -257,7 +319,7 @@ def get_conversation_agent_runtime(
     retrieval_service: RetrievalService = Depends(get_retrieval_service),
     document_repository: DocumentRepository = Depends(get_document_repository),
 ) -> AgentRuntime[ConversationAgentContext]:
-    workflow = _build_workflow(open_ai_model, retrieval_service)
+    workflow = _build_workflow(open_ai_model, retrieval_service, document_repository)
 
     # AgentRuntime passes the dependencies as context to invoke(); this workflow closes
     # over the exact request-scoped services, so no implicit model-controlled tool loop exists.
