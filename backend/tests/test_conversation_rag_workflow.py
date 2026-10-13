@@ -51,8 +51,13 @@ def chunk(text="Bitcoin è un sistema di pagamento peer-to-peer.", score=0.8):
     )
 
 
+class FakeDocumentRepository:
+    def get_document_page(self, _page_id):
+        return None
+
+
 def run_workflow(question, model, retrieval):
-    workflow = _build_workflow(model, retrieval, document_repository=None)
+    workflow = _build_workflow(model, retrieval, document_repository=FakeDocumentRepository())
     return workflow.invoke({
         "messages": [HumanMessage(content=question)],
         "question": question,
