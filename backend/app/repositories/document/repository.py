@@ -3,6 +3,8 @@ from ...models.document import (
     Document,
     DocumentChunk,
     DocumentChunks,
+    DocumentDetails,
+    DocumentMetadata,
     DocumentPage,
     DocumentPages,
     DocumentRetrievedChunks,
@@ -24,6 +26,16 @@ class DocumentRepository(ABC):
 
     @abstractmethod
     def delete(self, document_id: UUID) -> bool: ...
+
+    @abstractmethod
+    def list_documents(
+        self, limit: int = 20, name_filter: str | None = None
+    ) -> list[DocumentMetadata]: ...
+
+    @abstractmethod
+    def get_document_details(
+        self, document_id: UUID, page_number: int | None = None
+    ) -> DocumentDetails | None: ...
 
     @abstractmethod
     def search(
