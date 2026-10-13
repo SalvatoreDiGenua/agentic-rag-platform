@@ -2,12 +2,15 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_openai import ChatOpenAI
 from ..dependencies.open_ai_model import get_open_ai_model
+from ..dependencies.document import get_document_repository
 from ..models.agent_runtime import AgentRuntime
+from ..repositories.document.repository import DocumentRepository
 from ..services.retrieval import RetrievalService
 from .tools.search_knowledge_base import (
     SearchKnowledgeBaseContext,
     search_knowledge_base,
 )
+from .tools.document_tools import assess_evidence, get_document_details, list_documents
 from ..dependencies.retrieval import get_retrieval_service
 from fastapi import Depends
 
@@ -15,10 +18,16 @@ from fastapi import Depends
 def get_conversation_agent_runtime(
     open_ai_model: ChatOpenAI = Depends(get_open_ai_model),
     retrieval_service: RetrievalService = Depends(get_retrieval_service),
+    document_repository: DocumentRepository = Depends(get_document_repository),
 ) -> AgentRuntime[SearchKnowledgeBaseContext]:
     agent = create_agent(
         model=open_ai_model,
-        tools=[search_knowledge_base],
+        tools=[
+            search_knowledge_base,
+            assess_evidence,
+            list_documents,
+            get_document_details,
+        ],
         middleware=[
             ToolCallLimitMiddleware(
                 tool_name="search_knowledge_base",
@@ -56,6 +65,14 @@ def get_conversation_agent_runtime(
                         Se una ricerca aggiuntiva non ha uno scopo distinto e concreto, non eseguirla. Non ripetere query identiche o semanticamente equivalenti. Usa le modalità necessarie tra strict, normal e relaxed; non è obbligatorio usarle tutte nella stessa risposta.
                         Per una domanda semplice può bastare una singola risorsa pertinente. Per una domanda articolata, valuta se i risultati coprono i diversi aspetti richiesti; il numero di chunk da solo non determina la sufficienza. Risultati duplicati o quasi identici non costituiscono copertura aggiuntiva.
 
+                        ## Valutazione esplicita delle evidenze
+                        Dopo ogni chiamata a `search_knowledge_base`, chiama obbligatoriamente `assess_evidence` prima di rispondere o decidere un'altra ricerca. Passa la domanda originale, gli estratti recuperati (nome documento, pagina, score e testo) e il numero di ricerche già eseguite. Non inventare né omettere selettivamente evidenze nel passaggio al valutatore.
+                        Segui l'azione restituita: `answer` per rispondere con le evidenze, `search_again` per una nuova ricerca mirata usando `suggested_query` quando presente, `abstain` per dichiarare le lacune senza inventare informazioni.
+                        Il limite di tre ricerche è globale per la risposta. Dopo la terza ricerca non cercare ancora. Per richieste solo sul catalogo o sui metadati, non chiamare `assess_evidence`.
+
+                        ## Catalogo e dettagli dei documenti
+                        Usa `list_documents` per elencare o cercare documenti per nome. Usa `get_document_details` per leggere metadati e struttura di un documento già identificato; se non conosci l'UUID, prima usa `list_documents`. Passa `page_number` soltanto quando serve il testo di una pagina specifica. Per domande semantiche sul contenuto, usa `search_knowledge_base`.
+
                         ## Valutazione della sufficienza
                         Prima di decidere di rispondere, valuta:
                             * la quantità di risorse recuperate;
@@ -81,7 +98,11 @@ def get_conversation_agent_runtime(
                         Evita di menzionare dettagli interni relativi al funzionamento dell'agente o dei tool, a meno che l'utente non lo chieda esplicitamente.
                     """,
     )
-    context = SearchKnowledgeBaseContext(retrieval_service=retrieval_service)
+    context = SearchKnowledgeBaseContext(
+        retrieval_service=retrieval_service,
+        document_repository=document_repository,
+        model=open_ai_model,
+    )
     agent_runtime = AgentRuntime[SearchKnowledgeBaseContext](
         agent=agent, context=context
     )
