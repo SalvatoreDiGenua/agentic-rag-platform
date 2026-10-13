@@ -3,7 +3,7 @@ from typing import Literal
 from uuid import UUID
 from langchain.tools import ToolRuntime, tool
 from pydantic import BaseModel, Field
-from ..conversational_rag import ConversationAgentContext
+from ..context import ConversationAgentContext
 from ...models.types import NonEmptyString
 
 
@@ -102,6 +102,8 @@ def assess_evidence(
     previous_searches: int,
 ) -> str:
     assessor = runtime.context.model.with_structured_output(EvidenceAssessment)
+    # Never trust the LLM-supplied counter: the request-scoped context owns it.
+    previous_searches = runtime.context.search_count
     assessment = assessor.invoke(
         [
             (
