@@ -175,7 +175,13 @@ Non confondere completezza enciclopedica con sufficienza. La decisione finale su
                         "Rispondo solo nei limiti delle evidenze già disponibili."
                     ),
                 })
-        return {"assessment": assessment}
+        updates: dict[str, Any] = {"assessment": assessment}
+        if should_retry_assessment(result, state["search_count"], state["searched_queries"]):
+            # The next node receives the new query selected by the assessor; the counter
+            # and the list of executed queries remain application-owned state.
+            updates["query"] = (result.suggested_query or "").strip()
+            updates["depth_search"] = "relaxed"
+        return updates
 
     def answer(state: ConversationState) -> dict[str, Any]:
         assessment = state["assessment"]
