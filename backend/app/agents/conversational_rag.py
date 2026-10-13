@@ -175,25 +175,27 @@ Non confondere completezza enciclopedica con sufficienza. La decisione finale su
             ("human", f"Domanda originale (preservare esattamente il testo):\n{state['question']}\n\nQuery usate: {state['searched_queries']}\n\nEvidenze:\n<evidence>\n{evidence}\n</evidence>"),
         ])
         assessment = result.model_dump()
-        if not resources:
+        can_retry = should_retry_assessment(
+            result, state["search_count"], state["searched_queries"]
+        )
+        if not resources and not can_retry:
             assessment.update({
                 "sufficient": False,
                 "action": "abstain",
                 "suggested_query": None,
                 "rationale": "La ricerca non ha restituito evidenze pertinenti.",
             })
-        if not should_retry_assessment(result, state["search_count"], state["searched_queries"]):
-            if result.action == "search_again":
-                assessment.update({
-                    "action": "abstain" if not resources else "answer",
-                    "suggested_query": None,
-                    "rationale": (
-                        "Non sono consentite altre ricerche oppure la query proposta è duplicata. "
-                        "Rispondo solo nei limiti delle evidenze già disponibili."
-                    ),
-                })
+        if not can_retry and result.action == "search_again":
+            assessment.update({
+                "action": "abstain" if not resources else "answer",
+                "suggested_query": None,
+                "rationale": (
+                    "Non sono consentite altre ricerche oppure la query proposta è duplicata. "
+                    "Rispondo solo nei limiti delle evidenze già disponibili."
+                ),
+            })
         updates: dict[str, Any] = {"assessment": assessment}
-        if should_retry_assessment(result, state["search_count"], state["searched_queries"]):
+        if can_retry:
             # The next node receives the new query selected by the assessor; the counter
             # and the list of executed queries remain application-owned state.
             updates["query"] = (result.suggested_query or "").strip()
