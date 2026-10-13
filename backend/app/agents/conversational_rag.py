@@ -70,7 +70,7 @@ def _latest_question(messages: list[BaseMessage]) -> str:
 
 
 def _normalise_query(query: str) -> str:
-    return re.sub(r"\\s+", " ", query.casefold()).strip().rstrip("?.! ")
+    return re.sub(r"\s+", " ", query.casefold()).strip().rstrip("?.! ")
 
 
 def should_retry_assessment(
@@ -149,7 +149,7 @@ def _build_workflow(
     def assess(state: ConversationState) -> dict[str, Any]:
         resources = state["resources"]
         evidence = "\n\n".join(
-            f"[Documento: {item.document_name} | pagina: {item.page_id} | score: {item.score:.3f}]\n{item.text}"
+            f"{source_label(item)}\n{item.text}"
             for item in resources
         ) or "(nessuna evidenza recuperata)"
         result: EvidenceAssessment = assessor.invoke([
@@ -205,7 +205,7 @@ Non confondere completezza enciclopedica con sufficienza. La decisione finale su
             return {"answer": text}
 
         evidence = "\n\n".join(
-            f"[{item.document_name}, pagina {item.page_id}, score {item.score:.3f}]\n{item.text}"
+            f"{source_label(item)}\n{item.text}"
             for item in resources
         )
         history = "\n".join(
