@@ -4,6 +4,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from app.agents.conversational_rag import (
     EvidenceAssessment,
+    GroundingReview,
     _build_workflow,
     _latest_question,
     should_retry_assessment,
@@ -19,11 +20,23 @@ class FakeAssessor:
         return self.assessments.pop(0)
 
 
+class FakeGroundingReviewer:
+    def invoke(self, _messages):
+        return GroundingReview(
+            grounded=True,
+            unsupported_claims=[],
+            revised_answer="Risposta basata sulle evidenze recuperate.",
+        )
+
+
 class FakeModel:
     def __init__(self, assessments):
         self.assessor = FakeAssessor(assessments)
+        self.grounding_reviewer = FakeGroundingReviewer()
 
-    def with_structured_output(self, _schema):
+    def with_structured_output(self, schema):
+        if schema is GroundingReview:
+            return self.grounding_reviewer
         return self.assessor
 
     def invoke(self, _messages):
