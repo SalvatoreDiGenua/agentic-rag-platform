@@ -93,6 +93,15 @@ def _build_workflow(
     document_repository: DocumentRepository,
 ):
     assessor = model.with_structured_output(EvidenceAssessment)
+    page_number_cache: dict[Any, int | None] = {}
+
+    def source_label(item: DocumentRetrievedChunk) -> str:
+        if item.page_id not in page_number_cache:
+            page = document_repository.get_document_page(item.page_id)
+            page_number_cache[item.page_id] = page.page_number if page else None
+        page_number = page_number_cache[item.page_id]
+        location = f"pagina {page_number}" if page_number is not None else f"ID pagina {item.page_id}"
+        return f"[Documento: {item.document_name} | {location} | score: {item.score:.3f}]"
 
     def retrieve(state: ConversationState) -> dict[str, Any]:
         query = state["query"].strip()
