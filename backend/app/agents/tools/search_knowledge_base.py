@@ -1,6 +1,8 @@
+import re
+
 from langchain.tools import tool, ToolRuntime
 from pydantic import BaseModel
-from ..conversational_rag import ConversationAgentContext
+from ..context import ConversationAgentContext
 from ...models.document import DocumentRetrievedChunks
 from ...models.types import NonEmptyString
 from typing import Literal
@@ -65,8 +67,23 @@ def search_knowledge_base(
     depth_search: SearchKnowledgeBaseSearchMode,
     runtime: ToolRuntime[ConversationAgentContext],
 ) -> SearchKnowledgeBaseResponse:
+    context = runtime.context
+    normalised_query = re.sub(r"\\s+", " ", str(query).casefold()).strip().rstrip("?.! ")
+    previous_queries = {
+        re.sub(r"\\s+", " ", previous.casefold()).strip().rstrip("?.! ")
+        for previous in context.searched_queries
+    }
+
+    if normalised_query in previous_queries:
+        return ("Questa query è già stata eseguita. Non ripetere la ricerca: usa le evidenze già raccolte e rispondi, oppure valuta una query realmente diversa.", [])
+
+    if context.search_count >= 3:
+        return ("Limite di tre ricerche effettive per turno raggiunto. Non chiamare di nuovo search_knowledge_base; rispondi con le evidenze già disponibili o dichiara il limite della knowledge base.", [])
+
     search_config = get_search_config(depth_search)
-    resources: DocumentRetrievedChunks = runtime.context.retrieval_service.retrieve(
+    context.search_count += 1
+    context.searched_queries.append(str(query))
+    resources: DocumentRetrievedChunks = context.retrieval_service.retrieve(
         query=query,
         score_threshold=search_config.score_threshold,
         top_k=search_config.top_k,
