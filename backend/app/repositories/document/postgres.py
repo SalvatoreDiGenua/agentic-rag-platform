@@ -1,11 +1,14 @@
 from uuid import UUID
-from sqlalchemy import select
+from sqlalchemy import distinct, func, select
 from ...database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
 from ...models.document import (
     Document,
     DocumentChunk,
     DocumentChunks,
+    DocumentDetails,
+    DocumentMetadata,
     DocumentPage,
+    DocumentPageDetails,
     DocumentPages,
     DocumentRetrievedChunk,
     DocumentRetrievedChunks,
@@ -65,6 +68,104 @@ class PostgresDocumentRepository(DocumentRepository):
         self.session.commit()
 
         return True
+
+    def list_documents(
+        self, limit: int = 20, name_filter: str | None = None
+    ) -> list[DocumentMetadata]:
+        """Return document metadata without loading PDF binaries."""
+        page_count = func.count(distinct(DocumentPageModel.id)).label("page_count")
+        chunk_count = func.count(distinct(DocumentChunkModel.id)).label("chunk_count")
+        query = (
+            select(
+                DocumentModel.id,
+                DocumentModel.name,
+                DocumentModel.uploaded_at,
+                page_count,
+                chunk_count,
+            )
+            .select_from(DocumentModel)
+            .outerjoin(DocumentPageModel, DocumentPageModel.document_id == DocumentModel.id)
+            .outerjoin(DocumentChunkModel, DocumentChunkModel.page_id == DocumentPageModel.id)
+            .group_by(DocumentModel.id, DocumentModel.name, DocumentModel.uploaded_at)
+            .order_by(DocumentModel.uploaded_at.desc(), DocumentModel.name.asc())
+        )
+        if name_filter and name_filter.strip():
+            query = query.where(DocumentModel.name.ilike(f"%{name_filter.strip()}%"))
+        rows = self.session.execute(query.limit(max(1, min(limit, 100)))).mappings().all()
+        return [
+            DocumentMetadata(
+                id=row["id"],
+                name=row["name"],
+                uploaded_at=row["uploaded_at"],
+                page_count=row["page_count"],
+                chunk_count=row["chunk_count"],
+            )
+            for row in rows
+        ]
+
+    def get_document_details(
+        self, document_id: UUID, page_number: int | None = None
+    ) -> DocumentDetails | None:
+        """Return document structure; include page text only when requested."""
+        document_query = select(
+            DocumentModel.id,
+            DocumentModel.name,
+            DocumentModel.uploaded_at,
+        ).where(DocumentModel.id == document_id)
+        document_row = self.session.execute(document_query).mappings().one_or_none()
+        if document_row is None:
+            return None
+
+        page_count = func.count(distinct(DocumentPageModel.id)).label("page_count")
+        chunk_count = func.count(distinct(DocumentChunkModel.id)).label("chunk_count")
+        summary_query = (
+            select(page_count, chunk_count)
+            .select_from(DocumentModel)
+            .outerjoin(DocumentPageModel, DocumentPageModel.document_id == DocumentModel.id)
+            .outerjoin(DocumentChunkModel, DocumentChunkModel.page_id == DocumentPageModel.id)
+            .where(DocumentModel.id == document_id)
+        )
+        summary = self.session.execute(summary_query).mappings().one()
+
+        page_columns = [
+            DocumentPageModel.id.label("id"),
+            DocumentPageModel.page_number.label("page_number"),
+            func.count(DocumentChunkModel.id).label("chunk_count"),
+        ]
+        if page_number is not None:
+            page_columns.append(DocumentPageModel.text.label("text"))
+        pages_query = (
+            select(*page_columns)
+            .select_from(DocumentPageModel)
+            .outerjoin(DocumentChunkModel, DocumentChunkModel.page_id == DocumentPageModel.id)
+            .where(DocumentPageModel.document_id == document_id)
+            .group_by(
+                DocumentPageModel.id,
+                DocumentPageModel.page_number,
+                *([DocumentPageModel.text] if page_number is not None else []),
+            )
+            .order_by(DocumentPageModel.page_number.asc())
+        )
+        if page_number is not None:
+            pages_query = pages_query.where(DocumentPageModel.page_number == page_number)
+
+        pages = [
+            DocumentPageDetails(
+                id=row["id"],
+                page_number=row["page_number"],
+                chunk_count=row["chunk_count"],
+                text=row.get("text"),
+            )
+            for row in self.session.execute(pages_query).mappings().all()
+        ]
+        return DocumentDetails(
+            id=document_row["id"],
+            name=document_row["name"],
+            uploaded_at=document_row["uploaded_at"],
+            page_count=summary["page_count"],
+            chunk_count=summary["chunk_count"],
+            pages=pages,
+        )
 
     def search(
         self, embedding: list[float], top_k: int, score_threshold: float
