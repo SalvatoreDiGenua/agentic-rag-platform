@@ -1,5 +1,5 @@
+from dataclasses import dataclass
 from langchain.agents import create_agent
-from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_openai import ChatOpenAI
 from ..dependencies.open_ai_model import get_open_ai_model
 from ..dependencies.document import get_document_repository
@@ -7,7 +7,6 @@ from ..models.agent_runtime import AgentRuntime
 from ..repositories.document.repository import DocumentRepository
 from ..services.retrieval import RetrievalService
 from .tools.search_knowledge_base import (
-    SearchKnowledgeBaseContext,
     search_knowledge_base,
 )
 from .tools.document_tools import assess_evidence, get_document_details, list_documents
@@ -15,11 +14,18 @@ from ..dependencies.retrieval import get_retrieval_service
 from fastapi import Depends
 
 
+@dataclass
+class ConversationAgentContext:
+    retrieval_service: RetrievalService
+    document_repository: DocumentRepository
+    model: ChatOpenAI
+
+
 def get_conversation_agent_runtime(
     open_ai_model: ChatOpenAI = Depends(get_open_ai_model),
     retrieval_service: RetrievalService = Depends(get_retrieval_service),
     document_repository: DocumentRepository = Depends(get_document_repository),
-) -> AgentRuntime[SearchKnowledgeBaseContext]:
+) -> AgentRuntime[ConversationAgentContext]:
     agent = create_agent(
         model=open_ai_model,
         tools=[
@@ -28,14 +34,7 @@ def get_conversation_agent_runtime(
             list_documents,
             get_document_details,
         ],
-        middleware=[
-            ToolCallLimitMiddleware(
-                tool_name="search_knowledge_base",
-                run_limit=3,
-                exit_behavior="continue",
-            )
-        ],
-        context_schema=SearchKnowledgeBaseContext,
+        context_schema=ConversationAgentContext,
         system_prompt="""Sei un assistente conversazionale che risponde alle domande dell'utente utilizzando una knowledge base composta da documenti.
 
                         ## Utilizzo della knowledge base
@@ -98,12 +97,10 @@ def get_conversation_agent_runtime(
                         Evita di menzionare dettagli interni relativi al funzionamento dell'agente o dei tool, a meno che l'utente non lo chieda esplicitamente.
                     """,
     )
-    context = SearchKnowledgeBaseContext(
+    context = ConversationAgentContext(
         retrieval_service=retrieval_service,
         document_repository=document_repository,
         model=open_ai_model,
     )
-    agent_runtime = AgentRuntime[SearchKnowledgeBaseContext](
-        agent=agent, context=context
-    )
+    agent_runtime = AgentRuntime[ConversationAgentContext](agent=agent, context=context)
     return agent_runtime

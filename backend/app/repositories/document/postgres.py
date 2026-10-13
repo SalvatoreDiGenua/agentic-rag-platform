@@ -84,14 +84,20 @@ class PostgresDocumentRepository(DocumentRepository):
                 chunk_count,
             )
             .select_from(DocumentModel)
-            .outerjoin(DocumentPageModel, DocumentPageModel.document_id == DocumentModel.id)
-            .outerjoin(DocumentChunkModel, DocumentChunkModel.page_id == DocumentPageModel.id)
+            .outerjoin(
+                DocumentPageModel, DocumentPageModel.document_id == DocumentModel.id
+            )
+            .outerjoin(
+                DocumentChunkModel, DocumentChunkModel.page_id == DocumentPageModel.id
+            )
             .group_by(DocumentModel.id, DocumentModel.name, DocumentModel.uploaded_at)
             .order_by(DocumentModel.uploaded_at.desc(), DocumentModel.name.asc())
         )
         if name_filter and name_filter.strip():
             query = query.where(DocumentModel.name.ilike(f"%{name_filter.strip()}%"))
-        rows = self.session.execute(query.limit(max(1, min(limit, 100)))).mappings().all()
+        rows = (
+            self.session.execute(query.limit(max(1, min(limit, 100)))).mappings().all()
+        )
         return [
             DocumentMetadata(
                 id=row["id"],
@@ -112,6 +118,7 @@ class PostgresDocumentRepository(DocumentRepository):
             DocumentModel.name,
             DocumentModel.uploaded_at,
         ).where(DocumentModel.id == document_id)
+
         document_row = self.session.execute(document_query).mappings().one_or_none()
         if document_row is None:
             return None
@@ -121,8 +128,12 @@ class PostgresDocumentRepository(DocumentRepository):
         summary_query = (
             select(page_count, chunk_count)
             .select_from(DocumentModel)
-            .outerjoin(DocumentPageModel, DocumentPageModel.document_id == DocumentModel.id)
-            .outerjoin(DocumentChunkModel, DocumentChunkModel.page_id == DocumentPageModel.id)
+            .outerjoin(
+                DocumentPageModel, DocumentPageModel.document_id == DocumentModel.id
+            )
+            .outerjoin(
+                DocumentChunkModel, DocumentChunkModel.page_id == DocumentPageModel.id
+            )
             .where(DocumentModel.id == document_id)
         )
         summary = self.session.execute(summary_query).mappings().one()
@@ -134,10 +145,13 @@ class PostgresDocumentRepository(DocumentRepository):
         ]
         if page_number is not None:
             page_columns.append(DocumentPageModel.text.label("text"))
+
         pages_query = (
             select(*page_columns)
             .select_from(DocumentPageModel)
-            .outerjoin(DocumentChunkModel, DocumentChunkModel.page_id == DocumentPageModel.id)
+            .outerjoin(
+                DocumentChunkModel, DocumentChunkModel.page_id == DocumentPageModel.id
+            )
             .where(DocumentPageModel.document_id == document_id)
             .group_by(
                 DocumentPageModel.id,
@@ -146,8 +160,11 @@ class PostgresDocumentRepository(DocumentRepository):
             )
             .order_by(DocumentPageModel.page_number.asc())
         )
+
         if page_number is not None:
-            pages_query = pages_query.where(DocumentPageModel.page_number == page_number)
+            pages_query = pages_query.where(
+                DocumentPageModel.page_number == page_number
+            )
 
         pages = [
             DocumentPageDetails(

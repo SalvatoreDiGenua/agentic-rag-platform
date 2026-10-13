@@ -1,4 +1,5 @@
 from uuid import UUID
+from ..agents.conversational_rag import ConversationAgentContext
 from ..models.agent_runtime import AgentRuntime
 from ..models.conversation import (
     Conversation,
@@ -9,7 +10,6 @@ from ..models.conversation import (
 )
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ..repositories.conversation.repository import ConversationRepository
-from ..agents.tools.search_knowledge_base import SearchKnowledgeBaseContext
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 
@@ -17,7 +17,7 @@ class ConversationService:
     def __init__(
         self,
         repository: ConversationRepository,
-        agent: AgentRuntime[SearchKnowledgeBaseContext],
+        agent: AgentRuntime[ConversationAgentContext],
     ):
         self.repository = repository
         self.agent = agent

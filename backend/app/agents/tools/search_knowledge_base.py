@@ -1,9 +1,6 @@
 from langchain.tools import tool, ToolRuntime
 from pydantic import BaseModel
-from dataclasses import dataclass
-from langchain_openai import ChatOpenAI
-from ...services.retrieval import RetrievalService
-from ...repositories.document.repository import DocumentRepository
+from ..conversational_rag import ConversationAgentContext
 from ...models.document import DocumentRetrievedChunks
 from ...models.types import NonEmptyString
 from typing import Literal
@@ -11,16 +8,9 @@ from typing import Literal
 SearchKnowledgeBaseSearchMode = Literal["strict", "normal", "relaxed"]
 
 
-class SearchKnowledgeBase(BaseModel):
+class SearchKnowledgeBaseConfig(BaseModel):
     score_threshold: float
     top_k: int
-
-
-@dataclass
-class SearchKnowledgeBaseContext:
-    retrieval_service: RetrievalService
-    document_repository: DocumentRepository
-    model: ChatOpenAI
 
 
 class SearchKnowledgeBaseRequest(BaseModel):
@@ -33,17 +23,17 @@ type SearchKnowledgeBaseResponse = tuple[str, DocumentRetrievedChunks]
 
 def get_search_config(
     depth_search: SearchKnowledgeBaseSearchMode,
-) -> SearchKnowledgeBase:
+) -> SearchKnowledgeBaseConfig:
     if depth_search == "strict":
-        return SearchKnowledgeBase(score_threshold=0.7, top_k=5)
+        return SearchKnowledgeBaseConfig(score_threshold=0.7, top_k=5)
 
     if depth_search == "normal":
-        return SearchKnowledgeBase(score_threshold=0.5, top_k=10)
+        return SearchKnowledgeBaseConfig(score_threshold=0.5, top_k=10)
 
     if depth_search == "relaxed":
-        return SearchKnowledgeBase(score_threshold=0.3, top_k=15)
+        return SearchKnowledgeBaseConfig(score_threshold=0.3, top_k=15)
 
-    raise SearchKnowledgeBase(score_threshold=0.5, top_k=10)
+    raise SearchKnowledgeBaseConfig(score_threshold=0.5, top_k=10)
 
 
 @tool(
@@ -73,7 +63,7 @@ def get_search_config(
 def search_knowledge_base(
     query: NonEmptyString,
     depth_search: SearchKnowledgeBaseSearchMode,
-    runtime: ToolRuntime[SearchKnowledgeBaseContext],
+    runtime: ToolRuntime[ConversationAgentContext],
 ) -> SearchKnowledgeBaseResponse:
     search_config = get_search_config(depth_search)
     resources: DocumentRetrievedChunks = runtime.context.retrieval_service.retrieve(
