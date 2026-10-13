@@ -33,7 +33,7 @@ def get_search_config(
     if depth_search == "relaxed":
         return SearchKnowledgeBaseConfig(score_threshold=0.3, top_k=15)
 
-    raise SearchKnowledgeBaseConfig(score_threshold=0.5, top_k=10)
+    return SearchKnowledgeBaseConfig(score_threshold=0.5, top_k=10)
 
 
 @tool(
