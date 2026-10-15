@@ -1,0 +1,32 @@
+from pydantic import BaseModel, Field
+
+
+class RelevanceGrade(BaseModel):
+    """Esito del 'giudice' sui passaggi recuperati (output strutturato dell'LLM)."""
+
+    relevant_chunk_numbers: list[int] = Field(
+        description="Numeri [N] dei passaggi che contengono informazioni utili "
+        "a rispondere alla domanda."
+    )
+    covers_question: bool = Field(
+        description="True solo se i passaggi rilevanti, insieme, bastano a "
+        "rispondere a TUTTI gli aspetti della domanda."
+    )
+    missing_aspects: list[str] = Field(
+        default_factory=list,
+        description="Aspetti della domanda NON coperti dai passaggi. "
+        "Lista vuota se la copertura è completa.",
+    )
+
+
+class GroundingVerdict(BaseModel):
+    """Esito della verifica 'la risposta è supportata dai passaggi?'."""
+
+    grounded: bool = Field(
+        description="True solo se OGNI affermazione della risposta è "
+        "supportata dai passaggi forniti."
+    )
+    unsupported_claims: list[str] = Field(
+        default_factory=list,
+        description="Affermazioni della risposta non supportate dai passaggi.",
+    )

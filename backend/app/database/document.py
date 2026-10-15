@@ -70,6 +70,15 @@ class DocumentChunkModel(Base):
             "chunk_index",
             name="uq_document_chunks_page_index",
         ),
+        # Indice per la ricerca vettoriale approssimata (coseno). Senza indice
+        # Postgres confronta la query con tutti i chunk; con HNSW no.
+        Index(
+            "ix_document_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(

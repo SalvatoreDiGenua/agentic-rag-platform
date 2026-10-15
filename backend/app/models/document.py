@@ -66,3 +66,21 @@ class DocumentVector(BaseModel):
 
 
 type DocumentVectors = list[DocumentVector]
+
+
+class DocumentSummary(BaseModel):
+    id: UUID
+    name: NonEmptyString
+    uploaded_at: datetime | None
+    page_count: int
+
+
+type DocumentSummaries = list[DocumentSummary]
+
+
+class DocumentPageDetails(BaseModel):
+    document_id: UUID
+    document_name: str
+    page_id: UUID
+    page_number: int
+    text: str

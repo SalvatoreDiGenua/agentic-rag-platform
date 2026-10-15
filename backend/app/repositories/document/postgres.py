@@ -1,14 +1,17 @@
 from uuid import UUID
-from sqlalchemy import select
+from sqlalchemy import func, select
 from ...database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
 from ...models.document import (
     Document,
     DocumentChunk,
     DocumentChunks,
     DocumentPage,
+    DocumentPageDetails,
     DocumentPages,
     DocumentRetrievedChunk,
     DocumentRetrievedChunks,
+    DocumentSummaries,
+    DocumentSummary,
 )
 from .repository import DocumentRepository
 from sqlalchemy.orm import Session
@@ -108,6 +111,60 @@ class PostgresDocumentRepository(DocumentRepository):
         ]
 
         return chunks
+
+    def list_documents(self) -> DocumentSummaries:
+        query = (
+            select(
+                DocumentModel.id,
+                DocumentModel.name,
+                DocumentModel.uploaded_at,
+                func.count(DocumentPageModel.id).label("page_count"),
+            )
+            .select_from(DocumentModel)
+            .outerjoin(
+                DocumentPageModel,
+                DocumentPageModel.document_id == DocumentModel.id,
+            )
+            .group_by(DocumentModel.id, DocumentModel.name, DocumentModel.uploaded_at)
+            .order_by(DocumentModel.uploaded_at.desc())
+        )
+
+        rows = self.session.execute(query).mappings().all()
+        return [
+            DocumentSummary(
+                id=row["id"],
+                name=row["name"],
+                uploaded_at=row["uploaded_at"],
+                page_count=row["page_count"],
+            )
+            for row in rows
+        ]
+
+    def get_page_details(self, page_id: UUID) -> DocumentPageDetails | None:
+        query = (
+            select(
+                DocumentModel.id.label("document_id"),
+                DocumentModel.name.label("document_name"),
+                DocumentPageModel.id.label("page_id"),
+                DocumentPageModel.page_number.label("page_number"),
+                DocumentPageModel.text.label("text"),
+            )
+            .select_from(DocumentPageModel)
+            .join(DocumentModel, DocumentPageModel.document_id == DocumentModel.id)
+            .where(DocumentPageModel.id == page_id)
+        )
+
+        row = self.session.execute(query).mappings().one_or_none()
+        if row is None:
+            return None
+
+        return DocumentPageDetails(
+            document_id=row["document_id"],
+            document_name=row["document_name"],
+            page_id=row["page_id"],
+            page_number=row["page_number"],
+            text=row["text"],
+        )
 
     def get_document_page(self, page_id: UUID) -> DocumentPage | None:
         query = select(DocumentPageModel).where(DocumentPageModel.id == page_id)

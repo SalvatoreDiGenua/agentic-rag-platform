@@ -1,0 +1,117 @@
+"""Test di integrazione contro un VERO Postgres con pgvector.
+
+Si attivano solo se è impostata TEST_DATABASE_URL, ad esempio:
+  TEST_DATABASE_URL=postgresql+psycopg://agentic_rag:agentic_rag@localhost:5432/agentic_rag_test
+Usa un database di prova, NON quello con i tuoi documenti: i test creano e
+cancellano righe.
+"""
+import os
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
+
+DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(
+    DATABASE_URL is None, reason="TEST_DATABASE_URL non impostata"
+)
+
+if DATABASE_URL:
+    from app.database.base import Base
+    from app.database import conversation as _conversation  # noqa: F401  (registra i modelli)
+    from app.database import document as _document  # noqa: F401
+    from app.models.document import Document, DocumentChunk, DocumentPage
+    from app.repositories.document.postgres import PostgresDocumentRepository
+
+DIM = 768
+
+
+def _vector(*hot: int) -> list[float]:
+    v = [0.0] * DIM
+    for i in hot:
+        v[i] = 1.0
+    return v
+
+
+@pytest.fixture()
+def session():
+    engine = create_engine(DATABASE_URL)
+    with engine.begin() as connection:
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        yield session
+        session.rollback()
+        session.execute(text("DELETE FROM documents"))
+        session.commit()
+    engine.dispose()
+
+
+def _insert(repo, name, pages):
+    document = Document(name=name, content=b"%PDF", uploaded_at=None)
+    page_models, chunk_models = [], []
+    for number, (page_text, vector) in enumerate(pages, start=1):
+        page = DocumentPage(document_id=document.id, page_number=number, text=page_text)
+        page_models.append(page)
+        chunk_models.append(
+            DocumentChunk(id=None, page_id=page.id, chunk_index=0, text=page_text, embedding=vector)
+        )
+    return repo.insert(document, page_models, chunk_models), page_models
+
+
+def test_list_documents_returns_names_and_page_counts_without_content(session):
+    repo = PostgresDocumentRepository(session)
+    _insert(repo, "contratto.pdf", [("p1", _vector(0)), ("p2", _vector(1)), ("p3", _vector(2))])
+    _insert(repo, "manuale.pdf", [("solo pagina", _vector(3))])
+
+    documents = {d.name: d.page_count for d in repo.list_documents()}
+
+    assert documents == {"contratto.pdf": 3, "manuale.pdf": 1}
+
+
+def test_list_documents_includes_documents_without_pages(session):
+    repo = PostgresDocumentRepository(session)
+    repo.insert(Document(name="vuoto.pdf", content=b"x", uploaded_at=None), [], [])
+
+    assert [(d.name, d.page_count) for d in repo.list_documents()] == [("vuoto.pdf", 0)]
+
+
+def test_get_page_details_joins_document_name_and_page_number(session):
+    repo = PostgresDocumentRepository(session)
+    _, pages = _insert(repo, "contratto.pdf", [("testo uno", _vector(0)), ("testo due", _vector(1))])
+
+    details = repo.get_page_details(pages[1].id)
+
+    assert details is not None
+    assert (details.document_name, details.page_number, details.text) == ("contratto.pdf", 2, "testo due")
+    assert repo.get_page_details(uuid4()) is None
+
+
+def test_search_still_works_and_hnsw_index_is_usable(session):
+    repo = PostgresDocumentRepository(session)
+    _insert(repo, "a.pdf", [("vicino", _vector(0)), ("lontano", _vector(5))])
+
+    results = repo.search(_vector(0), top_k=5, score_threshold=0.5)
+    assert [c.text for c in results] == ["vicino"]
+
+    index_names = {
+        row[0]
+        for row in session.execute(
+            text("SELECT indexname FROM pg_indexes WHERE tablename = 'document_chunks'")
+        )
+    }
+    assert "ix_document_chunks_embedding_hnsw" in index_names
+
+    session.execute(text("SET LOCAL enable_seqscan = off"))
+    plan = "\n".join(
+        row[0]
+        for row in session.execute(
+            text(
+                "EXPLAIN SELECT id FROM document_chunks "
+                "ORDER BY embedding <=> CAST(:v AS vector) LIMIT 5"
+            ),
+            {"v": str(_vector(0))},
+        )
+    )
+    assert "ix_document_chunks_embedding_hnsw" in plan

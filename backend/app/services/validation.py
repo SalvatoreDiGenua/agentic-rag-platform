@@ -1,0 +1,83 @@
+from langchain_core.language_models import BaseChatModel
+from langchain_core.runnables import Runnable
+
+from ..models.document import DocumentRetrievedChunks
+from ..models.validation import GroundingVerdict, RelevanceGrade
+
+GRADER_SYSTEM_PROMPT = """Sei un valutatore rigoroso di risultati di ricerca (retrieval) per un sistema RAG.
+Ricevi una domanda e dei passaggi numerati [1], [2], ...
+Il tuo compito:
+1. indicare quali passaggi contengono informazioni utili per rispondere alla domanda
+   (un passaggio solo vagamente collegato all'argomento NON è rilevante);
+2. stabilire se i passaggi rilevanti, insieme, coprono tutti gli aspetti della domanda;
+3. elencare gli aspetti della domanda che restano scoperti.
+Valuta solo ciò che è scritto nei passaggi: non usare la tua conoscenza generale."""
+
+GROUNDING_SYSTEM_PROMPT = """Sei un verificatore di fedeltà alle fonti per un sistema RAG.
+Ricevi una bozza di risposta e i passaggi da cui dovrebbe derivare.
+Controlla ogni affermazione della bozza: è supportata dai passaggi?
+Segnala come non supportata ogni affermazione che compare nella bozza ma non si
+ricava dai passaggi (informazioni inventate, dettagli aggiunti, conclusioni non
+giustificate). Non usare la tua conoscenza generale per "completare" le fonti."""
+
+
+def _format_numbered(chunks: DocumentRetrievedChunks) -> str:
+    return "\n\n".join(
+        f"[{number}] (da: {chunk.document_name})\n{chunk.text}"
+        for number, chunk in enumerate(chunks, start=1)
+    )
+
+
+class ValidationService:
+    """'LLM-as-judge': usa il modello per validare retrieval e risposta.
+
+    Riceve due Runnable già configurati con output strutturato, così nei test
+    si possono sostituire con finti giudici senza chiamare nessun LLM.
+    """
+
+    def __init__(
+        self,
+        relevance_grader: Runnable,
+        grounding_checker: Runnable,
+    ):
+        self.relevance_grader = relevance_grader
+        self.grounding_checker = grounding_checker
+
+    @classmethod
+    def from_model(cls, model: BaseChatModel) -> "ValidationService":
+        return cls(
+            relevance_grader=model.with_structured_output(RelevanceGrade),
+            grounding_checker=model.with_structured_output(GroundingVerdict),
+        )
+
+    def grade_relevance(
+        self, question: str, chunks: DocumentRetrievedChunks
+    ) -> RelevanceGrade:
+        grade: RelevanceGrade = self.relevance_grader.invoke(
+            [
+                ("system", GRADER_SYSTEM_PROMPT),
+                (
+                    "human",
+                    f"Domanda:\n{question}\n\nPassaggi:\n{_format_numbered(chunks)}",
+                ),
+            ]
+        )
+        # Il modello potrebbe restituire numeri fuori range o ripetuti: si
+        # ripulisce qui, così chi usa il risultato può fidarsi.
+        valid_numbers = sorted(
+            {n for n in grade.relevant_chunk_numbers if 1 <= n <= len(chunks)}
+        )
+        return grade.model_copy(update={"relevant_chunk_numbers": valid_numbers})
+
+    def check_grounding(
+        self, answer: str, chunks: DocumentRetrievedChunks
+    ) -> GroundingVerdict:
+        return self.grounding_checker.invoke(
+            [
+                ("system", GROUNDING_SYSTEM_PROMPT),
+                (
+                    "human",
+                    f"Bozza di risposta:\n{answer}\n\nPassaggi:\n{_format_numbered(chunks)}",
+                ),
+            ]
+        )

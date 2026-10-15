@@ -14,18 +14,22 @@ class ChunkingService:
         self.embedding_service = embedding_service
 
     def chunk(self, document_pages: DocumentPages) -> DocumentChunks:
-        document_chunks: DocumentChunks = []
-        for page in document_pages:
-            chunks = self.splitter.split_text(page.text)
-            for chunk_index, chunk in enumerate(chunks):
-                embedding = self.embedding_service.embed(chunk)
-                document_chunks.append(
-                    DocumentChunk(
-                        id=None,
-                        page_id=page.id,
-                        chunk_index=chunk_index,
-                        text=chunk,
-                        embedding=embedding,
-                    )
-                )
-        return document_chunks
+        # 1) prima si spezzano tutte le pagine, 2) poi si calcolano gli
+        # embedding di tutti i chunk in un unico batch.
+        pending: list[tuple[int, int, str]] = []  # (indice pagina, indice chunk, testo)
+        for page_index, page in enumerate(document_pages):
+            for chunk_index, text in enumerate(self.splitter.split_text(page.text)):
+                pending.append((page_index, chunk_index, text))
+
+        embeddings = self.embedding_service.embed_many([text for _, _, text in pending])
+
+        return [
+            DocumentChunk(
+                id=None,
+                page_id=document_pages[page_index].id,
+                chunk_index=chunk_index,
+                text=text,
+                embedding=embedding,
+            )
+            for (page_index, chunk_index, text), embedding in zip(pending, embeddings)
+        ]

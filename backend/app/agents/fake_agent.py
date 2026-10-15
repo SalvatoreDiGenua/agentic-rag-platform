@@ -29,6 +29,7 @@ class FakeAgent(FakeMessagesListChatModel):
                         "name": "search_knowledge_base",
                         "args": {
                             "query": "test first invoke",
+                            "depth_search": "normal",
                         },
                         "id": "test-call-1",
                         "type": "tool_call",

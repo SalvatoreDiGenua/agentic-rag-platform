@@ -1,0 +1,84 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+from app.models.agent_runtime import AgentRuntime
+from app.models.conversation import ConversationMessage
+from app.services.conversation import ConversationService
+from tests.helpers import make_chunk, make_context
+
+
+class FakeConversationRepository:
+    def __init__(self, history=None):
+        self.messages = list(history or [])
+
+    def add_message(self, conversation_id, message):
+        saved = message.model_copy(update={"id": uuid4(), "created_at": datetime.now(timezone.utc)})
+        self.messages.append(saved)
+        return saved
+
+    def get_messages(self, conversation_id):
+        return list(self.messages)
+
+
+class FakeAgent:
+    def __init__(self, messages):
+        self.messages = messages
+        self.received = None
+
+    def invoke(self, input, config=None, **kwargs):
+        self.received = input["messages"]
+        return {"messages": self.messages}
+
+
+def _message(role, content, conversation_id):
+    return ConversationMessage(
+        id=uuid4(), conversation_id=conversation_id, role=role, content=content,
+        resources=[], created_at=datetime.now(timezone.utc),
+    )
+
+
+def test_rejected_chunks_are_not_saved_as_resources():
+    conversation_id = uuid4()
+    good, bad = make_chunk("utile", 0.9), make_chunk("rumore", 0.5)
+    context = make_context()
+    context.rejected_chunk_ids.add(bad.chunk_id)
+    agent = FakeAgent(
+        [
+            AIMessage(content="", tool_calls=[{"name": "search_knowledge_base", "args": {}, "id": "1", "type": "tool_call"}]),
+            ToolMessage(content="...", tool_call_id="1", artifact=[good, bad]),
+            AIMessage(content="Risposta finale"),
+        ]
+    )
+    service = ConversationService(
+        repository=FakeConversationRepository(),
+        agent=AgentRuntime(agent=agent, context=context),  # type: ignore[arg-type]
+    )
+
+    _, assistant = service.add_message_with_agent(conversation_id, "domanda")
+
+    assert assistant.content == "Risposta finale"
+    assert [r.chunk_id for r in assistant.resources] == [good.chunk_id]
+
+
+def test_history_window_keeps_last_messages_and_starts_with_user():
+    conversation_id = uuid4()
+    history = []
+    for i in range(10):  # u0 a0 u1 a1 ... u4 a4
+        history.append(_message("user" if i % 2 == 0 else "assistant", f"m{i}", conversation_id))
+    agent = FakeAgent([AIMessage(content="ok")])
+    service = ConversationService(
+        repository=FakeConversationRepository(history),
+        agent=AgentRuntime(agent=agent, context=make_context()),  # type: ignore[arg-type]
+        history_window=4,
+    )
+
+    service.add_message_with_agent(conversation_id, "nuova domanda")
+
+    # storia = m0..m9 + nuovo messaggio utente (11 totali): finestra di 4 = m8(user) m9(assistant) nuova...
+    contents = [m.content for m in agent.received]
+    assert contents[0] != "m9"  # non può iniziare con un messaggio dell'assistente
+    assert isinstance(agent.received[0], HumanMessage)
+    assert contents[-1] == "nuova domanda"
+    assert len(contents) <= 4

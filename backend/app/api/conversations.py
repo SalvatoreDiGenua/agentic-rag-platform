@@ -1,6 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from ..models.types import NonEmptyString
 from ..models.document import Document
 from ..dependencies.conversation import get_conversation_service
@@ -84,20 +85,21 @@ async def add_message(
     conversation_service: ConversationService = Depends(get_conversation_service),
     document_service: DocumentService = Depends(get_document_service),
 ) -> ConversationMessageResponse:
-    document = await document_service.to_domain_document(file)
-    if document is not None:
-        document_service.insert(
-            Document(name=document.name, content=document.content, uploaded_at=None)
-        )
-
-    conversation_exists: bool = conversation_service.exsist(conversation_id)
-    if conversation_exists is False:
+    if not conversation_service.exsist(conversation_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Conversation not found",
         )
 
-    user_message, assistant_message = conversation_service.add_message_with_agent(
+    document = await document_service.to_domain_document(file)
+    if document is not None:
+        await run_in_threadpool(
+            document_service.insert,
+            Document(name=document.name, content=document.content, uploaded_at=None),
+        )
+
+    user_message, assistant_message = await run_in_threadpool(
+        conversation_service.add_message_with_agent,
         conversation_id=conversation_id,
         content=query,
     )

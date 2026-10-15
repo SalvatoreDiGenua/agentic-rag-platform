@@ -1,0 +1,103 @@
+from langchain.tools import tool, ToolRuntime
+from loguru import logger
+from pydantic import BaseModel, Field
+
+from ...models.types import NonEmptyString
+from ..context import KnowledgeBaseContext
+
+
+class GradeRetrievedChunksRequest(BaseModel):
+    question: NonEmptyString = Field(
+        description="La domanda dell'utente, in forma autonoma e completa."
+    )
+    chunk_ids: list[str] | None = Field(
+        default=None,
+        description="Id dei chunk da valutare. Se omesso, vengono valutati tutti "
+        "i chunk recuperati finora.",
+    )
+
+
+def build_grade_message(
+    relevant_ids: list[str],
+    rejected_ids: list[str],
+    covers_question: bool,
+    missing_aspects: list[str],
+) -> str:
+    lines = [
+        "Esito della valutazione dei chunk:",
+        f"- Chunk rilevanti: {', '.join(relevant_ids) if relevant_ids else 'nessuno'}",
+        f"- Chunk scartati (non rilevanti): {', '.join(rejected_ids) if rejected_ids else 'nessuno'}",
+        f"- Copertura della domanda: {'SUFFICIENTE' if covers_question else 'INSUFFICIENTE'}",
+    ]
+    if missing_aspects:
+        lines.append("- Aspetti mancanti: " + "; ".join(missing_aspects))
+
+    if not relevant_ids:
+        lines.append(
+            "Suggerimento: nessun chunk è utile. Riformula la query oppure usa "
+            'depth_search="relaxed"; se anche così non emerge nulla, dichiara che '
+            "la knowledge base non contiene l'informazione."
+        )
+    elif not covers_question:
+        lines.append(
+            "Suggerimento: i chunk rilevanti non bastano. Fai UNA nuova ricerca "
+            "mirata sugli aspetti mancanti (query diversa dalla precedente)."
+        )
+    else:
+        lines.append(
+            "Suggerimento: l'evidenza è sufficiente. Scrivi la bozza usando SOLO "
+            "i chunk rilevanti, poi verificala con check_answer_grounding."
+        )
+    return "\n".join(lines)
+
+
+@tool(
+    name_or_callable="grade_retrieved_chunks",
+    description="""Valuta i chunk recuperati da `search_knowledge_base` PRIMA di costruire la risposta.
+                    Per ciascun chunk dice se è rilevante per la domanda e se, insieme, i chunk
+                    rilevanti coprono tutti gli aspetti richiesti; elenca gli aspetti mancanti.
+                    Chiamalo dopo ogni ricerca che ha restituito risultati.
+                    Passa `chunk_ids` copiandoli esattamente dai risultati di ricerca, oppure
+                    omettilo per valutare tutti i chunk recuperati finora.
+                    I chunk scartati non vanno usati nella risposta.
+                """,
+    args_schema=GradeRetrievedChunksRequest,
+)
+def grade_retrieved_chunks(
+    question: NonEmptyString,
+    runtime: ToolRuntime[KnowledgeBaseContext],
+    chunk_ids: list[str] | None = None,
+) -> str:
+    context = runtime.context
+    chunks, invalid_ids = context.resolve(chunk_ids)
+
+    if not chunks:
+        detail = f" Id non validi: {', '.join(invalid_ids)}." if invalid_ids else ""
+        return "Nessun chunk da valutare: esegui prima search_knowledge_base." + detail
+
+    try:
+        grade = context.validation_service.grade_relevance(question, chunks)
+    except Exception:
+        logger.exception("grade_retrieved_chunks: valutazione fallita")
+        return (
+            "La valutazione automatica non è disponibile in questo momento. "
+            "Procedi con cautela: usa solo i chunk con score alto e dichiara "
+            "eventuali incertezze nella risposta."
+        )
+
+    relevant = [chunks[n - 1] for n in grade.relevant_chunk_numbers]
+    rejected = [c for c in chunks if c not in relevant]
+    context.rejected_chunk_ids.update(c.chunk_id for c in rejected)
+    context.rejected_chunk_ids.difference_update(c.chunk_id for c in relevant)
+
+    message = build_grade_message(
+        relevant_ids=[str(c.chunk_id) for c in relevant],
+        rejected_ids=[str(c.chunk_id) for c in rejected],
+        covers_question=grade.covers_question,
+        missing_aspects=grade.missing_aspects,
+    )
+    if invalid_ids:
+        message += (
+            f"\nAttenzione: id ignorati perché sconosciuti: {', '.join(invalid_ids)}."
+        )
+    return message

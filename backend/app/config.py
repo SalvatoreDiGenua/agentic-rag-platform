@@ -18,3 +18,9 @@ class Settings(BaseSettings):
     postgres_db: str = Field(validation_alias="POSTGRES_DB")
     postgres_user: str = Field(validation_alias="POSTGRES_USER")
     postgres_password: SecretStr = Field(validation_alias="POSTGRES_PASSWORD")
+
+    # --- Agent /conversations ---
+    # Quanti messaggi recenti della conversazione passare all'agent.
+    agent_history_window: int = Field(default=12, validation_alias="AGENT_HISTORY_WINDOW", ge=1)
+    # Modello cross-encoder per il reranking (opzionale: se vuoto il reranking è spento).
+    reranker_model: str | None = Field(default=None, validation_alias="RERANKER_MODEL")

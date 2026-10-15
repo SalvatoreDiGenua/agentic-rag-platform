@@ -4,8 +4,10 @@ from ...models.document import (
     DocumentChunk,
     DocumentChunks,
     DocumentPage,
+    DocumentPageDetails,
     DocumentPages,
     DocumentRetrievedChunks,
+    DocumentSummaries,
 )
 from abc import ABC, abstractmethod
 
@@ -35,3 +37,9 @@ class DocumentRepository(ABC):
 
     @abstractmethod
     def get_document_chunk(self, chunk_id: UUID) -> DocumentChunk | None: ...
+
+    @abstractmethod
+    def list_documents(self) -> DocumentSummaries: ...
+
+    @abstractmethod
+    def get_page_details(self, page_id: UUID) -> DocumentPageDetails | None: ...

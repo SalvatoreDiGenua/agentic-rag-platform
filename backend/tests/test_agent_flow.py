@@ -1,0 +1,134 @@
+"""Test del flusso completo con il VERO grafo dell'agent (create_agent + middleware
++ tool), ma con un modello finto che recita una sequenza di tool call."""
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+from app.agents.conversational_rag import (
+    MAX_MODEL_CALLS_PER_RUN,
+    build_conversation_agent,
+)
+from app.models.validation import RelevanceGrade
+from tests.helpers import (
+    FakeRetrievalService,
+    ScriptedChatModel,
+    make_chunk,
+    make_context,
+    make_validation_service,
+    tool_call_message,
+)
+
+
+def _run(script, context, question="Qual è il preavviso?"):
+    agent = build_conversation_agent(ScriptedChatModel(responses=script))
+    return agent.invoke({"messages": [HumanMessage(question)]}, context=context)
+
+
+def _tool_names(result):
+    return [
+        call["name"]
+        for message in result["messages"]
+        if isinstance(message, AIMessage)
+        for call in message.tool_calls
+    ]
+
+
+def test_full_flow_search_grade_ground_answer():
+    chunk = make_chunk("Il preavviso è di trenta giorni.", 0.9)
+    context = make_context(FakeRetrievalService([chunk]))
+    script = [
+        tool_call_message("search_knowledge_base", {"query": "preavviso", "depth_search": "normal"}, "c1"),
+        tool_call_message("grade_retrieved_chunks", {"question": "Qual è il preavviso?"}, "c2"),
+        tool_call_message("check_answer_grounding", {"draft_answer": "Trenta giorni."}, "c3"),
+        AIMessage(content="Il preavviso è di trenta giorni."),
+    ]
+
+    result = _run(script, context)
+
+    assert _tool_names(result) == [
+        "search_knowledge_base",
+        "grade_retrieved_chunks",
+        "check_answer_grounding",
+    ]
+    assert result["messages"][-1].content == "Il preavviso è di trenta giorni."
+    # il contesto mutato dai tool è lo stesso oggetto passato all'invoke
+    assert set(context.retrieved) == {chunk.chunk_id}
+    tool_outputs = [m.content for m in result["messages"] if isinstance(m, ToolMessage)]
+    assert f"chunk_id: {chunk.chunk_id}" in tool_outputs[0]
+    assert "SUFFICIENTE" in tool_outputs[1]
+    assert "VERIFICATA" in tool_outputs[2]
+
+
+def test_insufficient_coverage_leads_to_second_search_and_rejections_are_kept():
+    useful = make_chunk("Il preavviso è di trenta giorni.", 0.9)
+    noise = make_chunk("Menù della mensa aziendale.", 0.55)
+    penalties = make_chunk("La penale è del dieci per cento.", 0.4)
+    retrieval = FakeRetrievalService([useful, noise, penalties])
+    validation = make_validation_service(
+        grade=RelevanceGrade(
+            relevant_chunk_numbers=[1], covers_question=False, missing_aspects=["penali"]
+        )
+    )
+    context = make_context(retrieval, validation)
+    script = [
+        tool_call_message("search_knowledge_base", {"query": "preavviso", "depth_search": "normal"}, "c1"),
+        tool_call_message("grade_retrieved_chunks", {"question": "preavviso e penali?"}, "c2"),
+        tool_call_message("search_knowledge_base", {"query": "penali contratto", "depth_search": "relaxed"}, "c3"),
+        AIMessage(content="Risposta parziale."),
+    ]
+
+    result = _run(script, context)
+
+    assert _tool_names(result).count("search_knowledge_base") == 2
+    assert [call["rerank"] for call in retrieval.calls] == [True, True]
+    assert noise.chunk_id in context.rejected_chunk_ids
+    assert useful.chunk_id not in context.rejected_chunk_ids
+    # la seconda ricerca non ripete i chunk già visti
+    second_search_output = [m for m in result["messages"] if isinstance(m, ToolMessage)][2].content
+    assert str(useful.chunk_id) not in second_search_output.split("(Omessi")[0]
+    assert str(penalties.chunk_id) in second_search_output
+
+
+def test_search_tool_call_limit_blocks_extra_searches_but_run_continues():
+    chunk = make_chunk("Testo.", 0.9)
+    context = make_context(FakeRetrievalService([chunk]))
+    searches = [
+        tool_call_message("search_knowledge_base", {"query": f"q{i}", "depth_search": "normal"}, f"c{i}")
+        for i in range(5)
+    ]
+    result = _run([*searches, AIMessage(content="fine")], context)
+
+    outputs = [m.content for m in result["messages"] if isinstance(m, ToolMessage)]
+    assert len(outputs) == 5
+    # le prime 3 chiamate vengono eseguite, le successive respinte dal middleware
+    assert "chunk_id" in outputs[0]
+    assert all("chunk_id" not in out for out in outputs[3:])
+    assert result["messages"][-1].content == "fine"
+
+
+def test_model_call_limit_ends_runaway_loops():
+    context = make_context()
+    loop = [tool_call_message("list_documents", {}, f"c{i}") for i in range(MAX_MODEL_CALLS_PER_RUN + 5)]
+
+    result = _run(loop, context)
+
+    final = result["messages"][-1]
+    assert isinstance(final, AIMessage) and not final.tool_calls
+    assert len([m for m in result["messages"] if isinstance(m, AIMessage)]) <= MAX_MODEL_CALLS_PER_RUN + 1
+
+
+def test_same_compiled_agent_keeps_requests_isolated():
+    agent = build_conversation_agent(
+        ScriptedChatModel(
+            responses=[
+                tool_call_message("search_knowledge_base", {"query": "a", "depth_search": "normal"}, "c1"),
+                AIMessage(content="ok"),
+            ]
+        )
+    )
+    chunk_a = make_chunk("Documento della richiesta A.", 0.9)
+    ctx_a = make_context(FakeRetrievalService([chunk_a]))
+    ctx_b = make_context(FakeRetrievalService([]))
+
+    agent.invoke({"messages": [HumanMessage("a")]}, context=ctx_a)
+
+    assert set(ctx_a.retrieved) == {chunk_a.chunk_id}
+    assert ctx_b.retrieved == {}

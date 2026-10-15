@@ -1,0 +1,47 @@
+from uuid import UUID
+
+from langchain.tools import tool, ToolRuntime
+from pydantic import BaseModel, Field
+
+from ..context import KnowledgeBaseContext
+
+MAX_PAGE_CHARS = 6000
+
+
+class ReadPageRequest(BaseModel):
+    page_id: str = Field(
+        description="L'`id pagina` riportato nei risultati di search_knowledge_base."
+    )
+
+
+@tool(
+    name_or_callable="read_page",
+    description="""Legge il testo completo di una pagina di un documento.
+                    Usalo quando un chunk sembra pertinente ma troncato o privo del contesto
+                    necessario per rispondere o per verificare un'informazione.
+                    `page_id` è l'`id pagina` mostrato nei risultati di ricerca.
+                """,
+    args_schema=ReadPageRequest,
+)
+def read_page(page_id: str, runtime: ToolRuntime[KnowledgeBaseContext]) -> str:
+    try:
+        parsed_id = UUID(page_id.strip())
+    except ValueError:
+        return f"id pagina non valido: {page_id!r}. Copialo dai risultati di ricerca."
+
+    page = runtime.context.retrieval_service.get_page(parsed_id)
+    if page is None:
+        return f"Nessuna pagina trovata con id {page_id}."
+
+    text = page.text
+    truncated = len(text) > MAX_PAGE_CHARS
+    if truncated:
+        text = text[:MAX_PAGE_CHARS]
+
+    footer = (
+        f"\n[... pagina troncata a {MAX_PAGE_CHARS} caratteri ...]" if truncated else ""
+    )
+    return (
+        f"[Documento: {page.document_name} | pagina n. {page.page_number} | "
+        f"id pagina: {page.page_id}]\n{text}{footer}"
+    )
