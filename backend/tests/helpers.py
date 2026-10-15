@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
+from pydantic import Field
 
 from app.agents.context import KnowledgeBaseContext
 from app.models.document import (
@@ -87,10 +88,20 @@ def runtime_for(context: KnowledgeBaseContext):
 
 
 class ScriptedChatModel(FakeMessagesListChatModel):
-    """Modello finto che 'recita' una sequenza di messaggi predefinita."""
+    """Modello finto che 'recita' una sequenza di messaggi predefinita.
+
+    Registra in `seen_calls` i messaggi ricevuti a ogni chiamata, così i test
+    possono controllare cosa vedrebbe davvero l'LLM.
+    """
+
+    seen_calls: list = Field(default_factory=list)
 
     def bind_tools(self, tools, *, tool_choice=None, **kwargs):
         return self
+
+    def _generate(self, messages, *args, **kwargs):
+        self.seen_calls.append(list(messages))
+        return super()._generate(messages, *args, **kwargs)
 
 
 def tool_call_message(name: str, args: dict, call_id: str) -> AIMessage:

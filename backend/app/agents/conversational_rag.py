@@ -13,6 +13,7 @@ from ..models.agent_runtime import AgentRuntime
 from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
 from .context import KnowledgeBaseContext
+from .middleware.answer_language import answer_language_reminder
 from .prompts import CONVERSATION_SYSTEM_PROMPT
 from .tools.check_answer_grounding import check_answer_grounding
 from .tools.grade_retrieved_chunks import grade_retrieved_chunks
@@ -31,6 +32,8 @@ TOOL_RUN_LIMITS = {
 
 
 def build_conversation_agent(model: BaseChatModel):
+    """Costruisce (e compila) l'agent. Non dipende dalla richiesta corrente:
+    i servizi con stato per richiesta arrivano a runtime tramite il `context`."""
     return create_agent(
         model=model,
         tools=[
@@ -41,6 +44,7 @@ def build_conversation_agent(model: BaseChatModel):
             check_answer_grounding,
         ],
         middleware=[
+            answer_language_reminder,
             ModelCallLimitMiddleware(
                 run_limit=MAX_MODEL_CALLS_PER_RUN, exit_behavior="end"
             ),
@@ -49,11 +53,11 @@ def build_conversation_agent(model: BaseChatModel):
                     tool_name=tool_name, run_limit=limit, exit_behavior="continue"
                 )
                 for tool_name, limit in TOOL_RUN_LIMITS.items()
-            ],  # type: ignore
+            ],
         ],
         context_schema=KnowledgeBaseContext,
         system_prompt=CONVERSATION_SYSTEM_PROMPT,
-    )  # type: ignore
+    )
 
 
 @lru_cache
@@ -66,6 +70,7 @@ def get_conversation_agent_runtime(
     retrieval_service: RetrievalService = Depends(get_retrieval_service),
     validation_service: ValidationService = Depends(get_validation_service),
 ) -> AgentRuntime[KnowledgeBaseContext]:
+    # Per richiesta cambia solo il contesto (sessione DB, registro dei chunk).
     context = KnowledgeBaseContext(
         retrieval_service=retrieval_service,
         validation_service=validation_service,
