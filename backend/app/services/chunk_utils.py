@@ -1,4 +1,5 @@
 import re
+
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 
 _WORD_RE = re.compile(r"\w+", re.UNICODE)
@@ -37,3 +38,21 @@ def deduplicate_chunks(
             kept.append((chunk, chunk_tokens))
 
     return [chunk for chunk, _ in kept]
+
+
+_MID_SENTENCE_ENDINGS = (",", ";", "-", "\u2013", "\u2014", "(")
+
+
+def looks_truncated(text: str) -> bool:
+    """True se il chunk sembra interrotto a metà frase.
+
+    I chunk finiscono dove li taglia lo splitter, non dove finisce un concetto.
+    Euristica: finisce con una lettera minuscola o con una virgola/trattino ->
+    quasi certamente la frase continua nel chunk successivo. Chi termina con
+    punto, due punti, numero (es. numero di pagina) o maiuscola NON è segnalato.
+    """
+    stripped = text.rstrip()
+    if not stripped:
+        return False
+    last = stripped[-1]
+    return (last.isalpha() and last.islower()) or last in _MID_SENTENCE_ENDINGS

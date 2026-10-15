@@ -3,13 +3,13 @@ from pydantic import BaseModel
 from typing import Literal
 from ...models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ...models.types import NonEmptyString
-from ...services.chunk_utils import deduplicate_chunks
+from ...services.chunk_utils import deduplicate_chunks, looks_truncated
 from ..context import KnowledgeBaseContext
 
 SearchKnowledgeBaseSearchMode = Literal["strict", "normal", "relaxed"]
 
 
-class SearchKnowledgeConfig(BaseModel):
+class SearchKnowledgeBase(BaseModel):
     score_threshold: float
     top_k: int
 
@@ -24,26 +24,34 @@ type SearchKnowledgeBaseResponse = tuple[str, DocumentRetrievedChunks]
 
 def get_search_config(
     depth_search: SearchKnowledgeBaseSearchMode,
-) -> SearchKnowledgeConfig:
+) -> SearchKnowledgeBase:
     if depth_search == "strict":
-        return SearchKnowledgeConfig(score_threshold=0.7, top_k=5)
+        return SearchKnowledgeBase(score_threshold=0.7, top_k=5)
 
     if depth_search == "normal":
-        return SearchKnowledgeConfig(score_threshold=0.5, top_k=10)
+        return SearchKnowledgeBase(score_threshold=0.5, top_k=10)
 
     if depth_search == "relaxed":
-        return SearchKnowledgeConfig(score_threshold=0.3, top_k=15)
+        return SearchKnowledgeBase(score_threshold=0.3, top_k=15)
 
     raise ValueError(f"depth_search non valido: {depth_search!r}")
 
 
+TRUNCATED_NOTE = (
+    "(I chunk contrassegnati TRONCATO finiscono a metà frase. Se ti servono per "
+    "rispondere, leggi la pagina intera con `read_page` usando il suo `id pagina`: "
+    "non completare tu il testo mancante.)"
+)
+
+
 def format_chunk(chunk: DocumentRetrievedChunk) -> str:
     # Il chunk_id è ciò che l'LLM passerà ai tool di validazione.
+    truncated = " | TRONCATO" if looks_truncated(chunk.text) else ""
     return (
         f"[chunk_id: {chunk.chunk_id} | "
         f"Documento: {chunk.document_name} | "
         f"id pagina: {chunk.page_id} | "
-        f"score di similarità: {chunk.score:.3f}]\n"
+        f"score di similarità: {chunk.score:.3f}{truncated}]\n"
         f"{chunk.text}"
     )
 
@@ -84,7 +92,7 @@ def search_knowledge_base(
         query=query,
         score_threshold=search_config.score_threshold,
         top_k=search_config.top_k,
-        rerank=True,
+        rerank=True,  # ha effetto solo se RERANKER_MODEL è configurato
     )
     resources = deduplicate_chunks(retrieved)
     new_resources, already_seen = context.register(resources)
@@ -102,9 +110,11 @@ def search_knowledge_base(
         )
     else:
         content = "\n\n".join(format_chunk(resource) for resource in new_resources)
+        if any(looks_truncated(resource.text) for resource in new_resources):
+            content += "\n\n" + TRUNCATED_NOTE
         if already_seen:
-            content += (
-                f"\n\n(Omessi {already_seen} chunk già restituiti in precedenza.)"
-            )
+            content += f"\n\n(Omessi {already_seen} chunk già restituiti in precedenza.)"
 
+    # L'artifact contiene solo i chunk NUOVI: quelli già visti sono stati
+    # restituiti (e quindi salvati) dalla ricerca precedente.
     return content, new_resources

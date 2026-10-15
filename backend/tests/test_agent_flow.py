@@ -37,7 +37,7 @@ def test_full_flow_search_grade_ground_answer():
     script = [
         tool_call_message("search_knowledge_base", {"query": "preavviso", "depth_search": "normal"}, "c1"),
         tool_call_message("grade_retrieved_chunks", {"question": "Qual è il preavviso?"}, "c2"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "Trenta giorni."}, "c3"),
+        tool_call_message("check_answer_grounding", {"draft_answer": "Il preavviso è di trenta giorni."}, "c3"),
         AIMessage(content="Il preavviso è di trenta giorni."),
     ]
 
@@ -72,6 +72,7 @@ def test_insufficient_coverage_leads_to_second_search_and_rejections_are_kept():
         tool_call_message("search_knowledge_base", {"query": "preavviso", "depth_search": "normal"}, "c1"),
         tool_call_message("grade_retrieved_chunks", {"question": "preavviso e penali?"}, "c2"),
         tool_call_message("search_knowledge_base", {"query": "penali contratto", "depth_search": "relaxed"}, "c3"),
+        tool_call_message("check_answer_grounding", {"draft_answer": "Risposta parziale."}, "c4"),
         AIMessage(content="Risposta parziale."),
     ]
 
@@ -94,13 +95,14 @@ def test_search_tool_call_limit_blocks_extra_searches_but_run_continues():
         tool_call_message("search_knowledge_base", {"query": f"q{i}", "depth_search": "normal"}, f"c{i}")
         for i in range(5)
     ]
-    result = _run([*searches, AIMessage(content="fine")], context)
+    checked = tool_call_message("check_answer_grounding", {"draft_answer": "fine"}, "cg")
+    result = _run([*searches, checked, AIMessage(content="fine")], context)
 
     outputs = [m.content for m in result["messages"] if isinstance(m, ToolMessage)]
-    assert len(outputs) == 5
+    assert len(outputs) == 6
     # le prime 3 chiamate vengono eseguite, le successive respinte dal middleware
     assert "chunk_id" in outputs[0]
-    assert all("chunk_id" not in out for out in outputs[3:])
+    assert all("chunk_id" not in out for out in outputs[3:5])
     assert result["messages"][-1].content == "fine"
 
 

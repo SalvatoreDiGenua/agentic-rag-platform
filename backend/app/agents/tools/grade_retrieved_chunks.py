@@ -1,9 +1,8 @@
 from langchain.tools import tool, ToolRuntime
 from loguru import logger
 from pydantic import BaseModel, Field
-
 from ...models.types import NonEmptyString
-from ..context import KnowledgeBaseContext
+from ..context import KnowledgeBaseContext, ignored_ids_note
 
 
 class GradeRetrievedChunksRequest(BaseModel):
@@ -97,7 +96,5 @@ def grade_retrieved_chunks(
         missing_aspects=grade.missing_aspects,
     )
     if invalid_ids:
-        message += (
-            f"\nAttenzione: id ignorati perché sconosciuti: {', '.join(invalid_ids)}."
-        )
+        message += "\n" + ignored_ids_note(invalid_ids)
     return message

@@ -1,12 +1,13 @@
 from langchain.agents.middleware import ModelRequest, dynamic_prompt
 from langchain_core.messages import AnyMessage, HumanMessage
+from .grounding_guard import is_guard_message
 
 MAX_QUESTION_CHARS = 300
 
 
 def last_user_text(messages: list[AnyMessage]) -> str | None:
     for message in reversed(messages):
-        if isinstance(message, HumanMessage):
+        if isinstance(message, HumanMessage) and not is_guard_message(message):
             return message.text.strip() or None
     return None
 

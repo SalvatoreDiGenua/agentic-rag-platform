@@ -42,7 +42,8 @@ def test_every_model_call_sees_the_reminder_with_the_current_question():
     model = ScriptedChatModel(
         responses=[
             tool_call_message("search_knowledge_base", {"query": "bitcoin", "depth_search": "normal"}, "c1"),
-            AIMessage(content="Bitcoin è..."),
+            tool_call_message("check_answer_grounding", {"draft_answer": "Bitcoin è una moneta."}, "c2"),
+            AIMessage(content="Bitcoin è una moneta."),
         ]
     )
     agent = build_conversation_agent(model)
@@ -50,7 +51,7 @@ def test_every_model_call_sees_the_reminder_with_the_current_question():
 
     result = agent.invoke({"messages": [HumanMessage("cos'è un bitcoin")]}, context=context)
 
-    assert len(model.seen_calls) == 2  # prima della ricerca e dopo i chunk in inglese
+    assert len(model.seen_calls) == 3  # prima della ricerca, dopo i chunk in inglese, dopo la verifica
     for call in model.seen_calls:
         system = call[0]
         assert isinstance(system, SystemMessage)
@@ -97,3 +98,12 @@ def test_reasoning_effort_is_sent_only_when_configured():
 
     assert "reasoning_effort" not in without._get_request_payload([H("hi")])
     assert with_effort._get_request_payload([H("hi")])["reasoning_effort"] == "low"
+
+
+def test_guard_messages_are_not_mistaken_for_the_user_question():
+    from app.agents.middleware.grounding_guard import GUARD_SOURCE
+
+    guard = HumanMessage("Prima di rispondere devi verificare...", additional_kwargs={"source": GUARD_SOURCE})
+    messages = [HumanMessage("What is bitcoin?"), AIMessage(content="draft"), guard]
+
+    assert last_user_text(messages) == "What is bitcoin?"

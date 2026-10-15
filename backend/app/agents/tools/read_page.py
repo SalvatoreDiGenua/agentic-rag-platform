@@ -38,6 +38,8 @@ def read_page(page_id: str, runtime: ToolRuntime[KnowledgeBaseContext]) -> str:
     if truncated:
         text = text[:MAX_PAGE_CHARS]
 
+    runtime.context.register_page(page, text)
+
     footer = (
         f"\n[... pagina troncata a {MAX_PAGE_CHARS} caratteri ...]" if truncated else ""
     )

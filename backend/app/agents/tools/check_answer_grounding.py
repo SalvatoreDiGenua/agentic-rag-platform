@@ -1,9 +1,8 @@
 from langchain.tools import tool, ToolRuntime
 from loguru import logger
 from pydantic import BaseModel, Field
-
 from ...models.types import NonEmptyString
-from ..context import KnowledgeBaseContext
+from ..context import KnowledgeBaseContext, ignored_ids_note
 
 
 class CheckAnswerGroundingRequest(BaseModel):
@@ -12,8 +11,8 @@ class CheckAnswerGroundingRequest(BaseModel):
     )
     chunk_ids: list[str] | None = Field(
         default=None,
-        description="Id dei chunk su cui si basa la bozza. Se omesso, si usano "
-        "tutti i chunk recuperati e non scartati.",
+        description="Id dei chunk su cui si basa la bozza. Se omesso (consigliato), "
+        "si usano tutti i chunk recuperati e non scartati.",
     )
 
 
@@ -21,7 +20,8 @@ class CheckAnswerGroundingRequest(BaseModel):
     name_or_callable="check_answer_grounding",
     description="""Verifica che la bozza di risposta sia supportata dai chunk recuperati.
                     Chiamalo SEMPRE prima di dare la risposta finale quando hai usato informazioni
-                    della knowledge base. Se segnala affermazioni non supportate, riscrivi la bozza
+                    della knowledge base. La verifica considera anche le pagine che hai letto con
+                    `read_page`. Per evitare errori di copiatura degli id, di norma omettili. Se segnala affermazioni non supportate, riscrivi la bozza
                     eliminandole o correggendole (oppure fai un'altra ricerca se mancano informazioni)
                     e verifica di nuovo, al massimo una volta.
                 """,
@@ -33,7 +33,7 @@ def check_answer_grounding(
     chunk_ids: list[str] | None = None,
 ) -> str:
     context = runtime.context
-    chunks, invalid_ids = context.resolve(chunk_ids)
+    chunks, invalid_ids = context.resolve_evidence(chunk_ids)
 
     if not chunks:
         detail = f" Id non validi: {', '.join(invalid_ids)}." if invalid_ids else ""
@@ -52,11 +52,19 @@ def check_answer_grounding(
         )
 
     if verdict.grounded:
-        return "Bozza VERIFICATA: ogni affermazione è supportata dai chunk. Puoi rispondere."
+        message = (
+            "Bozza VERIFICATA: ogni affermazione è supportata dai chunk. "
+            "Rispondi con questa versione, senza aggiungere affermazioni nuove."
+        )
+    else:
+        claims = "\n".join(f"- {claim}" for claim in verdict.unsupported_claims) or "- (non specificate)"
+        message = (
+            "Bozza NON verificata. Affermazioni non supportate dai chunk:\n"
+            f"{claims}\n"
+            "Riscrivi la risposta rimuovendo o correggendo queste affermazioni, "
+            "poi verifica di nuovo la versione riscritta."
+        )
 
-    claims = "\n".join(f"- {claim}" for claim in verdict.unsupported_claims) or "- (non specificate)"
-    return (
-        "Bozza NON verificata. Affermazioni non supportate dai chunk:\n"
-        f"{claims}\n"
-        "Riscrivi la risposta rimuovendo o correggendo queste affermazioni."
-    )
+    if invalid_ids:
+        message += "\n" + ignored_ids_note(invalid_ids)
+    return message

@@ -172,7 +172,7 @@ def test_grade_reports_invalid_ids():
         runtime=runtime_for(context),
     )
 
-    assert "id ignorati" in message
+    assert "ignorati perché non sono `chunk_id` validi" in message
     assert "non-un-uuid" in message
 
 
@@ -285,3 +285,158 @@ def test_list_documents():
 
 def test_list_documents_empty():
     assert "vuota" in list_documents.func(runtime=runtime_for(make_context()))
+
+
+# ---------- chunk troncati ----------
+
+
+def test_looks_truncated_heuristic():
+    from app.services.chunk_utils import looks_truncated
+
+    assert looks_truncated("...as long as a majority of CPU power is controlled by nodes that are not cooperating to")
+    assert looks_truncated("elenco di voci,")
+    assert not looks_truncated("Frase completa.")
+    assert not looks_truncated("Domanda finale?")
+    assert not looks_truncated("[8] W. Feller, An introduction to probability theory, 1957.\n9")
+    assert not looks_truncated("Titolo con SIGLA")
+    assert not looks_truncated("   ")
+
+
+def test_search_flags_truncated_chunks_and_suggests_read_page():
+    cut = make_chunk("I nodi onesti, finché controllano la maggioranza della potenza, superano gli attaccanti e non cooperano per", 0.9)
+    whole = make_chunk("La sede legale è a Milano.", 0.8)
+    context = make_context(FakeRetrievalService([cut, whole]))
+
+    content, _ = search_knowledge_base.func(
+        query="q", depth_search="normal", runtime=runtime_for(context)
+    )
+
+    cut_header = next(line for line in content.splitlines() if str(cut.chunk_id) in line)
+    whole_header = next(line for line in content.splitlines() if str(whole.chunk_id) in line)
+    assert cut_header.endswith("| TRONCATO]")
+    assert "TRONCATO" not in whole_header
+    assert "read_page" in content
+
+
+def test_search_without_truncated_chunks_has_no_warning():
+    context = make_context(FakeRetrievalService([make_chunk("Frase completa e conclusa.", 0.9)]))
+    content, _ = search_knowledge_base.func(
+        query="q", depth_search="normal", runtime=runtime_for(context)
+    )
+    assert "TRONCATO" not in content and "read_page" not in content
+
+
+# ---------- id ignorati nella verifica ----------
+
+
+def test_grounding_warns_about_page_ids_passed_as_chunk_ids():
+    chunk = make_chunk("Preavviso di 30 giorni.", 0.9)
+    context = _context_with_chunks(make_validation_service(), chunk)
+    page_id = str(chunk.page_id)
+
+    message = check_answer_grounding.func(
+        draft_answer="Preavviso di 30 giorni.",
+        chunk_ids=[str(chunk.chunk_id), page_id],
+        runtime=runtime_for(context),
+    )
+
+    assert "VERIFICATA" in message
+    assert page_id in message
+    assert "non gli id pagina" in message
+
+
+def test_grounding_failure_message_also_carries_the_ignored_ids_note():
+    chunk = make_chunk("Preavviso di 30 giorni.", 0.9)
+    validation = make_validation_service(
+        verdict=GroundingVerdict(grounded=False, unsupported_claims=["Penale del 10%"])
+    )
+    context = _context_with_chunks(validation, chunk)
+
+    message = check_answer_grounding.func(
+        draft_answer="bozza",
+        chunk_ids=[str(chunk.chunk_id), "id-inventato"],
+        runtime=runtime_for(context),
+    )
+
+    assert "NON verificata" in message and "id-inventato" in message
+
+
+# ---------- evidenza: pagine lette e fallback sugli id ----------
+
+
+def _recording_validation(grounded_if_contains: str | None = None):
+    """Validatore che registra le evidenze viste dal verificatore."""
+    from langchain_core.runnables import RunnableLambda
+    from app.services.validation import ValidationService
+
+    seen: list[str] = []
+
+    def checker(messages):
+        seen.append(messages[1][1])
+        grounded = grounded_if_contains is None or grounded_if_contains in messages[1][1]
+        return GroundingVerdict(grounded=grounded, unsupported_claims=[] if grounded else ["x"])
+
+    return ValidationService(RunnableLambda(lambda m: None), RunnableLambda(checker)), seen
+
+
+def test_read_page_registers_the_page_as_grounding_evidence():
+    page_id = uuid4()
+    retrieval = FakeRetrievalService(pages={page_id: page_details(page_id, "Testo completo PAGINA-INTERA-XYZ del network.")})
+    validation, seen = _recording_validation()
+    chunk = make_chunk("Abstract troncato che finisce con to", 0.9, page_id=page_id)
+    context = make_context(retrieval, validation)
+    context.register([chunk])
+
+    read_page.func(page_id=str(page_id), runtime=runtime_for(context))
+    message = check_answer_grounding.func(
+        draft_answer="Il network ha una struttura minima.",
+        chunk_ids=[str(chunk.chunk_id)],  # solo il chunk, non la pagina
+        runtime=runtime_for(context),
+    )
+
+    assert "VERIFICATA" in message
+    assert "PAGINA-INTERA-XYZ" in seen[0]  # il verificatore ha visto anche la pagina letta
+
+
+def test_grounding_accepts_a_read_page_id_without_flagging_it():
+    page_id = uuid4()
+    retrieval = FakeRetrievalService(pages={page_id: page_details(page_id, "Testo della pagina.")})
+    context = make_context(retrieval)
+    read_page.func(page_id=str(page_id), runtime=runtime_for(context))
+
+    message = check_answer_grounding.func(
+        draft_answer="Testo della pagina.",
+        chunk_ids=[str(page_id)],
+        runtime=runtime_for(context),
+    )
+
+    assert "VERIFICATA" in message
+    assert "ignorati" not in message
+
+
+def test_grounding_with_only_invalid_ids_falls_back_to_all_chunks():
+    chunk = make_chunk("Preavviso di 30 giorni.", 0.9)
+    validation, seen = _recording_validation(grounded_if_contains="Preavviso")
+    context = _context_with_chunks(validation, chunk)
+
+    message = check_answer_grounding.func(
+        draft_answer="Il preavviso è di 30 giorni.",
+        chunk_ids=["cb764a-7910-45c0-bcf7-0847c466c440"],  # refuso, come nel log reale
+        runtime=runtime_for(context),
+    )
+
+    assert "VERIFICATA" in message  # non "Nessun chunk con cui confrontare"
+    assert "cb764a-7910" in message and "ho usato tutti i chunk recuperati" in message
+    assert "Preavviso" in seen[0]
+
+
+def test_grade_with_only_invalid_ids_falls_back_to_all_chunks():
+    chunk = make_chunk("Preavviso di 30 giorni.", 0.9)
+    context = _context_with_chunks(make_validation_service(), chunk)
+
+    message = grade_retrieved_chunks.func(
+        question="Preavviso?", chunk_ids=["id-sbagliato"], runtime=runtime_for(context)
+    )
+
+    assert f"Chunk rilevanti: {chunk.chunk_id}" in message
+    assert "id-sbagliato" in message

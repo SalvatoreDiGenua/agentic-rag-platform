@@ -69,7 +69,7 @@ def client(monkeypatch):
         tool_call_message("list_documents", {}, "c0"),
         tool_call_message("search_knowledge_base", {"query": "preavviso del contratto", "depth_search": "normal"}, "c1"),
         tool_call_message("grade_retrieved_chunks", {"question": "Qual è il preavviso?"}, "c2"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "Trenta giorni."}, "c3"),
+        tool_call_message("check_answer_grounding", {"draft_answer": "Il preavviso è di trenta giorni."}, "c3"),
         AIMessage(content="Il preavviso è di trenta giorni."),
     ]
     conversational_rag.get_conversation_agent.cache_clear()
