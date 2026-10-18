@@ -43,8 +43,8 @@ class EmbeddingVisualizationService:
         retrieved_chunks_by_key = {
             (
                 chunk.document_name,
-                chunk.page_number,
-                chunk.chunk_index,
+                chunk.page_id,
+                chunk.chunk_id,
             ): chunk
             for chunk in retrieved_chunks
         }

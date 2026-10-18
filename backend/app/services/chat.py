@@ -23,20 +23,20 @@ class ChatService:
         self.document_repository = document_repository
         self.visualization_service = visualization_service
 
-    # def __visualize_graph(self, query: str, retrieved_chunks: DocumentRetrievedChunks):
-    #     query_embedding = self.embedding_service.embed(query)
-    #     document_vectors = self.document_repository.get_all_vector()
+    def __visualize_graph(self, query: str, retrieved_chunks: DocumentRetrievedChunks):
+        query_embedding = self.embedding_service.embed(query)
+        document_vectors = self.document_repository.get_all_vector()
 
-    #     coordinates = self.visualization_service.create_matrix_with_query(
-    #         document_vectors=document_vectors,
-    #         query_embedding=query_embedding,
-    #     )
+        coordinates = self.visualization_service.create_matrix_with_query(
+            document_vectors=document_vectors,
+            query_embedding=query_embedding,
+        )
 
-    #     self.visualization_service.plot(
-    #         coordinates=coordinates,
-    #         document_vectors=document_vectors,
-    #         retrieved_chunks=retrieved_chunks,
-    #     )
+        self.visualization_service.plot(
+            coordinates=coordinates,
+            document_vectors=document_vectors,
+            retrieved_chunks=retrieved_chunks,
+        )
 
     def chat(
         self,
@@ -55,8 +55,8 @@ class ChatService:
                 resources=[],
             )
 
-        # if visualize:
-        #     self.__visualize_graph(query, resources)
+        if visualize:
+            self.__visualize_graph(query, resources)
 
         system_prompt = """Sei un assistente che risponde alle domande utilizzando
         esclusivamente le informazioni presenti nel contesto fornito.

@@ -12,6 +12,8 @@ from ...models.document import (
     DocumentRetrievedChunks,
     DocumentSummaries,
     DocumentSummary,
+    DocumentVector,
+    DocumentVectors,
 )
 from .repository import DocumentRepository
 from sqlalchemy.orm import Session
@@ -68,6 +70,33 @@ class PostgresDocumentRepository(DocumentRepository):
         self.session.commit()
 
         return True
+
+    def get_all_vector(self) -> DocumentVectors:
+        query = (
+            select(
+                DocumentModel.id.label("document_id"),
+                DocumentModel.name.label("document_name"),
+                DocumentPageModel.page_number.label("page_number"),
+                DocumentChunkModel.chunk_index.label("chunk_index"),
+                DocumentChunkModel.embedding.label("vector"),
+            )
+            .select_from(DocumentChunkModel)
+            .join(DocumentPageModel, DocumentChunkModel.page_id == DocumentPageModel.id)
+            .join(DocumentModel, DocumentPageModel.document_id == DocumentModel.id)
+            .order_by(DocumentModel.name.asc(), DocumentPageModel.page_number.asc(), DocumentChunkModel.chunk_index.asc())
+        )
+
+        rows = self.session.execute(query).mappings().all()
+        return [
+            DocumentVector(
+                document_id=row["document_id"],
+                document_name=row["document_name"],
+                page_number=row["page_number"],
+                chunk_index=row["chunk_index"],
+                vector=row["vector"],
+            )
+            for row in rows
+        ]
 
     def search(
         self, embedding: list[float], top_k: int, score_threshold: float

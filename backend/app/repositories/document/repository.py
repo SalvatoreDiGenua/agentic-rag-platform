@@ -8,6 +8,8 @@ from ...models.document import (
     DocumentPages,
     DocumentRetrievedChunks,
     DocumentSummaries,
+    DocumentVector,
+    DocumentVectors,
 )
 from abc import ABC, abstractmethod
 
@@ -15,6 +17,9 @@ from abc import ABC, abstractmethod
 class DocumentRepository(ABC):
     @abstractmethod
     def get(self, document_id: UUID) -> Document | None: ...
+
+    @abstractmethod
+    def get_all_vector(self) -> list[DocumentVector]: ...
 
     @abstractmethod
     def insert(
