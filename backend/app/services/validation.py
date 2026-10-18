@@ -46,8 +46,12 @@ class ValidationService:
     @classmethod
     def from_model(cls, model: BaseChatModel) -> "ValidationService":
         return cls(
-            relevance_grader=model.with_structured_output(RelevanceGrade),
-            grounding_checker=model.with_structured_output(GroundingVerdict),
+            relevance_grader=model.with_structured_output(
+                RelevanceGrade, method="function_calling"
+            ),
+            grounding_checker=model.with_structured_output(
+                GroundingVerdict, method="function_calling"
+            ),
         )
 
     def grade_relevance(

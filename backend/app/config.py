@@ -22,7 +22,10 @@ class Settings(BaseSettings):
     agent_history_window: int = Field(
         default=12, validation_alias="AGENT_HISTORY_WINDOW", ge=1
     )
-    reranker_model: str | None = Field(default=None, validation_alias="RERANKER_MODEL")
+    reranker_model: str | None = Field(
+        default="jinaai/jina-reranker-v2-base-multilingual",
+        validation_alias="RERANKER_MODEL",
+    )
     llm_reasoning_effort: str | None = Field(
         default="medium", validation_alias="LLM_REASONING_EFFORT"
     )
