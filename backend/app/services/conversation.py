@@ -85,7 +85,7 @@ class ConversationService:
             agent_result["messages"]
         )
         context = self.agent.context
-        if context.retrieved or context.pages_read:
+        if context.search_attempted or context.retrieved or context.pages_read:
             verdict = evaluate_final_answer(agent_result["messages"], str(assistant_content))
             if verdict != "ok" or context.verified_draft != assistant_content:
                 logger.warning(

@@ -137,3 +137,20 @@ def test_successful_grounding_persists_only_verified_retrieved_chunks():
 
     assert assistant.content == draft
     assert [chunk.chunk_id for chunk in assistant.resources] == [good.chunk_id]
+
+
+def test_empty_search_cannot_return_unsupported_answer():
+    conversation_id = uuid4()
+    context = make_context()
+    context.search_attempted = True
+    agent = FakeAgent([AIMessage(content="Il preavviso è di sessanta giorni.")])
+    service = ConversationService(
+        repository=FakeConversationRepository(),
+        agent=AgentRuntime(agent=agent, context=context),
+    )
+
+    _, assistant = service.add_message_with_agent(conversation_id, "Qual è il preavviso?")
+
+    assert context.verification_status == "missing"
+    assert assistant.resources == []
+    assert "Non posso fornire una risposta verificata" in assistant.content

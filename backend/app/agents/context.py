@@ -38,6 +38,7 @@ class KnowledgeBaseContext:
     verified_draft: str | None = None
     verified_evidence_ids: set[UUID] = field(default_factory=set)
     verification_status: str = "not_required"
+    search_attempted: bool = False
 
     def mark_verification_failed(self, status: str = "failed") -> None:
         self.verification_status = status
