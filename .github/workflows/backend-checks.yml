@@ -6,12 +6,24 @@ on:
   pull_request:
 
 jobs:
-  syntax:
+  backend:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend dependencies (Linux)
+        run: |
+          grep -vE '^(pywin32|win32_setctime)==' requirements.txt > /tmp/backend-linux-requirements.txt
+          python -m pip install --upgrade pip
+          python -m pip install -r /tmp/backend-linux-requirements.txt
       - name: Check Python syntax
-        run: python -m compileall -q backend/app backend/tests
+        run: python -m compileall -q app tests
+      - name: Run unit tests
+        run: python -m pytest -q tests --ignore=tests/integration
