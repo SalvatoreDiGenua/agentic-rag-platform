@@ -2,7 +2,6 @@ import { computed, inject, Service, Signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import {
   ConversationsService,
-  Conversation,
   ConversationMessage,
 } from '../../../api';
 import { ChatMessage } from '../../models/chat';
@@ -23,7 +22,7 @@ export class ChatSession {
         ),
     });
     const messages = computed(() => {
-      const conversation = resource.value() as Conversation | undefined;
+      const conversation = resource.value();
       const serverMessages = (conversation?.messages ?? []).map(
         conversationMessageToChat,
       );
@@ -52,10 +51,7 @@ function conversationMessageToChat(message: ConversationMessage): ChatMessage {
     citations: (message.resources ?? []).map((resource) => ({
       document_id: resource.document_id,
       filename: resource.document_name,
-      page_number:
-        'page_number' in resource && typeof resource.page_number === 'number'
-          ? resource.page_number
-          : 1,
+      page_number: resource.page_number ?? 1,
       text_quote: resource.text,
       bounding_regions: [],
     })),

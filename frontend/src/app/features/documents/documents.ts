@@ -1,6 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -8,16 +7,9 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatTableModule } from '@angular/material/table';
-import { DocumentsService, Configuration } from '../../api';
+import { DocumentsService, DocumentSummary } from '../../api';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { DatePipe } from '@angular/common';
-
-interface DocumentSummary {
-  id: string;
-  name: string;
-  uploaded_at: string | null;
-  page_count: number;
-}
 
 @Component({
   selector: 'app-documents',
@@ -34,8 +26,6 @@ interface DocumentSummary {
   ],
 })
 export class Documents {
-  private readonly http = inject(HttpClient);
-  private readonly api = inject(Configuration);
   private readonly documentsService = inject(DocumentsService);
   private readonly snackbar = inject(SnackbarService);
   readonly isUploading = signal(false);
@@ -44,10 +34,7 @@ export class Documents {
   readonly pageIndex = signal(0);
 
   readonly documentsResource = rxResource({
-    stream: () =>
-      this.http.get<DocumentSummary[]>(`${this.api.basePath}/documents`, {
-        withCredentials: true,
-      }),
+    stream: () => this.documentsService.listDocumentsDocumentsGet(),
   });
 
   readonly isLoading = this.documentsResource.isLoading;

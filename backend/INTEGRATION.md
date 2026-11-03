@@ -13,13 +13,13 @@ The backend uses **one configured operator account**, not the legacy anonymous `
 
 ## Existing OpenAPI endpoints
 The generated Angular API directory is **regenerated only**, never hand-edited:
-`cd frontend && npm run generate:api` while the backend is running. The handwritten Angular auth and document list adapters bridge endpoints added after the last generator run.
+`cd frontend && npm run generate:api` while the backend is running. The Angular login/session service now calls the generated `AuthService` (`loginAuthLoginPost`, `meAuthMeGet`, `logoutAuthLogoutPost`) and the document table calls the generated `DocumentsService.listDocumentsDocumentsGet`. Document and login data shapes are imported from the generated models.
 
-`GET /documents` lists `DocumentSummary` records. `POST /documents` accepts one PDF per request. `GET /documents/{id}/file` returns PDF bytes.
+`GET /documents` lists `DocumentSummary` records. `POST /documents` accepts one PDF per request. `GET /documents/{id}/file` returns PDF bytes. The generated `getFileDocumentsDocumentIdFileGet` currently documents `application/json` / `any`, so it cannot safely decode PDF bytes. `DocumentFileService` intentionally requests `responseType: 'blob'` and `Accept: application/pdf` until the FastAPI OpenAPI response advertises a binary PDF and the client is regenerated.
 
 `POST /conversations`, `GET /conversations`, `GET /conversations/{id}` and `DELETE /conversations/{id}` are generated-client operations. `POST /conversations/{id}/messages` accepts multipart form for traditional JSON responses.
 
-`POST /conversations/{id}/messages/stream` accepts `{"query":"..."}` and sends NDJSON `content`, `citations` and `done` events. **The agent executes first and grounding checks complete before text is emitted.** This is a streaming HTTP delivery contract, not token-by-token LLM streaming; the initial model latency remains. This avoids leaking unverified draft claims. File uploads are not yet supported on the streaming route.
+`POST /conversations/{id}/messages/stream` accepts `{"query":"..."}` and sends NDJSON `content`, `citations` and `done` events. **The agent executes first and grounding checks complete before text is emitted.** This is a streaming HTTP delivery contract, not token-by-token LLM streaming; the initial model latency remains. This avoids leaking unverified draft claims. File uploads are not yet supported on the streaming route. `ChatStreamService` deliberately keeps `fetch` with a readable stream: OpenAPI Generator's `streamMessageConversationsConversationIdMessagesStreamPost` currently expects a JSON response and Angular `HttpClient` buffers the entire result. Its request body is nevertheless typed using the generated `StreamMessageRequest`.
 
 ## Development / deployment
 Angular's `baseApiUrl` is `http://localhost:8000` during local development and `/api` in the Docker build. Nginx strips the `/api/` prefix when proxying to FastAPI. Run both apps on a common hostname (or use approved localhost origins) for HttpOnly cookies. When using HTTPS, configure `AUTH_COOKIE_SECURE=true`.

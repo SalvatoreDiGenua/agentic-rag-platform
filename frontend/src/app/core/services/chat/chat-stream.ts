@@ -1,5 +1,5 @@
 import { inject, Service } from '@angular/core';
-import { Configuration } from '../../../api';
+import { Configuration, StreamMessageRequest } from '../../../api';
 import { Auth } from '../../auth/auth';
 import { ApiHttpError } from '../api-error/api-http-error';
 import { ChatCitation, ChatStreamEvent } from '../../models/chat';
@@ -16,6 +16,9 @@ export class ChatStreamService {
   ): AsyncGenerator<ChatStreamEvent> {
     let response: Response;
     try {
+      // HttpClient's generated streamMessage method buffers and JSON-decodes
+      // responses. Fetch keeps the NDJSON body incremental and abortable.
+      const payload: StreamMessageRequest = { query };
       response = await fetch(
         `${this.configuration.basePath}/conversations/${encodeURIComponent(conversationId)}/messages/stream`,
         {
@@ -25,7 +28,7 @@ export class ChatStreamService {
             Accept: 'application/x-ndjson',
           },
           credentials: 'include',
-          body: JSON.stringify({ query }),
+          body: JSON.stringify(payload),
           signal,
         },
       );
