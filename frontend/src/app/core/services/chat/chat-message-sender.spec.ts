@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, Subject } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { Router } from '@angular/router';
 import { ConversationsService } from '../../../api';
@@ -125,18 +125,22 @@ describe('ChatMessageSender: sequential follow-up messages', () => {
     expect(sender.queuedCount()).toBe(0);
   });
 
-  it('shows a meaningful failure when creating the conversation fails', async () => {
-    createConversation.mockReturnValue(new Subject<never>());
-    const pending = sender.send('una domanda', undefined);
-    // The API call has been made but has not returned an identifier yet.
-    expect(sender.sending()).toBe(true);
-    sender.cancel();
-    createConversation.mockClear();
-    // Unblock the simulated pending create call by destroying the test context.
-    // The service must still expose an error for the queued turn.
-    expect(sender.messages()[1].status).toBe('error');
-    // No server-side stream must start.
+  it('shows an error and resolves queued turns if creating a conversation fails', async () => {
+    createConversation.mockReturnValue(
+      throwError(() => new Error('Backend unavailable')),
+    );
+
+    const first = sender.send('una domanda', undefined);
+    const second = sender.send('una seconda domanda', undefined);
+    await Promise.all([first, second]);
+
     expect(streams).toEqual([]);
-    void pending;
+    expect(sender.messages()).toHaveLength(4);
+    expect(sender.messages()[1].status).toBe('error');
+    expect(sender.messages()[3].status).toBe('error');
+    expect(sender.sending()).toBe(false);
+    expect(sender.queuedCount()).toBe(0);
+    expect(snackbar.error).toHaveBeenCalledOnce();
   });
+
 });
