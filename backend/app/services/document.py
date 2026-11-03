@@ -36,11 +36,13 @@ class DocumentService:
         pages: DocumentPages = self.pdf_extractor_service.extract(document)
         chunks: DocumentChunks = self.chunking_service.chunk(pages)
         document_added = self.document_repository.insert(document, pages, chunks)
+        if document_added.uploaded_at is None:
+            raise RuntimeError("Persisted document is missing its upload timestamp")
         return DocumentUploadResult(
             status="processed",
             document_id=document_added.id,
             document_name=document_added.name,
-            uploaded_at=document_added.uploaded_at,  # type: ignore
+            uploaded_at=document_added.uploaded_at,
         )
 
     def delete(self, document_id: UUID) -> bool | None:

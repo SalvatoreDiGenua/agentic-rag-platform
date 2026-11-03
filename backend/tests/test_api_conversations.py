@@ -17,7 +17,7 @@ class RecordingConversationService:
         self.exsist_thread = None
         self.agent_thread = None
 
-    def exsist(self, conversation_id):
+    def exists(self, conversation_id):
         self.exsist_thread = threading.get_ident()  # eseguito sull'event loop
         return self.exists
 

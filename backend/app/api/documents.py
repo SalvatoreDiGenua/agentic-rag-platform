@@ -44,7 +44,7 @@ async def get_file(
     return Response(
         content=document.content,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{document.name}"'},
+        headers={"Content-Disposition": f'inline; filename="{document.name.replace(chr(34), "").replace(chr(13), "").replace(chr(10), "")}"'},
     )
 
 
