@@ -6,7 +6,7 @@ One Compose file in the **repository root** orchestrates three separate containe
 | --- | --- | --- |
 | Angular + Nginx | `frontend` | http://localhost:8080 |
 | FastAPI | `backend` | http://localhost:8080/api/* via Nginx, and http://127.0.0.1:8000/docs locally |
-| PostgreSQL 18 + pgvector | `db` | Docker network only; data stored in `postgres_data` |
+| PostgreSQL 18 + pgvector | `db` | Docker: `db:5432`; from the computer: `127.0.0.1:5433` (configurable); persistent `postgres_data` |
 
 `frontend/Dockerfile` builds Angular for Docker (`baseApiUrl: '/api'`) and serves it through Nginx. Nginx proxies `/api/` to `backend:8000/`. The backend uses `backend/Dockerfile`, waits for PostgreSQL and initializes the pgvector extension and ORM tables idempotently before starting Uvicorn. The model cache persists in `model_cache`.
 
@@ -43,10 +43,32 @@ The last command uses the default DB credentials; adjust the username/database i
 ## Important details
 
 - **One Compose project, three containers**, not three processes in one container.
-- PostgreSQL is not exposed on the host. Backend port 8000 is bound to the host loopback only; the frontend listens on port 8080.
+- PostgreSQL is published **only on localhost** for pgAdmin/DBeaver at `127.0.0.1:5433` by default (`POSTGRES_HOST_PORT` in the root `.env`). Backend still connects to `db:5432`. Backend port 8000 is host-loopback only; frontend listens on port 8080.
 - Docker DNS names are `db` and `backend`. Do not use `localhost` as a container-to-container hostname.
 - When your LLM gateway runs on the host machine, replace `localhost` in its URL with `host.docker.internal` (configured via `host-gateway` for Linux in Compose). Public remote API endpoints can be used directly.
 - Keep `backend/.env` out of version control. Demo-hardcoded credentials/session secrets are **not suitable for public deployment**.
 - The backend `requirements.txt` is UTF-16 and contains Windows-only packages. The backend Dockerfile decodes it as UTF-16 and filters those packages, matching the existing backend CI.
 - Rebuilding does not delete the PostgreSQL volume. If you change `POSTGRES_PASSWORD` **after** the first database initialization, you must update the DB role password or intentionally recreate the volume with `docker compose down -v` (which deletes all data).
 - The first RAG request may download embedding/reranker models; the named cache volume avoids downloading them again on later runs.
+
+## Diagnose a database connection failure
+
+Run these commands from the **repository root**:
+
+```bash
+docker compose ps
+docker compose logs --tail=80 db backend
+docker compose exec db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT 1"'
+docker compose run --rm backend python -m app.database.check_connection
+```
+
+The last command reports the hostname, port and database used by SQLAlchemy (without printing the password), checks authentication, and verifies that pgvector and the core tables exist.
+
+**Important credential rules:**
+
+- Docker Compose reads database credentials from the **repository-root `.env`** (or defaults in `docker-compose.yml`). Those same credentials are injected into `db` and `backend`. Database values in `backend/.env` are overridden by Compose; that file is for LLM and other backend settings.
+- A PostgreSQL data volume preserves the password originally initialized for that role. Editing the root `.env` later does **not** change the password stored in PostgreSQL. Use the original credentials or change the database role's password safely.
+- Do **not** run `docker compose down -v` to troubleshoot: that would delete the database.
+- Existing data volumes from the previous Compose project name may have a different name. Use `docker volume ls` before assuming data disappeared.
+- If the DB is healthy but the backend fails before Uvicorn starts, inspect the backend logs for `OperationalError`, `UndefinedTable`, `CREATE EXTENSION` or missing configuration.
+- A host database client connects to `127.0.0.1:5433` by default, while the backend container connects to `db:5432`.
