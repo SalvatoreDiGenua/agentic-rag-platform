@@ -40,8 +40,10 @@ class RecordingDocumentService:
     def __init__(self):
         self.inserted = []
         self.insert_thread = None
+        self.loop_thread = None
 
     async def to_domain_document(self, file):
+        self.loop_thread = threading.get_ident()
         if file is None:
             return None
         from app.models.document import Document
@@ -73,8 +75,9 @@ def test_blocking_work_runs_off_the_event_loop():
     assert response.status_code == 200
     assert response.json()["assistant_message"]["content"] == "risposta"
     assert document_service.inserted == ["doc.pdf"]
-    assert conversation_service.agent_thread != conversation_service.exsist_thread
-    assert document_service.insert_thread != conversation_service.exsist_thread
+    assert conversation_service.agent_thread != document_service.loop_thread
+    assert document_service.insert_thread != document_service.loop_thread
+    assert conversation_service.exsist_thread != document_service.loop_thread
 
 
 def test_unknown_conversation_returns_404_before_ingesting_the_file():

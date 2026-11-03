@@ -111,7 +111,7 @@ class KnowledgeBaseContext:
             chunk = self.retrieved.get(parsed) if parsed else None
             if chunk is None:
                 invalid.append(str(raw_id))
-            elif chunk.chunk_id not in self.rejected_chunk_ids and chunk not in selected:
+            elif chunk not in selected:
                 selected.append(chunk)
 
         return (selected or self._usable_chunks()), invalid

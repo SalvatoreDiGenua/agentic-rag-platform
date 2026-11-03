@@ -93,7 +93,7 @@ def _settings(**overrides) -> Settings:
 def test_reasoning_effort_is_sent_only_when_configured():
     from langchain_core.messages import HumanMessage as H
 
-    without = build_open_ai_model(_settings())
+    without = build_open_ai_model(_settings(LLM_REASONING_EFFORT=""))
     with_effort = build_open_ai_model(_settings(LLM_REASONING_EFFORT="low"))
 
     assert "reasoning_effort" not in without._get_request_payload([H("hi")])
