@@ -8,7 +8,7 @@ One Compose file in the **repository root** orchestrates three separate containe
 | FastAPI | `backend` | http://localhost:8080/api/* via Nginx, and http://127.0.0.1:8000/docs locally |
 | PostgreSQL 18 + pgvector | `db` | Docker: `db:5432`; from the computer: `127.0.0.1:5433` (configurable); persistent `postgres_data` |
 
-`frontend/Dockerfile` builds Angular for Docker (`baseApiUrl: '/api'`) and serves it through Nginx. Nginx proxies `/api/` to `backend:8000/`. The backend uses `backend/Dockerfile`, waits for PostgreSQL and initializes the pgvector extension and ORM tables idempotently before starting Uvicorn. The model cache persists in `model_cache`.
+`frontend/Dockerfile` builds Angular for Docker (`baseApiUrl: '/api'`) and serves it through Nginx. Nginx proxies `/api/` to `backend:8000/`. The backend uses `backend/Dockerfile`, waits for PostgreSQL, then **executes `python -m app.database.initialize_db` before Uvicorn starts**. At every container boot the script checks pgvector and the registered ORM tables, creating only missing tables without overwriting existing data. The model cache persists in `model_cache`.
 
 ## First run
 
@@ -45,7 +45,7 @@ The last command uses the default DB credentials; adjust the username/database i
 - **One Compose project, three containers**, not three processes in one container.
 - PostgreSQL is published **only on localhost** for pgAdmin/DBeaver at `127.0.0.1:5433` by default (`POSTGRES_HOST_PORT` in the root `.env`). Backend still connects to `db:5432`. Backend port 8000 is host-loopback only; frontend listens on port 8080.
 - Docker DNS names are `db` and `backend`. Do not use `localhost` as a container-to-container hostname.
-- When your LLM gateway runs on the host machine, replace `localhost` in its URL with `host.docker.internal` (configured via `host-gateway` for Linux in Compose). Public remote API endpoints can be used directly.
+- Your local `backend/.env` can retain `OMNIROUTE_URL=http://localhost:20128/v1/chat/completions` and `OPEN_AI_URL=http://localhost:20128/v1`. Compose overrides those addresses **inside Docker** to `http://host.docker.internal:20128/...`, since `localhost` inside the container refers to the container itself. On Linux, the host gateway must be reachable and the model service may need to bind to an interface reachable from Docker, not only `127.0.0.1`. For a remote gateway set `DOCKER_OMNIROUTE_URL` and `DOCKER_OPEN_AI_URL` in the **root** `.env`.
 - Keep `backend/.env` out of version control. Demo-hardcoded credentials/session secrets are **not suitable for public deployment**.
 - The backend `requirements.txt` is UTF-16 and contains Windows-only packages. The backend Dockerfile decodes it as UTF-16 and filters those packages, matching the existing backend CI.
 - Rebuilding does not delete the PostgreSQL volume. If you change `POSTGRES_PASSWORD` **after** the first database initialization, you must update the DB role password or intentionally recreate the volume with `docker compose down -v` (which deletes all data).
@@ -72,3 +72,24 @@ The last command reports the hostname, port and database used by SQLAlchemy (wit
 - Existing data volumes from the previous Compose project name may have a different name. Use `docker volume ls` before assuming data disappeared.
 - If the DB is healthy but the backend fails before Uvicorn starts, inspect the backend logs for `OperationalError`, `UndefinedTable`, `CREATE EXTENSION` or missing configuration.
 - A host database client connects to `127.0.0.1:5433` by default, while the backend container connects to `db:5432`.
+
+## Automatic database initialization
+
+The backend image launches:
+
+```bash
+python -m app.database.initialize_db && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+The initializer acquires a PostgreSQL advisory transaction lock, creates the `vector` extension if missing, inspects existing tables, calls SQLAlchemy `metadata.create_all(checkfirst=True)` only if needed, and confirms the required tables exist. On subsequent starts with a complete schema it simply logs that no changes are necessary. **This is not a migration engine**: changing existing columns/indexes requires Alembic or SQL migrations. Failures prevent Uvicorn from starting and appear in `docker compose logs backend`.
+
+Database configuration for your demo is already `agentic_rag / agentic_rag`, and **the Docker container uses `POSTGRES_HOST=db`, `POSTGRES_PORT=5432`**. No database password is baked into the Dockerfile or image layers.
+
+For manual rechecking (safe with existing data):
+
+```bash
+docker compose exec backend python -m app.database.initialize_db
+docker compose run --rm backend python -m app.database.check_connection
+```
+
+Your model `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` has 768-dimensional embeddings, matching the application's current pgvector schema. Keep model configuration consistent with previously indexed documents.

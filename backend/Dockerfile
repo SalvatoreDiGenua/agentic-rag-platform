@@ -31,6 +31,7 @@ USER appuser
 
 EXPOSE 8000
 
-# The DB extension and tables are initialized idempotently before serving.
+# Runs the idempotent check on EVERY container start; DDL executes only
+# when the pgvector extension or ORM tables are missing.
 # docker-compose.yml waits for PostgreSQL to be healthy first.
 CMD ["sh", "-c", "python -m app.database.initialize_db && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

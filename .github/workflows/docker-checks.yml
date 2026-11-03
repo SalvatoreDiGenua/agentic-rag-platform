@@ -14,6 +14,10 @@ jobs:
         run: |
           cp backend/.env.example backend/.env
           docker compose -f docker-compose.yml config --quiet
+          # The DB healthcheck must expand credentials in the container,
+          # not from the host Compose environment.
+          docker compose -f docker-compose.yml config | grep -F '\$POSTGRES_USER'
+          docker compose -f docker-compose.yml config | grep -F '\$POSTGRES_PASSWORD'
           test -f backend/Dockerfile
           test -f frontend/Dockerfile
           test ! -f backend/docker-compose.yml
