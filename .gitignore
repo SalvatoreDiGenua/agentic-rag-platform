@@ -1,0 +1,4 @@
+# Docker Compose interpolation variables; never commit real credentials.
+.env
+.env.*
+!.env.example

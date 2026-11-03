@@ -1,0 +1,21 @@
+name: Docker Compose checks
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**", "refactor/**"]
+  pull_request:
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose configuration
+        run: |
+          cp backend/.env.example backend/.env
+          docker compose -f docker-compose.yml config --quiet
+          test -f backend/Dockerfile
+          test -f frontend/Dockerfile
+          test ! -f backend/docker-compose.yml
+          test ! -f backend/compose.yaml
+          test ! -f frontend/compose.yaml
