@@ -39,3 +39,4 @@ class ConversationMessageResponse(BaseModel):
     conversation_id: UUID
     user_message: ConversationMessage
     assistant_message: ConversationMessage
+    verification_status: Literal["verified", "not_required", "failed", "unavailable", "missing", "missing_evidence", "final_mismatch"] = "not_required"

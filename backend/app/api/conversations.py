@@ -108,4 +108,5 @@ async def add_message(
         conversation_id=conversation_id,
         user_message=user_message,
         assistant_message=assistant_message,
+        verification_status=conversation_service.agent.context.verification_status,
     )

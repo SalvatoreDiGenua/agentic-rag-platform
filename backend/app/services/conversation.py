@@ -92,6 +92,10 @@ class ConversationService:
                     "Rejected unverified answer for conversation {}: {}",
                     conversation_id, verdict,
                 )
+                if context.verification_status == "verified":
+                    context.mark_verification_failed("final_mismatch")
+                elif context.verification_status == "not_required":
+                    context.mark_verification_failed("missing")
                 assistant_content = (
                     "Non posso fornire una risposta verificata sulla base dei "
                     "documenti disponibili. Riformula la domanda o riprova."
