@@ -66,8 +66,12 @@ def check_answer_grounding(
         message = (
             "Bozza NON verificata. Affermazioni non supportate dai chunk:\n"
             f"{claims}\n"
-            "Riscrivi la risposta rimuovendo o correggendo queste affermazioni, "
-            "poi verifica di nuovo la versione riscritta."
+            "Non scartare le informazioni gia supportate: prepara una risposta "
+            "PARZIALE con i soli fatti dimostrabili dai passaggi, eliminando "
+            "ogni affermazione sopra elencata. Chiama di nuovo "
+            "check_answer_grounding con la nuova bozza, poi usa esattamente "
+            "il testo verificato come risposta finale. Se la domanda e ampia, "
+            "preferisci una risposta breve ma fondata, non un rifiuto generico."
         )
 
     if invalid_ids:
