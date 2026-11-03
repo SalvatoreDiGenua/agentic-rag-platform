@@ -172,7 +172,7 @@ def test_grade_reports_invalid_ids():
         runtime=runtime_for(context),
     )
 
-    assert "ignorati perché non sono `chunk_id` validi" in message
+    assert "ignorati identificatori non presenti" in message
     assert "non-un-uuid" in message
 
 
@@ -329,7 +329,7 @@ def test_search_without_truncated_chunks_has_no_warning():
 # ---------- id ignorati nella verifica ----------
 
 
-def test_grounding_warns_about_page_ids_passed_as_chunk_ids():
+def test_grounding_accepts_known_retrieved_page_ids():
     chunk = make_chunk("Preavviso di 30 giorni.", 0.9)
     context = _context_with_chunks(make_validation_service(), chunk)
     page_id = str(chunk.page_id)
@@ -341,8 +341,7 @@ def test_grounding_warns_about_page_ids_passed_as_chunk_ids():
     )
 
     assert "VERIFICATA" in message
-    assert page_id in message
-    assert "non gli id pagina" in message
+    assert "ignorati" not in message
 
 
 def test_grounding_failure_message_also_carries_the_ignored_ids_note():
@@ -507,7 +506,7 @@ def test_unverified_supported_answer_is_never_exposed_as_verified():
     assert context.verified_draft is None
     assert context.verification_status == "grounding_failed"
     assert "NON verificata" in message
-    assert "budget di verifica è esaurito" in message
+    assert "UN SOLO invio di bozza rimasto" in message
 
 
 def test_page_read_is_not_allowed_after_grounding_has_started():
@@ -522,3 +521,70 @@ def test_page_read_is_not_allowed_after_grounding_has_started():
 
     assert "fase di verifica" in answer
     assert context.pages_read == {}
+
+
+
+def test_grade_resolves_known_page_ids_to_all_retrieved_chunks():
+    from langchain_core.runnables import RunnableLambda
+    from app.services.validation import ValidationService
+
+    first_page = uuid4()
+    second_page = uuid4()
+    first = make_chunk("Directory names reference i-numbers.", 0.9, page_id=first_page)
+    sibling = make_chunk("The i-list stores file metadata.", 0.8, page_id=first_page)
+    other = make_chunk("mount connects removable file systems.", 0.7, page_id=second_page)
+    captured = []
+
+    def grade(messages):
+        captured.append(messages[1][1])
+        return RelevanceGrade(
+            relevant_chunk_numbers=[1, 2, 3],
+            covers_question=True,
+            missing_aspects=[],
+        )
+
+    validation = ValidationService(
+        RunnableLambda(grade),
+        RunnableLambda(lambda _: GroundingVerdict(grounded=True)),
+    )
+    context = _context_with_chunks(validation, first, sibling, other)
+    result = grade_retrieved_chunks.func(
+        question="Come funziona il filesystem di Unix?",
+        chunk_ids=[str(first_page), str(second_page)],
+        runtime=runtime_for(context),
+    )
+
+    assert "SUFFICIENTE" in result
+    assert "ignorati" not in result
+    assert "Directory names" in captured[0]
+    assert "i-list stores" in captured[0]
+    assert "mount connects" in captured[0]
+    assert context.covers_question is True
+
+
+def test_grounding_resolves_page_id_from_search_results_without_read_page():
+    from langchain_core.runnables import RunnableLambda
+    from app.services.validation import ValidationService
+
+    page_id = uuid4()
+    chunk = make_chunk("The Unix filesystem has a root directory.", 0.9, page_id=page_id)
+    seen = []
+    context = _context_with_chunks(
+        ValidationService(
+            RunnableLambda(lambda _: None),
+            RunnableLambda(lambda messages: (
+                seen.append(messages[1][1])
+                or GroundingVerdict(grounded=True, unsupported_claims=[])
+            )),
+        ),
+        chunk,
+    )
+
+    result = check_answer_grounding.func(
+        draft_answer="Unix ha una directory radice.",
+        chunk_ids=[str(page_id)],
+        runtime=runtime_for(context),
+    )
+    assert "VERIFICATA" in result
+    assert "ignorati" not in result
+    assert "root directory" in seen[0]

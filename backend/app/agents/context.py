@@ -182,13 +182,33 @@ class KnowledgeBaseContext:
         invalid: list[str] = []
         for raw_id in chunk_ids:
             parsed = _parse_uuid(raw_id)
-            source = None
-            if parsed is not None:
-                source = self.retrieved.get(parsed) or self.pages_read.get(parsed)
-            if source is None or (source.chunk_id in self.rejected_chunk_ids and source.chunk_id in self.retrieved):
+            if parsed is None:
                 invalid.append(str(raw_id))
-            elif source not in selected:
-                selected.append(source)
+                continue
+            # Accept identifiers of retrieved pages as well as chunk UUIDs;
+            # this prevents the model from accidentally dropping evidence.
+            if parsed in self.retrieved:
+                matches = [self.retrieved[parsed]]
+            elif parsed in self.pages_read:
+                matches = [self.pages_read[parsed]]
+            else:
+                matches = [
+                    chunk for chunk in self.retrieved.values()
+                    if chunk.page_id == parsed
+                ]
+            usable = [
+                source for source in matches
+                if not (
+                    source.chunk_id in self.retrieved
+                    and source.chunk_id in self.rejected_chunk_ids
+                )
+            ]
+            if not usable:
+                invalid.append(str(raw_id))
+            else:
+                for source in usable:
+                    if source not in selected:
+                        selected.append(source)
 
         # Nessun id valido (refusi): si ripiega su tutti i chunk non scartati.
         selected_chunks = (
@@ -200,8 +220,7 @@ class KnowledgeBaseContext:
 
 
 def ignored_ids_note(invalid_ids: list[str]) -> str:
-    """Avviso per l'LLM quando ha passato id che non sono chunk_id validi
-    (inventati, troncati, oppure id di pagina al posto dei chunk_id)."""
+    """Avvisa l'LLM quando un id non corrisponde a chunk o pagine viste."""
     return (
         "Attenzione: ignorati identificatori non presenti nei risultati di "
         f"ricerca: {', '.join(invalid_ids)}. Sono accettati `chunk_id` e "
