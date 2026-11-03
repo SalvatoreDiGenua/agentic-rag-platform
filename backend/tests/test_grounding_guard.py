@@ -114,13 +114,16 @@ def test_verified_answer_passes_without_interruptions():
     assert len(model.seen_calls) == 3
 
 
-def test_minor_additions_to_the_verified_draft_are_tolerated():
+def test_even_small_additions_to_verified_draft_are_rechecked():
     draft = "Il preavviso è di trenta giorni lavorativi come previsto dal contratto sottoscritto dalle parti."
+    final = draft + " Fonte: manuale.pdf"
     result, _ = _run(
-        [SEARCH, _check(draft), AIMessage(content=draft + " Fonte: manuale.pdf")],
+        [SEARCH, _check(draft), AIMessage(content=final),
+         _check(final, "g2"), AIMessage(content=final)],
         _context(),
     )
-    assert _guards(result) == []
+    assert len(_guards(result)) == 1
+    assert _final(result) == final
 
 
 def test_no_guard_when_nothing_was_retrieved():
@@ -184,7 +187,7 @@ def test_evaluate_final_answer_cases():
     assert evaluate_final_answer(_messages("Bozza NON verificata. ..."), "bozza di prova") == "failed"
     assert evaluate_final_answer(_messages("Nessun chunk con cui confrontare la bozza"), "bozza di prova") == "missing"
     assert evaluate_final_answer(_messages("Bozza VERIFICATA: ok"), "tutt altro testo completamente diverso") == "changed"
-    assert evaluate_final_answer(_messages("La verifica automatica non è disponibile in questo momento."), "x") == "ok"
+    assert evaluate_final_answer(_messages("La verifica automatica non è disponibile in questo momento."), "x") == "unavailable"
 
 
 # ---------- regressione sul log reale: pagina letta + refuso + limite ----------
@@ -239,3 +242,13 @@ def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
     assert outputs[-1].startswith("Tool call limit exceeded")
     assert _guards(result) == []  # inutile rimandare indietro: non può più verificare
     assert len(model.seen_calls) == 6
+
+
+def test_guard_rejects_modified_numbers_even_when_word_overlap_is_high():
+    draft = "La durata del preavviso contrattuale è di trenta giorni lavorativi."
+    changed = "La durata del preavviso contrattuale è di sessanta giorni lavorativi."
+    assert evaluate_final_answer(_messages("Bozza VERIFICATA: ok", draft), changed) == "changed"
+
+
+def test_tool_limit_is_not_misreported_as_success():
+    assert evaluate_final_answer(_messages("Tool call limit exceeded", "testo"), "testo") == "unavailable"
