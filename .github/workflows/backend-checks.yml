@@ -20,7 +20,7 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install backend dependencies (Linux)
         run: |
-          python -c 'from pathlib import Path; p = Path("requirements.txt").read_text(encoding="utf-8-sig"); lines = [line for line in p.splitlines() if not line.startswith(("pywin32==", "win32_setctime=="))]; Path("/tmp/backend-linux-requirements.txt").write_text(chr(10).join(lines) + chr(10))'
+          python -c 'from pathlib import Path; p = Path("requirements.txt").read_text(encoding="utf-16"); lines = [line for line in p.splitlines() if not line.startswith(("pywin32==", "win32_setctime=="))]; Path("/tmp/backend-linux-requirements.txt").write_text(chr(10).join(lines) + chr(10))'
           python -m pip install --upgrade pip
           python -m pip install -r /tmp/backend-linux-requirements.txt
       - name: Check Python syntax
