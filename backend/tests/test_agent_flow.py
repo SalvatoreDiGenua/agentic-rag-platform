@@ -335,3 +335,38 @@ def test_two_failed_grounding_checks_end_agent_without_more_model_calls():
     assert context.verified_draft is None
     assert len(scripted.seen_calls) == 3
     assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
+
+
+def test_missing_evidence_ends_without_invoking_model_again():
+    context = make_context(FakeRetrievalService([]))
+    scripted = ScriptedChatModel(responses=[
+        tool_call_message("search_knowledge_base", {"query": "unknown", "depth_search": "normal"}, "s1"),
+        tool_call_message("check_answer_grounding", {"draft_answer": "fatto inventato"}, "c1"),
+    ])
+    result = build_conversation_agent(scripted).invoke(
+        {"messages": [HumanMessage("domanda non documentata")]}, context=context
+    )
+
+    assert context.verification_status == "insufficient_evidence"
+    assert len(scripted.seen_calls) == 2
+    assert "Non sono disponibili evidenze verificabili" in result["messages"][-1].content
+
+
+def test_grounding_verifier_unavailable_stops_without_false_success():
+    chunk = make_chunk("Il testo è documentato.", 0.9)
+    context = make_context(
+        FakeRetrievalService([chunk]),
+        make_validation_service(verdict=RuntimeError("upstream unavailable")),
+    )
+    scripted = ScriptedChatModel(responses=[
+        tool_call_message("search_knowledge_base", {"query": "testo", "depth_search": "normal"}, "s1"),
+        tool_call_message("check_answer_grounding", {"draft_answer": "Il testo è documentato."}, "c1"),
+    ])
+    result = build_conversation_agent(scripted).invoke(
+        {"messages": [HumanMessage("Cosa dice il testo?")]}, context=context
+    )
+
+    assert context.verification_status == "unavailable"
+    assert context.verified_draft is None
+    assert len(scripted.seen_calls) == 2
+    assert "Il verificatore non è disponibile" in result["messages"][-1].content
