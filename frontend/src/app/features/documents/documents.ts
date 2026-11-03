@@ -11,7 +11,6 @@ import { MatTableModule } from '@angular/material/table';
 import { DocumentsService, Configuration } from '../../api';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { DatePipe } from '@angular/common';
-import { GetFileExtension } from '../../shared/pipes/get-file-extension';
 
 interface DocumentSummary {
   id: string;
@@ -27,7 +26,7 @@ interface DocumentSummary {
   imports: [
     MatTableModule, MatButtonModule, MatIconModule,
     MatProgressBarModule, MatProgressSpinnerModule,
-    MatPaginatorModule, DatePipe, GetFileExtension,
+    MatPaginatorModule, DatePipe,
   ],
 })
 export class Documents {

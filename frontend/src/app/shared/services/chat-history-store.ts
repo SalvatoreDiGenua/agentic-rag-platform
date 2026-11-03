@@ -15,7 +15,7 @@ export class ChatHistoryStore {
   readonly items = computed<ChatHistoryItem[]>(() => {
     const value = this.resource.value();
 
-    return value
+    return (value ?? [])
       .map((v) => ({
         id: v.id,
         title: v.messages?.find((m) => m.role === 'user')?.content.trim().slice(0, 80) || 'Nuova conversazione',

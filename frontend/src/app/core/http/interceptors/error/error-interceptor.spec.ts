@@ -4,6 +4,7 @@ import {
   HttpRequest,
 } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { firstValueFrom, throwError } from 'rxjs';
 import { ApiHttpError } from '../../../services/api-error/api-http-error';
 import { errorInterceptor } from './error-interceptor';
@@ -13,7 +14,7 @@ describe('errorInterceptor', () => {
     TestBed.runInInjectionContext(() => errorInterceptor(req, next));
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
   });
 
   it('normalizes HTTP errors and rethrows them as ApiHttpError', async () => {

@@ -33,14 +33,14 @@ export class ChatSession {
 function conversationMessageToChat(message: ConversationMessage): ChatMessage {
   return {
     id: message.id ?? crypto.randomUUID(),
-    role: message.role,
+    role: message.role === 'user' ? 'user' : 'assistant',
     content: message.content,
     time: message.created_at ?? new Date().toISOString(),
     status: 'complete',
     citations: (message.resources ?? []).map(resource => ({
       document_id: resource.document_id,
       filename: resource.document_name,
-      page_number: resource.page_number ?? 1,
+      page_number: ('page_number' in resource && typeof resource.page_number === 'number') ? resource.page_number : 1,
       text_quote: resource.text,
       bounding_regions: [],
     })),

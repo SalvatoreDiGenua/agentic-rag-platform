@@ -16,6 +16,5 @@ export interface DocumentRetrievedChunk {
     chunk_id: string;
     text: string;
     score: number;
-    page_number?: number | null;
 }
 
