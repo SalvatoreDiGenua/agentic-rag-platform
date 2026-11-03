@@ -39,6 +39,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    extra_hosts:
+      # Allows backend calls to an LLM gateway running on the Docker host.
+      - "host.docker.internal:host-gateway"
     ports:
       # For local Swagger/OpenAPI access. Do not expose directly to the internet.
       - "127.0.0.1:8000:8000"
