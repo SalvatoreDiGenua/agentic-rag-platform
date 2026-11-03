@@ -93,6 +93,20 @@ class ConversationService:
                 resources = context.verified_retrieved_chunks()
             else:
                 resources = []
+                limit_hit = any(
+                    (
+                        isinstance(message, ToolMessage)
+                        and str(message.content).startswith("Tool call limit exceeded")
+                    ) or (
+                        isinstance(message, AIMessage)
+                        and str(message.content).startswith("Model call limit exceeded")
+                    )
+                    for message in agent_result["messages"]
+                )
+                if limit_hit and context.verification_status in (
+                    "not_required", "missing", "missing_evidence"
+                ):
+                    context.mark_verification_failed("execution_limit_reached")
                 if context.verification_status in ("not_required", "missing", "missing_evidence"):
                     usable, _ = context.resolve(None)
                     context.verification_status = (

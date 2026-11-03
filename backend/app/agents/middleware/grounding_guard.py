@@ -115,6 +115,18 @@ def finalize_grounded_response(
             "jump_to": "end",
         }
 
+    if context.verification_status in ("missing_evidence", "unavailable"):
+        if context.verification_status == "missing_evidence":
+            context.mark_verification_failed("insufficient_evidence")
+        return {
+            "messages": [AIMessage(content=(
+                "Non sono disponibili evidenze verificabili per rispondere."
+                if context.verification_status == "insufficient_evidence"
+                else "Il verificatore non è disponibile. Riprova più tardi."
+            ))],
+            "jump_to": "end",
+        }
+
     if (context.grounding_checks >= context.max_grounding_checks
             and not context.has_verified_answer):
         logger.warning("grounding_guard: two checks failed, ending without further calls")
@@ -150,7 +162,7 @@ def grounding_guard(
         return None
 
     verdict = evaluate_final_answer(messages, last.text)
-    if verdict == "changed" and runtime.context.verification_status == "verified":
+    if verdict == "changed" and runtime.context.has_verified_answer:
         # A positive judge result covers the *draft*, not an independently
         # rephrased final answer. Replace the last AI message by ID in the
         # LangGraph message reducer rather than asking the model again.
