@@ -4,7 +4,7 @@ import {
   HttpRequest,
 } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router } from '@angular/router';
 import { Auth } from '../../../auth/auth';
 import { SnackbarService } from '../../../../shared/services/snackbar';
 import { firstValueFrom, throwError } from 'rxjs';
@@ -18,7 +18,10 @@ describe('errorInterceptor', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([]),
+        {
+          provide: Router,
+          useValue: { url: '/shell/chat', navigate: async () => true },
+        },
         { provide: Auth, useValue: { expire: () => undefined } },
         { provide: SnackbarService, useValue: { error: () => undefined } },
       ],
