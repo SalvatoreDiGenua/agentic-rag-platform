@@ -1,5 +1,5 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
-import { buildCitationSearchTerms } from './citation-search';
+import { Component, effect, inject, input, output, signal } from '@angular/core';
+import { findCitationPassages, CitationSearchResult } from './citation-search';
 import {
   NgxExtendedPdfViewerModule,
   NgxExtendedPdfViewerService,
@@ -38,11 +38,13 @@ export class PdfViewer {
   readonly highlightText = input<string | null>(null);
   readonly highlightTexts = input<string[]>([]);
   readonly highlights = input<PdfViewerHighlight[]>([]);
+  readonly citationMatch = output<CitationSearchResult>();
 
   private readonly pdfLoaded = signal(false);
   private readonly appliedHighlightPages = signal(new Set<number>());
   private searchGeneration = 0;
   private lastSearchKey = '';
+  private lastRequestKey = '';
 
   private readonly pdfViewerService = inject(NgxExtendedPdfViewerService);
 
@@ -67,6 +69,7 @@ export class PdfViewer {
   onPdfLoadingStarts(): void {
     this.searchGeneration++;
     this.lastSearchKey = '';
+    this.lastRequestKey = '';
     this.pdfLoaded.set(false);
     this.appliedHighlightPages.set(new Set());
   }
@@ -83,40 +86,46 @@ export class PdfViewer {
 
   private async highlightCitationText(page: number, quotes: string[]): Promise<void> {
     const generation = ++this.searchGeneration;
-    if (!quotes.some((quote) => quote.trim())) return;
+    const requestKey = JSON.stringify([page, quotes]);
+    if (requestKey !== this.lastRequestKey) {
+      this.lastRequestKey = requestKey;
+      this.lastSearchKey = '';
+      // Remove highlights from the previous citation rather than leaving
+      // misleading stale marks while the new page is being matched.
+      this.pdfViewerService.find('', {
+        highlightAll: true,
+        dontScrollIntoView: true,
+      });
+    }
+
+    const quote = quotes.find((item) => item.trim());
+    if (!quote) return;
 
     let pageText: string;
     try {
-      // PDF.js and pypdf normalize text differently: use the text extracted
-      // by the viewer itself to identify the visible citation passage.
       pageText = await this.pdfViewerService.getPageAsText(page);
     } catch {
-      // The text layer may not be ready yet. onTextLayerRendered retries.
-      return;
+      return; // the text layer may not yet be ready; its event retries
     }
 
     if (generation !== this.searchGeneration || !this.pdfLoaded() || this.page() !== page) {
       return;
     }
 
-    const terms = buildCitationSearchTerms(quotes, pageText);
-    if (!terms.length) return;
+    const result = findCitationPassages(quote, pageText);
+    this.citationMatch.emit(result);
+    if (!result.terms.length) return;
 
-    const key = JSON.stringify([page, terms]);
+    const key = JSON.stringify([page, result.terms]);
     if (key === this.lastSearchKey) return;
 
-    // Restrict to the cited page: the same phrase might appear elsewhere.
-    // The backend currently has no PDF coordinates (bounding_regions=[]),
-    // so text search is the accurate, non-destructive fallback.
     const applied = this.pdfViewerService.find(
-      terms.length === 1 ? terms[0] : terms,
+      result.terms.length === 1 ? result.terms[0] : result.terms,
       {
         highlightAll: true,
-        findMultiple: terms.length > 1,
+        findMultiple: result.terms.length > 1,
         matchCase: false,
         matchDiacritics: false,
-        // The dialog already navigates to the cited page. Searching a
-        // repeated phrase must not jump to another page in the document.
         dontScrollIntoView: true,
       },
     );
