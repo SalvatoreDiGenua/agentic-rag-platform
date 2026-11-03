@@ -111,8 +111,6 @@ export class PdfViewer {
     const applied = this.pdfViewerService.find(terms.join('\n'), {
       highlightAll: true,
       matchCase: false,
-      currentPage: true,
-      pageRange: String(page),
     });
 
     if (applied) this.lastSearchKey = key;
