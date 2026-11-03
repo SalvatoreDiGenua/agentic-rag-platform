@@ -1,4 +1,5 @@
 import threading
+from types import SimpleNamespace
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -13,13 +14,14 @@ from app.models.conversation import ConversationMessage
 
 class RecordingConversationService:
     def __init__(self, exists=True):
-        self.exists = exists
+        self.exists_value = exists
+        self.agent = SimpleNamespace(context=SimpleNamespace(verification_status="not_required"))
         self.exsist_thread = None
         self.agent_thread = None
 
     def exists(self, conversation_id):
         self.exsist_thread = threading.get_ident()  # eseguito sull'event loop
-        return self.exists
+        return self.exists_value
 
     def add_message_with_agent(self, conversation_id, content):
         self.agent_thread = threading.get_ident()  # deve essere un thread del pool
