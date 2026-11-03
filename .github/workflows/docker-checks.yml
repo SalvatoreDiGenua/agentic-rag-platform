@@ -23,3 +23,21 @@ jobs:
           test ! -f backend/docker-compose.yml
           test ! -f backend/compose.yaml
           test ! -f frontend/compose.yaml
+      - name: Smoke-test nginx PDF.js MIME types
+        run: |
+          mkdir -p /tmp/rag-nginx-fixtures
+          printf 'export const viewerLoaded = true;\\n' > /tmp/rag-nginx-fixtures/viewer.mjs
+          printf 'wasm-placeholder' > /tmp/rag-nginx-fixtures/decoder.wasm
+          # Replace the upstream name only in the smoke-test configuration;
+          # the real deployed Nginx still proxies to backend:8000.
+          sed 's/backend:8000/127.0.0.1:8000/g' frontend/nginx.conf > /tmp/rag-nginx-test.conf
+          docker run -d --name rag-mime-test -p 127.0.0.1:18080:80 \\
+            -v /tmp/rag-nginx-test.conf:/etc/nginx/conf.d/default.conf:ro \\
+            -v /tmp/rag-nginx-fixtures:/usr/share/nginx/html:ro nginx:1.29-alpine
+          trap 'docker rm -f rag-mime-test >/dev/null 2>&1 || true' EXIT
+          for i in 1 2 3 4 5; do
+            curl -fsSI http://127.0.0.1:18080/viewer.mjs && break || sleep 1
+          done
+          curl -fsSI http://127.0.0.1:18080/viewer.mjs | grep -qi '^content-type: application/javascript'
+          curl -fsSI http://127.0.0.1:18080/decoder.wasm | grep -qi '^content-type: application/wasm'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/missing.mjs)" = 404

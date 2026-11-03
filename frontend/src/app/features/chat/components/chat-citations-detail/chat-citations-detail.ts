@@ -99,6 +99,13 @@ export class ChatCitationsDetail {
     () => this.selectedFile()?.filename.toLowerCase().endsWith('.pdf') ?? false,
   );
 
+  readonly citationSearchTexts = computed(() =>
+    (this.selectedCitationPage()?.citations ?? [])
+      .filter((citation) => citation.bounding_regions.length === 0)
+      .map((citation) => citation.text_quote)
+      .filter((quote) => quote.trim().length > 0),
+  );
+
   readonly citationHighlights = computed<PdfViewerHighlight[]>(() => {
     const citations = this.selectedCitationPage()?.citations ?? [];
 

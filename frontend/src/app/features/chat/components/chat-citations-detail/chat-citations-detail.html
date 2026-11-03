@@ -101,17 +101,20 @@
           </div>
         </header>
 
+        @if (selectedCitation()?.text_quote; as quote) {
+          <div class="border-b border-[var(--sys-outline)] px-4 py-2 text-xs text-slate-600 dark:text-slate-300">
+            <span class="font-semibold">Estratto citato (pagina {{ selectedCitation()?.page_number }}):</span>
+            <p class="m-0 mt-1 line-clamp-2" [title]="quote">{{ quote }}</p>
+          </div>
+        }
+
         @if (isSelectedFilePdf() && pdfBlob()) {
           <div class="min-h-0 flex-1">
             <app-pdf-viewer
               [src]="$any(pdfBlob())"
               [page]="selectedCitation()?.page_number ?? 1"
               [highlights]="citationHighlights()"
-              [highlightText]="
-                citationHighlights().length
-                  ? null
-                  : (selectedCitation()?.text_quote ?? null)
-              "
+              [highlightTexts]="citationSearchTexts()"
               height="100%"
             />
           </div>

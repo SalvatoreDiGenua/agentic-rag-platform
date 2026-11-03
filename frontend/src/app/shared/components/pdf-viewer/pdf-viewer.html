@@ -17,5 +17,6 @@
   [showSecondaryToolbarButton]="true"
   (pdfLoadingStarts)="onPdfLoadingStarts()"
   (pdfLoaded)="onPdfLoaded()"
+  (textLayerRendered)="onTextLayerRendered($event)"
   (annotationEditorLayerRendered)="onAnnotationEditorLayerRendered($event)"
 />

@@ -1,4 +1,5 @@
 import { Component, effect, inject, input, signal } from '@angular/core';
+import { buildCitationSearchTerms } from './citation-search';
 import {
   NgxExtendedPdfViewerModule,
   NgxExtendedPdfViewerService,
@@ -35,25 +36,26 @@ export class PdfViewer {
   readonly showPrintButton = input(true);
   readonly showDownloadButton = input(false);
   readonly highlightText = input<string | null>(null);
+  readonly highlightTexts = input<string[]>([]);
   readonly highlights = input<PdfViewerHighlight[]>([]);
 
   private readonly pdfLoaded = signal(false);
   private readonly appliedHighlightPages = signal(new Set<number>());
+  private searchGeneration = 0;
+  private lastSearchKey = '';
 
   private readonly pdfViewerService = inject(NgxExtendedPdfViewerService);
 
   constructor() {
     effect(() => {
-      const text = this.highlightText()?.trim();
+      const loaded = this.pdfLoaded();
+      const page = this.page();
+      const texts = this.highlightTexts();
+      const legacyText = this.highlightText();
+      if (!loaded) return;
 
-      if (!this.pdfLoaded() || !text) {
-        return;
-      }
-
-      this.pdfViewerService.find(text, {
-        highlightAll: true,
-        dontScrollIntoView: false,
-      });
+      const quotes = texts.length ? texts : legacyText ? [legacyText] : [];
+      void this.highlightCitationText(page, quotes);
     });
   }
 
@@ -63,8 +65,58 @@ export class PdfViewer {
   }
 
   onPdfLoadingStarts(): void {
+    this.searchGeneration++;
+    this.lastSearchKey = '';
     this.pdfLoaded.set(false);
     this.appliedHighlightPages.set(new Set());
+  }
+
+  // The PDF.js text layer may finish after the PDF loading event. Retrying
+  // after that page renders avoids losing the highlight on the first opening.
+  onTextLayerRendered(event: { pageNumber: number }): void {
+    if (!this.pdfLoaded() || event.pageNumber !== this.page()) return;
+    const texts = this.highlightTexts();
+    const legacyText = this.highlightText();
+    const quotes = texts.length ? texts : legacyText ? [legacyText] : [];
+    void this.highlightCitationText(this.page(), quotes);
+  }
+
+  private async highlightCitationText(page: number, quotes: string[]): Promise<void> {
+    const generation = ++this.searchGeneration;
+    if (!quotes.some((quote) => quote.trim())) return;
+
+    let pageText = '';
+    try {
+      // PDF.js and pypdf normalize text differently: use the text extracted
+      // by the viewer itself to identify the visible citation passage.
+      pageText = await this.pdfViewerService.getPageAsText(page);
+    } catch {
+      // The text layer may not be ready yet. onTextLayerRendered retries.
+      return;
+    }
+
+    if (generation !== this.searchGeneration || !this.pdfLoaded() || this.page() !== page) {
+      return;
+    }
+
+    const terms = buildCitationSearchTerms(quotes, pageText);
+    if (!terms.length) return;
+
+    const key = JSON.stringify([page, terms]);
+    if (key === this.lastSearchKey) return;
+
+    // Restrict to the cited page: the same phrase might appear elsewhere.
+    // The backend currently has no PDF coordinates (bounding_regions=[]),
+    // so text search is the accurate, non-destructive fallback.
+    const applied = this.pdfViewerService.findMultiple(terms, {
+      highlightAll: true,
+      matchCase: false,
+      ignoreAccents: true,
+      currentPage: true,
+      pageRange: String(page),
+    });
+
+    if (applied) this.lastSearchKey = key;
   }
 
   async onAnnotationEditorLayerRendered(event: {
