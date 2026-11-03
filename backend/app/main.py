@@ -1,4 +1,5 @@
 import os
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -7,6 +8,7 @@ from .api import auth, conversations, documents, health, retrieval, chat
 from .dependencies.auth import require_user
 from .errors import DocumentTooLargeError, InvalidDocumentError
 
+load_dotenv()
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,

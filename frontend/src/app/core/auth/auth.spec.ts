@@ -1,68 +1,50 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { Configuration } from '../../api';
 import { Auth } from './auth';
-import type { AuthSession, AuthUser } from './auth.types';
 
 describe('Auth', () => {
   let auth: Auth;
-
+  let http: HttpTestingController;
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), {
+        provide: Configuration, useValue: { basePath: 'http://localhost:8000' },
+      }],
+    });
     auth = TestBed.inject(Auth);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => http.verify());
+
+  it('restores the login session using a server cookie', async () => {
+    const restored = auth.restore();
+    const request = http.expectOne('http://localhost:8000/auth/me');
+    expect(request.request.withCredentials).toBe(true);
+    request.flush({ id: 'operator' });
+    expect(await restored).toBe(true);
+    expect(auth.user()?.id).toBe('operator');
   });
 
-  it('starts with an unauthenticated empty session', () => {
-    expect(auth.user()).toBeNull();
-    expect(auth.accessToken()).toBeNull();
+  it('does not authenticate a missing or expired cookie', async () => {
+    const restored = auth.restore();
+    http.expectOne('http://localhost:8000/auth/me').flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(await restored).toBe(false);
     expect(auth.isAuthenticated()).toBe(false);
   });
 
-  it('sets the complete session and exposes derived signal state', () => {
-    const user: AuthUser = {
-      id: 'user-1',
-      email: 'ada@example.com',
-      name: 'Ada Lovelace',
-    };
-    const session: AuthSession = {
-      user,
-      accessToken: 'token-123',
-    };
-
-    auth.setSession(session);
-
-    expect(auth.user()).toEqual(user);
-    expect(auth.accessToken()).toBe('token-123');
+  it('sends credentials and clears user state on logout', async () => {
+    const login = auth.login('operator', 'secret');
+    const req = http.expectOne('http://localhost:8000/auth/login');
+    expect(req.request.body).toEqual({ username: 'operator', password: 'secret' });
+    expect(req.request.withCredentials).toBe(true);
+    req.flush({ id: 'operator' });
+    await login;
     expect(auth.isAuthenticated()).toBe(true);
-  });
-
-  it('updates the user without discarding the access token', () => {
-    auth.setAccessToken('token-123');
-    const user: AuthUser = {
-      id: 'user-2',
-      email: 'grace@example.com',
-      name: 'Grace Hopper',
-    };
-
-    auth.setUser(user);
-
-    expect(auth.user()).toEqual(user);
-    expect(auth.accessToken()).toBe('token-123');
-    expect(auth.isAuthenticated()).toBe(true);
-  });
-
-  it('clears the complete session on logout', () => {
-    auth.setSession({
-      user: {
-        id: 'user-1',
-        email: 'ada@example.com',
-        name: 'Ada Lovelace',
-      },
-      accessToken: 'token-123',
-    });
-
-    auth.logout();
-
-    expect(auth.user()).toBeNull();
-    expect(auth.accessToken()).toBeNull();
+    const logout = auth.logout();
+    http.expectOne('http://localhost:8000/auth/logout').flush(null, { status: 204, statusText: 'No Content' });
+    await logout;
     expect(auth.isAuthenticated()).toBe(false);
   });
 });

@@ -4,39 +4,27 @@ import { Auth } from './auth';
 import { authGuard } from './auth.guard';
 
 describe('authGuard', () => {
+  let auth: { restore: ReturnType<typeof vi.fn> };
   beforeEach(() => {
+    auth = { restore: vi.fn() };
     TestBed.configureTestingModule({
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), { provide: Auth, useValue: auth }],
     });
   });
-
-  it('allows navigation for an authenticated user', () => {
-    const auth = TestBed.inject(Auth);
-    auth.setSession({
-      user: {
-        id: 'user-1',
-        email: 'ada@example.com',
-        name: 'Ada Lovelace',
-      },
-      accessToken: 'token-123',
-    });
-
-    const result = TestBed.runInInjectionContext(() =>
-      authGuard({} as never, { url: '/protected' } as never),
+  it('allows a valid server session', async () => {
+    auth.restore.mockResolvedValue(true);
+    const result = await TestBed.runInInjectionContext(() =>
+      authGuard({} as never, { url: '/shell/chat' } as never),
     );
-
     expect(result).toBe(true);
   });
-
-  it('redirects unauthenticated users to not-allowed with the original URL', () => {
+  it('redirects expired sessions to login with returnUrl', async () => {
+    auth.restore.mockResolvedValue(false);
     const router = TestBed.inject(Router);
-
-    const result = TestBed.runInInjectionContext(() =>
-      authGuard({} as never, { url: '/protected?tab=profile' } as never),
+    const result = await TestBed.runInInjectionContext(() =>
+      authGuard({} as never, { url: '/shell/chat?chat_id=123' } as never),
     );
-
-    expect(
-      router.serializeUrl(result as ReturnType<Router['createUrlTree']>),
-    ).toBe('/not-allowed?returnUrl=%2Fprotected%3Ftab%3Dprofile');
+    expect(router.serializeUrl(result as ReturnType<Router['createUrlTree']>))
+      .toBe('/login?returnUrl=%2Fshell%2Fchat%3Fchat_id%3D123');
   });
 });
