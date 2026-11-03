@@ -1,5 +1,7 @@
 from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from ..models.types import NonEmptyString
 from ..models.chat import ChatResponse
 from ..models.document import Document
 from ..services.chat import ChatService
@@ -12,8 +14,8 @@ router = APIRouter()
 
 @router.post("", tags=["chat"], response_model=ChatResponse)
 async def chat(
-    query: Annotated[str, Form()],
-    top_k: Annotated[int, Form()] = 10,
+    query: Annotated[NonEmptyString, Form()],
+    top_k: Annotated[int, Form(ge=1, le=50)] = 10,
     visualize: Annotated[bool, Form()] = False,
     file: Annotated[UploadFile | None, File()] = None,
     chat_service: ChatService = Depends(get_chat_service),
@@ -23,7 +25,8 @@ async def chat(
     document = await document_service.to_domain_document(file)
 
     if document is not None:
-        document_service.insert(
+        await run_in_threadpool(
+            document_service.insert,
             Document(
                 name=document.name,
                 content=document.content,
@@ -31,7 +34,8 @@ async def chat(
             )
         )
 
-    return chat_service.chat(
+    return await run_in_threadpool(
+        chat_service.chat,
         query=query,
         top_k=top_k,
         visualize=visualize,

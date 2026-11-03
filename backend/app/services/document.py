@@ -1,4 +1,4 @@
-from typing import Any
+from fastapi import UploadFile
 from uuid import UUID
 from ..models.document import (
     Document,
@@ -9,6 +9,12 @@ from ..models.document import (
 from .pdf_extractor import PdfExtractorService
 from .chunking import ChunkingService
 from ..repositories.document.repository import DocumentRepository
+
+
+from ..errors import InvalidDocumentError, DocumentTooLargeError
+
+
+MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 
 
 class DocumentService:
@@ -40,13 +46,19 @@ class DocumentService:
     def delete(self, document_id: UUID) -> bool | None:
         return self.document_repository.delete(document_id)
 
-    async def to_domain_document(self, document: Any) -> Document | None:
+    async def to_domain_document(self, document: UploadFile | None) -> Document | None:
         if document is None:
             return None
 
         name = document.filename
-        if name is None:
-            return None
+        if not name or not name.lower().endswith(".pdf"):
+            raise InvalidDocumentError("Only PDF documents are supported.")
 
-        content = await document.read()
+        # Read at most one byte beyond the limit: never load an unbounded upload.
+        content = await document.read(MAX_DOCUMENT_BYTES + 1)
+        if len(content) > MAX_DOCUMENT_BYTES:
+            raise DocumentTooLargeError("PDF exceeds the 20 MiB upload limit.")
+        if not content.startswith(b"%PDF-"):
+            raise InvalidDocumentError("Invalid PDF file signature.")
+
         return Document(name=name, content=content, uploaded_at=None)

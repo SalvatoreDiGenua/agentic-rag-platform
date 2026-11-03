@@ -31,5 +31,5 @@ class ChunkingService:
                 text=text,
                 embedding=embedding,
             )
-            for (page_index, chunk_index, text), embedding in zip(pending, embeddings)
+            for (page_index, chunk_index, text), embedding in zip(pending, embeddings, strict=True)
         ]
