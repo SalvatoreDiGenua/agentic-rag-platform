@@ -154,10 +154,7 @@
   font-weight: 650;
   line-height: 1.35;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  /* Show the entire filename, even for long document names. */
 }
 
 .file-count {

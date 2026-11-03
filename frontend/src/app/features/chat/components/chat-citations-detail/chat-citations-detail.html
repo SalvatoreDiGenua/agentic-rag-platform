@@ -74,7 +74,8 @@
           </div>
 
           @if (citation.bounding_regions.length === 0) {
-            @if (matchPercent(); as percent) {
+            @if (citationMatch()) {
+              @let percent = matchPercent() ?? 0;
               <div class="match-note" [class.match-note--partial]="percent < 90" role="status">
                 <mat-icon [fontIcon]="percent >= 90 ? 'check_circle_outline' : 'info_outline'" aria-hidden="true" />
                 <span>
