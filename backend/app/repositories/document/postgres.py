@@ -46,12 +46,25 @@ class PostgresDocumentRepository(DocumentRepository):
         )
 
         self.session.add(document_model)
-
-        for page in document_pages:
-            self.__insert_document_page(page)
-
-        for chunk in document_chunks:
-            self.__insert_document_chunk(chunk)
+        self.session.add_all(
+            DocumentPageModel(
+                id=page.id,
+                document_id=page.document_id,
+                page_number=page.page_number,
+                text=page.text,
+            )
+            for page in document_pages
+        )
+        self.session.add_all(
+            DocumentChunkModel(
+                id=chunk.id,
+                page_id=chunk.page_id,
+                chunk_index=chunk.chunk_index,
+                text=chunk.text,
+                embedding=chunk.embedding,
+            )
+            for chunk in document_chunks
+        )
 
         self.session.commit()
         self.session.refresh(document_model)

@@ -4,6 +4,7 @@ from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint, text
 from .base import Base
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from pgvector.sqlalchemy import Vector
+from ..constants import VECTOR_DIMENSIONS
 
 
 class DocumentModel(Base):
@@ -93,7 +94,7 @@ class DocumentChunkModel(Base):
     chunk_index: Mapped[int] = mapped_column(nullable=False)
     text: Mapped[str] = mapped_column(nullable=False)
     embedding: Mapped[list[float]] = mapped_column(
-        Vector(768),
+        Vector(VECTOR_DIMENSIONS),
         nullable=False,
     )
 

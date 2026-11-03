@@ -1,6 +1,7 @@
 from ..models.document import DocumentPages, DocumentChunk, DocumentChunks
 from ..services.embedding import EmbeddingService
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from ..constants import EMBED_BATCH_SIZE
 
 
 class ChunkingService:
@@ -21,7 +22,14 @@ class ChunkingService:
             for chunk_index, text in enumerate(self.splitter.split_text(page.text)):
                 pending.append((page_index, chunk_index, text))
 
-        embeddings = self.embedding_service.embed_many([text for _, _, text in pending])
+        # Keep model inference bounded: large PDF corpora can have thousands
+        # of chunks, and one unbounded embedding batch may exhaust memory.
+        embeddings: list[list[float]] = []
+        for start in range(0, len(pending), EMBED_BATCH_SIZE):
+            batch = pending[start:start + EMBED_BATCH_SIZE]
+            embeddings.extend(
+                self.embedding_service.embed_many([text for _, _, text in batch])
+            )
 
         return [
             DocumentChunk(
