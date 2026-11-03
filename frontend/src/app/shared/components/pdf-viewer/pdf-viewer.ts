@@ -110,7 +110,6 @@ export class PdfViewer {
     // so text search is the accurate, non-destructive fallback.
     const applied = this.pdfViewerService.find(terms.join('\n'), {
       highlightAll: true,
-      findMultipleSearchTexts: true,
       matchCase: false,
       ignoreAccents: true,
       currentPage: true,
