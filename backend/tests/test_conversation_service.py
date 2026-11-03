@@ -154,3 +154,49 @@ def test_empty_search_cannot_return_unsupported_answer():
     assert context.verification_status == "missing"
     assert assistant.resources == []
     assert "Non posso fornire una risposta verificata" in assistant.content
+
+
+def test_service_returns_verified_draft_if_model_stops_after_check_tool():
+    conversation_id = uuid4()
+    context = make_context()
+    chunk = make_chunk("Unix is an interactive operating system.", 0.9)
+    context.register([chunk])
+    context.mark_verified("Unix e un sistema operativo interattivo.", [chunk])
+    draft = context.verified_draft
+    agent = FakeAgent([
+        AIMessage(content="", tool_calls=[{
+            "name": "check_answer_grounding",
+            "args": {"draft_answer": draft},
+            "id": "g1",
+            "type": "tool_call",
+        }]),
+        ToolMessage(
+            content="Bozza VERIFICATA: ogni affermazione e supportata.",
+            name="check_answer_grounding",
+            tool_call_id="g1",
+        ),
+    ])
+    service = ConversationService(
+        repository=FakeConversationRepository(),
+        agent=AgentRuntime(agent=agent, context=context),
+    )
+
+    _, assistant = service.add_message_with_agent(conversation_id, "Cosa e Unix?")
+
+    assert assistant.content == draft
+    assert [resource.chunk_id for resource in assistant.resources] == [chunk.chunk_id]
+    assert context.verification_status == "verified"
+
+
+def test_service_never_persists_an_empty_agent_response():
+    conversation_id = uuid4()
+    context = make_context()
+    service = ConversationService(
+        repository=FakeConversationRepository(),
+        agent=AgentRuntime(agent=FakeAgent([AIMessage(content="")]), context=context),
+    )
+
+    _, assistant = service.add_message_with_agent(conversation_id, "ciao")
+
+    assert assistant.content.strip()
+    assert context.verification_status == "empty_response"
