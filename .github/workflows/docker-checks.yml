@@ -31,9 +31,7 @@ jobs:
           # Replace the upstream name only in the smoke-test configuration;
           # the real deployed Nginx still proxies to backend:8000.
           sed 's/backend:8000/127.0.0.1:8000/g' frontend/nginx.conf > /tmp/rag-nginx-test.conf
-          docker run -d --name rag-mime-test -p 127.0.0.1:18080:80 \\
-            -v /tmp/rag-nginx-test.conf:/etc/nginx/conf.d/default.conf:ro \\
-            -v /tmp/rag-nginx-fixtures:/usr/share/nginx/html:ro nginx:1.29-alpine
+          docker run -d --name rag-mime-test -p 127.0.0.1:18080:80 -v /tmp/rag-nginx-test.conf:/etc/nginx/conf.d/default.conf:ro -v /tmp/rag-nginx-fixtures:/usr/share/nginx/html:ro nginx:1.29-alpine
           trap 'docker rm -f rag-mime-test >/dev/null 2>&1 || true' EXIT
           for i in 1 2 3 4 5; do
             curl -fsSI http://127.0.0.1:18080/viewer.mjs && break || sleep 1
