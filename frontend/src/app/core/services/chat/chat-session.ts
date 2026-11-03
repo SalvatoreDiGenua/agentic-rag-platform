@@ -1,112 +1,62 @@
 import { computed, inject, Service, Signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-
-import { ChatService } from '../../../api';
-import { ChatApiConversation, ChatMessage } from '../../models/chat';
+import { ConversationsService, Conversation, ConversationMessage } from '../../../api';
+import { ChatMessage } from '../../models/chat';
 import { ChatMessageSender } from './chat-message-sender';
 
 @Service()
 export class ChatSession {
-  private readonly chatService = inject(ChatService);
-  private readonly messageSender = inject(ChatMessageSender);
-
-  readonly sending = this.messageSender.sending;
+  private readonly conversations = inject(ConversationsService);
+  private readonly sender = inject(ChatMessageSender);
+  readonly sending = this.sender.sending;
 
   createResource(chatId: Signal<string | undefined>) {
     const resource = rxResource({
-      params: () => {
-        const id = chatId();
-
-        return id ? { chatId: id } : undefined;
-      },
-
-      stream: ({ params }) =>
-        this.chatService.getChatApiChatChatIdGet(params.chatId),
+      params: () => chatId() ? { chatId: chatId()! } : undefined,
+      stream: ({ params }) => this.conversations.getConversationConversationsConversationIdGet(params.chatId),
     });
-
     const messages = computed(() => {
-      const conversation = resource.value() as ChatApiConversation | undefined;
-
-      const serverMessages = conversation
-        ? conversationToMessages(conversation)
-        : [];
-
-      const pending =
-        chatId() === this.messageSender.chatId()
-          ? this.messageSender.messages()
-          : [];
-
+      const conversation = resource.value() as Conversation | undefined;
+      const serverMessages = (conversation?.messages ?? []).map(conversationMessageToChat);
+      const pending = chatId() === this.sender.chatId() ? this.sender.messages() : [];
       return mergeMessages(serverMessages, pending);
     });
-
-    return {
-      resource,
-      messages,
-    };
+    return { resource, messages };
   }
 
-  cancel(): void {
-    this.messageSender.cancel();
-  }
-
-  send(
-    content: string,
-    chatId: string | undefined,
-    history: Pick<ChatMessage, 'role' | 'content'>[],
-  ): Promise<void> {
-    return this.messageSender.send(content, chatId, history);
+  cancel(): void { this.sender.cancel(); }
+  send(content: string, chatId: string | undefined): Promise<void> {
+    return this.sender.send(content, chatId);
   }
 }
 
-function conversationToMessages(
-  conversation: ChatApiConversation,
-): ChatMessage[] {
-  const messages: ChatMessage[] = [];
-
-  if (conversation.query.trim()) {
-    messages.push({
-      id: `${conversation.id}:user`,
-      role: 'user',
-      content: conversation.query,
-      time: conversation.created_at,
-      status: 'complete',
-    });
-  }
-
-  if (conversation.response.trim()) {
-    messages.push({
-      id: `${conversation.id}:assistant`,
-      role: 'assistant',
-      content: conversation.response,
-      time: conversation.created_at,
-      status: 'complete',
-      citations: conversation.citations ?? [],
-    });
-  }
-
-  return messages;
+function conversationMessageToChat(message: ConversationMessage): ChatMessage {
+  return {
+    id: message.id ?? crypto.randomUUID(),
+    role: message.role,
+    content: message.content,
+    time: message.created_at ?? new Date().toISOString(),
+    status: 'complete',
+    citations: (message.resources ?? []).map(resource => ({
+      document_id: resource.document_id,
+      filename: resource.document_name,
+      page_number: resource.page_number ?? 1,
+      text_quote: resource.text,
+      bounding_regions: [],
+    })),
+  };
 }
 
-function mergeMessages(
-  serverMessages: ChatMessage[],
-  pendingMessages: ChatMessage[],
-): ChatMessage[] {
-  if (pendingMessages.length === 0) {
-    return serverMessages;
-  }
-
-  if (serverMessages.length === 0) {
-    return pendingMessages;
-  }
-
-  const visiblePending = pendingMessages.filter(
-    (pendingMessage) =>
-      !serverMessages.some(
-        (serverMessage) =>
-          serverMessage.role === pendingMessage.role &&
-          serverMessage.content === pendingMessage.content,
-      ),
-  );
-
-  return [...serverMessages, ...visiblePending];
+function mergeMessages(server: ChatMessage[], pending: ChatMessage[]): ChatMessage[] {
+  if (!pending.length) return server;
+  const consumed = new Set<number>();
+  const visible = pending.filter(m => {
+    const index = server.findIndex((s, i) =>
+      !consumed.has(i) && s.role === m.role && s.content === m.content && m.status === 'complete',
+    );
+    if (index < 0) return true;
+    consumed.add(index);
+    return false;
+  });
+  return [...server, ...visible];
 }

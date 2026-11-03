@@ -1,208 +1,92 @@
 import { inject, Service } from '@angular/core';
-
 import { Configuration } from '../../../api';
+import { Auth } from '../../auth/auth';
 import { ApiHttpError } from '../api-error/api-http-error';
-import {
-  ChatCitation,
-  ChatStreamEvent,
-  ChatStreamRequest,
-} from '../../models/chat';
+import { ChatCitation, ChatStreamEvent } from '../../models/chat';
 
 @Service()
 export class ChatStreamService {
   private readonly configuration = inject(Configuration);
+  private readonly auth = inject(Auth);
 
-  async *streamChat(
-    request: ChatStreamRequest,
-  ): AsyncGenerator<ChatStreamEvent> {
+  async *streamChat(conversationId: string, query: string, signal: AbortSignal): AsyncGenerator<ChatStreamEvent> {
     let response: Response;
-
     try {
-      response = await fetch(`${this.configuration.basePath}/api/chat/`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/x-ndjson',
+      response = await fetch(
+        `${this.configuration.basePath}/conversations/${encodeURIComponent(conversationId)}/messages/stream`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+          credentials: 'include',
+          body: JSON.stringify({ query }),
+          signal,
         },
-        credentials: 'include',
-        body: JSON.stringify({
-          query: request.query,
-          history: request.history,
-        }),
-        signal: request.signal,
-      });
+      );
     } catch (error: unknown) {
-      if (isAbortError(error)) {
-        throw error;
-      }
-
-      throw new ApiHttpError(
-        0,
-        error instanceof Error ? error.message : 'Chat request failed.',
-      );
+      if (isAbortError(error)) throw error;
+      throw new ApiHttpError(0, error instanceof Error ? error.message : 'Errore di connessione.');
     }
-
     if (!response.ok) {
-      throw new ApiHttpError(
-        response.status,
-        `Chat request failed with status ${response.status}`,
-      );
+      if (response.status === 401) this.auth.expire();
+      throw new ApiHttpError(response.status, `HTTP ${response.status}`);
     }
-
-    if (!response.body) {
-      throw new Error('Chat response does not contain a readable body.');
-    }
+    if (!response.body) throw new Error('Risposta priva di stream.');
 
     for await (const line of readNdjsonLines(response.body)) {
       const event = parseChatStreamEvent(line);
-
-      if (!event) {
-        continue;
-      }
-
-      yield event;
+      if (event) yield event;
     }
   }
 }
 
-async function* readNdjsonLines(
-  body: ReadableStream<Uint8Array>,
-): AsyncGenerator<string> {
+export async function* readNdjsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-
   let buffer = '';
-
   try {
     while (true) {
       const { done, value } = await reader.read();
-
-      if (done) {
-        break;
-      }
-
-      buffer += decoder.decode(value, {
-        stream: true,
-      });
-
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
-
       buffer = lines.pop() ?? '';
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-
-        if (trimmed) {
-          yield trimmed;
-        }
-      }
+      for (const line of lines) if (line.trim()) yield line.trim();
     }
-
     buffer += decoder.decode();
-
-    const lastLine = buffer.trim();
-
-    if (lastLine) {
-      yield lastLine;
-    }
+    if (buffer.trim()) yield buffer.trim();
   } finally {
+    await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }
 
-function parseChatStreamEvent(line: string): ChatStreamEvent | null {
+export function parseChatStreamEvent(line: string): ChatStreamEvent | null {
   let value: unknown;
-
-  try {
-    value = JSON.parse(line);
-  } catch {
-    return null;
-  }
-
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return null;
-  }
-
+  try { value = JSON.parse(line); } catch { return null; }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
-
-  switch (record['type']) {
-    case 'content':
-      return parseContentEvent(record);
-
-    case 'citations':
-      return parseCitationsEvent(record);
-
-    case 'error':
-      return parseErrorEvent(record);
-
-    default:
-      return null;
+  if (record['type'] === 'content' && typeof record['delta'] === 'string')
+    return { type: 'content', delta: record['delta'] };
+  if (record['type'] === 'error' && typeof record['message'] === 'string')
+    return { type: 'error', message: record['message'] };
+  if (record['type'] === 'done' && typeof record['conversation_id'] === 'string'
+      && typeof record['verification_status'] === 'string')
+    return { type: 'done', conversation_id: record['conversation_id'], verification_status: record['verification_status'] };
+  if (record['type'] === 'citations' && Array.isArray(record['references'])) {
+    const references = record['references'].filter(isChatCitation);
+    return { type: 'citations', references };
   }
+  return null;
 }
 
-function parseContentEvent(
-  record: Record<string, unknown>,
-): ChatStreamEvent | null {
-  const delta = record['delta'];
-
-  if (typeof delta !== 'string') {
-    return null;
-  }
-
-  return {
-    type: 'content',
-    delta,
-  };
-}
-
-function parseCitationsEvent(
-  record: Record<string, unknown>,
-): ChatStreamEvent | null {
-  const references = record['references'];
-
-  if (!Array.isArray(references)) {
-    return null;
-  }
-
-  const citations = references.filter(isChatCitation);
-
-  return {
-    type: 'citations',
-    references: citations,
-  };
-}
-
-function parseErrorEvent(
-  record: Record<string, unknown>,
-): ChatStreamEvent | null {
-  const message = record['message'];
-
-  if (typeof message !== 'string') {
-    return null;
-  }
-
-  return {
-    type: 'error',
-    message,
-  };
+function isChatCitation(value: unknown): value is ChatCitation {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const r = value as Record<string, unknown>;
+  return typeof r['document_id'] === 'string' && typeof r['filename'] === 'string'
+    && typeof r['page_number'] === 'number' && typeof r['text_quote'] === 'string'
+    && Array.isArray(r['bounding_regions']);
 }
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
-}
-
-function isChatCitation(value: unknown): value is ChatCitation {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false;
-  }
-
-  const citation = value as Record<string, unknown>;
-
-  return (
-    typeof citation['document_id'] === 'string' &&
-    typeof citation['filename'] === 'string' &&
-    typeof citation['page_number'] === 'number' &&
-    typeof citation['text_quote'] === 'string' &&
-    Array.isArray(citation['bounding_regions'])
-  );
 }

@@ -15,14 +15,15 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
-import { DocumentsService } from '../../../../api';
+
 import { ChatCitation } from '../../../../core/models/chat';
 import {
   PdfViewer,
   PdfViewerHighlight,
 } from '../../../../shared/components/pdf-viewer/pdf-viewer';
 import { GetFileExtension } from '../../../../shared/pipes/get-file-extension';
-import { Auth } from '../../../../core/auth/auth';
+import { HttpClient } from '@angular/common/http';
+import { Configuration } from '../../../../api';
 
 @Component({
   selector: 'app-chat-citations-detail',
@@ -41,8 +42,8 @@ import { Auth } from '../../../../core/auth/auth';
 })
 export class ChatCitationsDetail {
   private readonly destroyRef = inject(DestroyRef);
-  private readonly auth = inject(Auth);
-  private readonly documentsService = inject(DocumentsService);
+  private readonly http = inject(HttpClient);
+  private readonly api = inject(Configuration);
   private readonly dialogRef = inject(MatDialogRef<ChatCitationsDetail>);
   private readonly citations = inject<ChatCitation[]>(MAT_DIALOG_DATA);
 
@@ -179,16 +180,10 @@ export class ChatCitationsDetail {
     this.fileError.set(false);
     this.loadingFile.set(true);
 
-    this.documentsService
-      .getDocumentFileApiDocumentsDocIdFileGet(
-        documentId,
-        this.auth.user()?.id,
-        'body',
-        false,
-        {
-          httpHeaderAccept: 'application/pdf' as any,
-        },
-      )
+    this.http.get(`${this.api.basePath}/documents/${encodeURIComponent(documentId)}/file`, {
+        responseType: 'blob',
+        withCredentials: true,
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (blob) => {

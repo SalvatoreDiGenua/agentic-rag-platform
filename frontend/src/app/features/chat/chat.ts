@@ -44,14 +44,7 @@ export class Chat {
   });
 
   sendMessage(content: string): void {
-    const history = this.messages().map(
-      ({ role, content: messageContent }) => ({
-        role,
-        content: messageContent,
-      }),
-    );
-
-    void this.session.send(content, this.chat_id(), history);
+    void this.session.send(content, this.chat_id());
   }
 
   cancelMessage(): void {
