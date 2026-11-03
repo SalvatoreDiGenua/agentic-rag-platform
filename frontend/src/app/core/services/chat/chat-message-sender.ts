@@ -76,7 +76,7 @@ export class ChatMessageSender {
         ));
       } else {
         const message = getApiErrorMessage(error);
-        const candidate = this.pendingMessages().findLast(m => m.role === 'assistant' && m.status === 'streaming');
+        const candidate = [...this.pendingMessages()].reverse().find((m: ChatMessage) => m.role === 'assistant' && m.status === 'streaming');
         if (candidate) this.patch(candidate.id, { content: assistantText || message, status: 'error' });
         this.snackbar.error(message, 'Invio messaggio fallito');
       }
