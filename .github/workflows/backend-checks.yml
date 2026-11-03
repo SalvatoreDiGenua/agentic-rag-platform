@@ -8,6 +8,20 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: agentic_rag
+          POSTGRES_PASSWORD: agentic_rag
+          POSTGRES_DB: agentic_rag
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentic_rag -d agentic_rag"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     defaults:
       run:
         working-directory: backend
@@ -27,3 +41,26 @@ jobs:
         run: python -m compileall -q app tests
       - name: Run unit tests
         run: python -m pytest -q tests --ignore=tests/integration
+      - name: Smoke-test idempotent database initialization on real pgvector
+        env:
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_PORT: "5432"
+          POSTGRES_DB: agentic_rag
+          POSTGRES_USER: agentic_rag
+          POSTGRES_PASSWORD: agentic_rag
+          EMBEDDING_MODEL: sentence-transformers/paraphrase-multilingual-mpnet-base-v2
+          OMNIROUTE_URL: http://localhost:20128/v1/chat/completions
+          OMNIROUTE_API_KEY: dummy-ci-key
+          OMNIROUTE_MODEL: auto/best-chat
+          OPEN_AI_URL: http://localhost:20128/v1
+        run: |
+          # First run creates all tables, second run must leave the schema alone.
+          python -m app.database.initialize_db
+          python -m app.database.initialize_db
+          python -m app.database.check_connection
+
+          # Simulate a partially initialized DB; only the missing link table
+          # must be recreated by the next startup.
+          python -c 'from sqlalchemy import text; from app.dependencies.database import get_engine; e=get_engine(); c=e.begin(); conn=c.__enter__(); conn.execute(text("DROP TABLE conversation_message_chunks")); c.__exit__(None, None, None)'
+          python -m app.database.initialize_db
+          python -m app.database.check_connection
