@@ -82,3 +82,58 @@ def test_history_window_keeps_last_messages_and_starts_with_user():
     assert isinstance(agent.received[0], HumanMessage)
     assert contents[-1] == "nuova domanda"
     assert len(contents) <= 4
+
+
+def test_unverified_agent_answer_is_rejected_without_sources():
+    conversation_id = uuid4()
+    chunk = make_chunk("Il preavviso è di trenta giorni.", 0.9)
+    context = make_context()
+    context.register([chunk])
+    agent = FakeAgent([
+        AIMessage(content="La risposta è sessanta giorni."),
+    ])
+    service = ConversationService(
+        repository=FakeConversationRepository(),
+        agent=AgentRuntime(agent=agent, context=context),
+    )
+
+    _, assistant = service.add_message_with_agent(conversation_id, "Qual è il preavviso?")
+
+    assert "Non posso fornire una risposta verificata" in assistant.content
+    assert assistant.resources == []
+
+
+def test_successful_grounding_persists_only_verified_retrieved_chunks():
+    conversation_id = uuid4()
+    good, noise = make_chunk("Il preavviso è di trenta giorni.", 0.9), make_chunk("Mensa.", 0.5)
+    draft = "Il preavviso è di trenta giorni."
+    context = make_context()
+    context.register([good, noise])
+    context.rejected_chunk_ids.add(noise.chunk_id)
+    context.mark_verified(draft, [good])
+    agent = FakeAgent([
+        AIMessage(
+            content="",
+            tool_calls=[{
+                "name": "check_answer_grounding",
+                "args": {"draft_answer": draft},
+                "id": "check1",
+                "type": "tool_call",
+            }],
+        ),
+        ToolMessage(
+            content="Bozza VERIFICATA: ogni affermazione è supportata.",
+            tool_call_id="check1",
+            name="check_answer_grounding",
+        ),
+        AIMessage(content=draft),
+    ])
+    service = ConversationService(
+        repository=FakeConversationRepository(),
+        agent=AgentRuntime(agent=agent, context=context),
+    )
+
+    _, assistant = service.add_message_with_agent(conversation_id, "Qual è il preavviso?")
+
+    assert assistant.content == draft
+    assert [chunk.chunk_id for chunk in assistant.resources] == [good.chunk_id]
