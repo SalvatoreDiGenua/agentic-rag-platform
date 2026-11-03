@@ -112,6 +112,19 @@ def grounding_guard(
         return None
 
     verdict = evaluate_final_answer(messages, last.text)
+    if verdict == "changed" and runtime.context.verification_status == "verified":
+        # A positive judge result covers the *draft*, not an independently
+        # rephrased final answer. Replace the last AI message by ID in the
+        # LangGraph message reducer rather than asking the model again.
+        verified_draft = runtime.context.verified_draft
+        if verified_draft and evaluate_final_answer(messages, verified_draft) == "ok":
+            logger.info("grounding_guard: restored exact positively verified draft")
+            return {
+                "messages": [
+                    last.model_copy(update={"content": verified_draft})
+                ]
+            }
+
     if verdict in ("ok", "unavailable"):
         return None
 
