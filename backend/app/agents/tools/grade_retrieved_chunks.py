@@ -56,8 +56,9 @@ def build_grade_message(
                     Per ciascun chunk dice se è rilevante per la domanda e se, insieme, i chunk
                     rilevanti coprono tutti gli aspetti richiesti; elenca gli aspetti mancanti.
                     Chiamalo dopo ogni ricerca che ha restituito risultati.
-                    Passa `chunk_ids` copiandoli esattamente dai risultati di ricerca, oppure
-                    omettilo per valutare tutti i chunk recuperati finora.
+                    Preferisci omettere `chunk_ids` per valutare tutti i chunk
+                    recuperati finora. Se li specifichi, sono accettati sia
+                    `chunk_id` che `page_id` di pagine già presenti nei risultati.
                     I chunk scartati non vanno usati nella risposta.
                 """,
     args_schema=GradeRetrievedChunksRequest,

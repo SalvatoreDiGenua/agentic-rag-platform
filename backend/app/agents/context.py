@@ -43,7 +43,11 @@ class KnowledgeBaseContext:
     max_searches: int = 2
     # Per-request budgeting and recovery; never shared between conversations.
     grounding_checks: int = 0
-    max_grounding_checks: int = 2
+    # Two agent-submitted drafts, plus one reserved judge call that may
+    # validate a shorter answer proposed by the judge on a negative verdict.
+    max_grounding_checks: int = 3
+    grounding_submissions: int = 0
+    max_grounding_submissions: int = 2
     covers_question: bool | None = None
     missing_aspects: list[str] = field(default_factory=list)
     last_unsupported_claims: list[str] = field(default_factory=list)
@@ -129,9 +133,10 @@ class KnowledgeBaseContext:
     ) -> tuple[DocumentRetrievedChunks, list[str]]:
         """Trasforma gli id passati dall'LLM in chunk. Ritorna (chunk, id non validi).
 
-        Senza id (None o lista vuota) restituisce tutti i chunk non scartati dal
-        giudice. Se NESSUN id è valido (refusi, id inventati) si ripiega sugli
-        stessi: un errore di copiatura non deve far fallire la chiamata.
+        Un identificatore può essere il chunk_id, oppure il page_id di un
+        chunk già recuperato: in quel caso sono inclusi tutti i chunk della
+        pagina. Se NESSUN id è valido (refusi, id inventati), si ripiega
+        sui chunk non scartati; un refuso non blocca la valutazione.
         """
         if not chunk_ids:
             return self._usable_chunks(), []
@@ -140,11 +145,23 @@ class KnowledgeBaseContext:
         invalid: list[str] = []
         for raw_id in chunk_ids:
             parsed = _parse_uuid(raw_id)
-            chunk = self.retrieved.get(parsed) if parsed else None
-            if chunk is None:
+            if parsed is None:
                 invalid.append(str(raw_id))
-            elif chunk not in selected:
-                selected.append(chunk)
+                continue
+            matches = (
+                [self.retrieved[parsed]]
+                if parsed in self.retrieved
+                else [
+                    chunk for chunk in self.retrieved.values()
+                    if chunk.page_id == parsed
+                ]
+            )
+            if not matches:
+                invalid.append(str(raw_id))
+            else:
+                for chunk in matches:
+                    if chunk not in selected:
+                        selected.append(chunk)
 
         return (selected or self._usable_chunks()), invalid
 
@@ -186,7 +203,8 @@ def ignored_ids_note(invalid_ids: list[str]) -> str:
     """Avviso per l'LLM quando ha passato id che non sono chunk_id validi
     (inventati, troncati, oppure id di pagina al posto dei chunk_id)."""
     return (
-        "Attenzione: ignorati perché non sono `chunk_id` validi dei risultati di "
-        f"ricerca: {', '.join(invalid_ids)}. Servono i `chunk_id`, non gli id pagina. "
+        "Attenzione: ignorati identificatori non presenti nei risultati di "
+        f"ricerca: {', '.join(invalid_ids)}. Sono accettati `chunk_id` e "
+        "`page_id` delle pagine con chunk già recuperati. "
         "Se nessun id era valido, ho usato tutti i chunk recuperati."
     )

@@ -26,7 +26,7 @@ MAX_MODEL_CALLS_PER_RUN = 12
 TOOL_RUN_LIMITS = {
     "search_knowledge_base": 3,
     "grade_retrieved_chunks": 4,
-    "check_answer_grounding": 3,
+    "check_answer_grounding": 2,
     "read_page": 3,
     "list_documents": 1,
 }

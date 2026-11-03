@@ -127,9 +127,18 @@ def finalize_grounded_response(
             "jump_to": "end",
         }
 
-    if (context.grounding_checks >= context.max_grounding_checks
-            and not context.has_verified_answer):
-        logger.warning("grounding_guard: two checks failed, ending without further calls")
+    if (
+        not context.has_verified_answer
+        and (
+            context.grounding_checks >= context.max_grounding_checks
+            or context.grounding_submissions >= context.max_grounding_submissions
+        )
+    ):
+        logger.warning(
+            "grounding_guard: grounding budget exhausted (checks={}, submissions={}), ending",
+            context.grounding_checks,
+            context.grounding_submissions,
+        )
         return {
             "messages": [
                 AIMessage(content=(

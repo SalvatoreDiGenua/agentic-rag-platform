@@ -23,10 +23,12 @@ loop even though a smaller supported answer was possible.
    If negative and a reduced answer was proposed, the tool calls the
    checker **again** on this reduced answer. Only a second positive verdict
    makes the candidate eligible for return.
-4. At most **two grounding judge invocations** occur per request.
-   Without an approved candidate the agent can submit a reduced draft
-   with its remaining attempt. If the budget is exhausted, finalization
-   stops with an explicit failure rather than generating more claims.
+4. At most **two agent-submitted drafts and three grounding judge calls**
+   occur per request. The third judge call is reserved solely for verifying
+   a reduced candidate proposed by a negative verdict (including the second
+   submitted draft). This avoids discarding an otherwise usable
+   `supported_answer` when the second submitted draft fails.
+   If the budget is exhausted, finalization stops with an explicit failure.
 5. A middleware finalizer returns the exact approved draft without
    calling the generation model again. The service uses the context's
    approved draft as the source of truth and does not show unverified
@@ -79,3 +81,13 @@ tests and provider-specific responses require a separate test environment.
   decisions or exact fact-to-source attribution.
 - Synchronous SQLAlchemy session ownership, multi-tenant authorization and
   persistent run status are separate follow-up work.
+
+## Regression found in Solar Pro 3 logs (2026-11-03)
+
+The real grader was given several `page_id` values instead of `chunk_id` and
+therefore considered only one retrieved passage. The resolver now expands a
+known `page_id` to the chunk(s) previously retrieved from that page. The second
+negative grounding verdict proposed `supported_answer` but had no remaining
+budget to validate it; the third, reserved judge call can now check this final
+candidate without another agent-generation call. The answer is returned only
+if this check is positive.

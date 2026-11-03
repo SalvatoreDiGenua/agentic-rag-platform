@@ -33,9 +33,10 @@ class GroundingVerdict(BaseModel):
     supported_answer: str | None = Field(
         default=None,
         description=(
-            "Se grounded=false, proponi una risposta PARZIALE autonoma e breve, "
-            "composta solo da affermazioni esplicitamente supportate dai passaggi. "
-            "Se nessuna risposta utile è supportata, restituisci null. "
-            "La proposta dovrà essere verificata separatamente."
+            "Quando grounded=false e il testo contiene almeno un fatto "
+            "documentato, proponi SEMPRE una risposta PARZIALE autonoma "
+            "e breve, composta solo da affermazioni supportate dai passaggi. "
+            "Se non c'è alcun fatto documentato, restituisci null. "
+            "La proposta non è approvata finché non supera un nuovo controllo."
         ),
     )
