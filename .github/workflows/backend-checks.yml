@@ -2,7 +2,7 @@ name: Backend checks
 
 on:
   push:
-    branches: [main, "refactor/**"]
+    branches: [main, "refactor/**", "fix/**"]
   pull_request:
 
 jobs:
