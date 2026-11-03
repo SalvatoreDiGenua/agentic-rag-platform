@@ -134,3 +134,66 @@ def test_same_compiled_agent_keeps_requests_isolated():
 
     assert set(ctx_a.retrieved) == {chunk_a.chunk_id}
     assert ctx_b.retrieved == {}
+
+
+def test_failed_grounding_is_revised_into_supported_partial_answer():
+    """A broad draft with unsupported claims can be salvaged and verified."""
+    from langchain_core.runnables import RunnableLambda
+    from app.services.validation import ValidationService
+    from app.models.validation import GroundingVerdict
+
+    chunk = make_chunk("UNIX is an interactive multi-user operating system.", 0.9)
+    draft = "Unix e multiutente e il kernel usa una tecnologia non documentata."
+    corrected = "Unix e un sistema operativo interattivo e multiutente."
+    verified_drafts = []
+
+    def check(messages):
+        answer = messages[1][1]
+        verified_drafts.append(answer)
+        if answer == draft:
+            return GroundingVerdict(
+                grounded=False, unsupported_claims=["tecnologia non documentata"]
+            )
+        if answer == corrected:
+            return GroundingVerdict(grounded=True, unsupported_claims=[])
+        return GroundingVerdict(grounded=False, unsupported_claims=["altro"])
+
+    validation = ValidationService(
+        RunnableLambda(lambda messages: RelevanceGrade(
+            relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
+        )),
+        RunnableLambda(check),
+    )
+    context = make_context(FakeRetrievalService([chunk]), validation)
+    script = [
+        tool_call_message(
+            "search_knowledge_base",
+            {"query": "unix", "depth_search": "normal"}, "sr1"
+        ),
+        tool_call_message(
+            "grade_retrieved_chunks", {"question": "Descrivi Unix"}, "gr1"
+        ),
+        tool_call_message(
+            "check_answer_grounding", {"draft_answer": draft}, "ck1"
+        ),
+        tool_call_message(
+            "check_answer_grounding", {"draft_answer": corrected}, "ck2"
+        ),
+        AIMessage(content=corrected),
+    ]
+
+    result = _run(script, context, question="Descrivi Unix")
+
+    checks = [
+        message.content for message in result["messages"]
+        if isinstance(message, ToolMessage)
+        and message.name == "check_answer_grounding"
+    ]
+    assert len(checks) == 2
+    assert checks[0].startswith("Bozza NON verificata")
+    assert "risposta PARZIALE" in checks[0]
+    assert checks[1].startswith("Bozza VERIFICATA")
+    assert verified_drafts == [draft, corrected]
+    assert result["messages"][-1].content == corrected
+    assert context.verification_status == "verified"
+    assert context.verified_draft == corrected
