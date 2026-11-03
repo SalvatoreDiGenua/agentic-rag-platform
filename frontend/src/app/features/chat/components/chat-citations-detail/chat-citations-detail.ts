@@ -8,7 +8,6 @@ import {
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatBadgeModule } from '@angular/material/badge';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -20,6 +19,7 @@ import {
   PdfViewer,
   PdfViewerHighlight,
 } from '../../../../shared/components/pdf-viewer/pdf-viewer';
+import { CitationSearchResult } from '../../../../shared/components/pdf-viewer/citation-search';
 import { GetFileExtension } from '../../../../shared/pipes/get-file-extension';
 import { DocumentFileService } from '../../../../core/services/documents/document-file';
 
@@ -30,7 +30,6 @@ import { DocumentFileService } from '../../../../core/services/documents/documen
   imports: [
     GetFileExtension,
     MatButtonModule,
-    MatBadgeModule,
     MatIconModule,
     MatFormFieldModule,
     MatProgressSpinnerModule,
@@ -61,26 +60,24 @@ export class ChatCitationsDetail {
 
   readonly selectedFileId = signal(this.citations[0]?.document_id ?? null);
   readonly selectedCitationPageIndex = signal(0);
+  readonly selectedCitationIndex = signal(0);
+  readonly citationMatch = signal<CitationSearchResult | null>(null);
   readonly pdfBlob = signal<Blob | null>(null);
   readonly loadingFile = signal(false);
   readonly fileError = signal(false);
 
   readonly selectedFile = computed(
-    () =>
-      this.files().find((file) => file.documentId === this.selectedFileId()) ??
-      null,
+    () => this.files().find((file) => file.documentId === this.selectedFileId()) ?? null,
   );
 
   readonly citationPages = computed(() => {
     const pages = new Map<number, ChatCitation[]>();
-
     for (const citation of this.selectedFile()?.citations ?? []) {
       pages.set(citation.page_number, [
         ...(pages.get(citation.page_number) ?? []),
         citation,
       ]);
     }
-
     return [...pages.entries()].map(([pageNumber, citations]) => ({
       pageNumber,
       citations,
@@ -92,64 +89,62 @@ export class ChatCitationsDetail {
   );
 
   readonly selectedCitation = computed(
-    () => this.selectedCitationPage()?.citations[0] ?? null,
+    () => this.selectedCitationPage()?.citations[this.selectedCitationIndex()] ?? null,
   );
 
   readonly isSelectedFilePdf = computed(
     () => this.selectedFile()?.filename.toLowerCase().endsWith('.pdf') ?? false,
   );
 
-  readonly citationSearchTexts = computed(() =>
-    (this.selectedCitationPage()?.citations ?? [])
-      .filter((citation) => citation.bounding_regions.length === 0)
-      .map((citation) => citation.text_quote)
-      .filter((quote) => quote.trim().length > 0),
-  );
+  readonly citationSearchTexts = computed(() => {
+    const citation = this.selectedCitation();
+    return citation && citation.bounding_regions.length === 0 && citation.text_quote.trim()
+      ? [citation.text_quote]
+      : [];
+  });
+
+  readonly matchPercent = computed(() => {
+    const status = this.citationMatch();
+    return status?.totalWords
+      ? Math.round((status.matchedWords / status.totalWords) * 100)
+      : null;
+  });
 
   readonly citationHighlights = computed<PdfViewerHighlight[]>(() => {
-    const citations = this.selectedCitationPage()?.citations ?? [];
+    const citation = this.selectedCitation();
+    if (!citation) return [];
 
-    return citations
-      .flatMap((citation) => citation.bounding_regions)
-      .flatMap((region) =>
-        region.rects_in.flatMap((rect) => {
-          if (
-            rect.length !== 4 ||
-            rect.some((value) => !Number.isFinite(value))
-          ) {
-            return [];
-          }
-
-          const [x, y, width, height] = rect;
-
-          return [
-            {
-              page: region.page_number,
-              x,
-              y,
-              width,
-              height,
-              unit: 'inches',
-              color: [255, 220, 0] as [number, number, number],
-              opacity: 0.45,
-              thickness: 10,
-            },
-          ];
-        }),
-      );
+    return citation.bounding_regions.flatMap((region) =>
+      region.rects_in.flatMap((rect) => {
+        if (rect.length !== 4 || rect.some((value) => !Number.isFinite(value))) {
+          return [];
+        }
+        const [x, y, width, height] = rect;
+        return [{
+          page: region.page_number,
+          x,
+          y,
+          width,
+          height,
+          unit: 'inches' as const,
+          color: [255, 220, 0] as [number, number, number],
+          opacity: 0.45,
+          thickness: 10,
+        }];
+      }),
+    );
   });
 
   private readonly cachedFiles = new Map<string, Blob>();
+  private loadGeneration = 0;
 
   constructor() {
     effect(() => {
       const file = this.selectedFile();
-
       if (!file) {
         this.pdfBlob.set(null);
         return;
       }
-
       this.loadFile(file.documentId);
     });
   }
@@ -159,41 +154,60 @@ export class ChatCitationsDetail {
   }
 
   selectFile(documentId: string): void {
-    if (documentId === this.selectedFileId()) {
-      return;
-    }
-
+    if (documentId === this.selectedFileId()) return;
     this.selectedCitationPageIndex.set(0);
+    this.selectedCitationIndex.set(0);
+    this.citationMatch.set(null);
     this.selectedFileId.set(documentId);
   }
 
   selectCitation(index: number): void {
+    if (index === this.selectedCitationPageIndex()) return;
     this.selectedCitationPageIndex.set(index);
+    this.selectedCitationIndex.set(0);
+    this.citationMatch.set(null);
+  }
+
+  selectExcerpt(index: number): void {
+    if (index === this.selectedCitationIndex()) return;
+    this.selectedCitationIndex.set(index);
+    this.citationMatch.set(null);
+  }
+
+  onCitationMatch(match: CitationSearchResult): void {
+    this.citationMatch.set(match);
+  }
+
+  retryFile(): void {
+    const id = this.selectedFileId();
+    if (id) this.loadFile(id);
   }
 
   private loadFile(documentId: string): void {
+    const generation = ++this.loadGeneration;
     const cached = this.cachedFiles.get(documentId);
-
+    this.fileError.set(false);
     if (cached) {
       this.pdfBlob.set(cached);
-      this.fileError.set(false);
+      this.loadingFile.set(false);
       return;
     }
 
     this.pdfBlob.set(null);
-    this.fileError.set(false);
     this.loadingFile.set(true);
-
     this.documentFiles
       .getPdf(documentId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (blob) => {
           this.cachedFiles.set(documentId, blob);
+          if (generation !== this.loadGeneration) return;
           this.pdfBlob.set(blob);
           this.loadingFile.set(false);
         },
         error: () => {
+          if (generation !== this.loadGeneration) return;
+          this.pdfBlob.set(null);
           this.loadingFile.set(false);
           this.fileError.set(true);
         },
