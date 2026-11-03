@@ -11,9 +11,13 @@ import { ChatMessageSender } from './chat-message-sender';
 export class ChatSession {
   private readonly conversations = inject(ConversationsService);
   private readonly sender = inject(ChatMessageSender);
-  readonly sending = this.sender.sending;
-  readonly queuedCount = this.sender.queuedCount;
-  readonly chatId = this.sender.chatId;
+  isSending(chatId: string | undefined): boolean {
+    return this.sender.isSending(chatId);
+  }
+
+  queuedCount(chatId: string | undefined): number {
+    return this.sender.queuedCountFor(chatId);
+  }
 
   createResource(chatId: Signal<string | undefined>) {
     const resource = rxResource({
@@ -24,19 +28,22 @@ export class ChatSession {
         ),
     });
     const messages = computed(() => {
+      // A new conversation must be empty, even if the route just switched
+      // away from a different chat whose HTTP request is still running.
+      if (!chatId()) return this.sender.messagesFor(undefined);
+
       const conversation = resource.value();
       const serverMessages = (conversation?.messages ?? []).map(
         conversationMessageToChat,
       );
-      const pending =
-        chatId() === this.sender.chatId() ? this.sender.messages() : [];
+      const pending = this.sender.messagesFor(chatId());
       return mergeMessages(serverMessages, pending);
     });
     return { resource, messages };
   }
 
-  cancel(): void {
-    this.sender.cancel();
+  cancel(chatId: string | undefined): void {
+    this.sender.cancel(chatId);
   }
   send(content: string, chatId: string | undefined): Promise<void> {
     return this.sender.send(content, chatId);

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { Router } from '@angular/router';
 import { ConversationsService } from '../../../api';
@@ -9,10 +9,16 @@ import { ChatHistoryStore } from '../../../shared/services/chat-history-store';
 import { SnackbarService } from '../../../shared/services/snackbar';
 import { ChatStreamEvent } from '../../models/chat';
 
-describe('ChatMessageSender: sequential follow-up messages', () => {
+describe('ChatMessageSender: independent conversations', () => {
   const history = { refresh: vi.fn() };
   const snackbar = { error: vi.fn(), warning: vi.fn() };
-  const router = { navigate: vi.fn(async () => true) };
+  const router = {
+    url: '/shell/chat?chat_id=chat-1',
+    navigate: vi.fn(async () => true),
+    parseUrl: vi.fn((url: string) => ({
+      queryParams: { chat_id: new URL(url, 'http://localhost').searchParams.get('chat_id') },
+    })),
+  };
   const createConversation = vi.fn();
   const streams: string[] = [];
   let releaseFirst: (() => void) | undefined;
@@ -22,21 +28,22 @@ describe('ChatMessageSender: sequential follow-up messages', () => {
   beforeEach(() => {
     streams.length = 0;
     vi.clearAllMocks();
+    router.url = '/shell/chat?chat_id=chat-1';
     firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
     createConversation.mockReturnValue(of({ id: 'chat-new' }));
 
     const streamChat = vi.fn(async function* (
-      _chatId: string,
+      chatId: string,
       content: string,
       signal: AbortSignal,
     ): AsyncGenerator<ChatStreamEvent> {
-      streams.push(content);
+      streams.push(chatId + ':' + content);
       if (content === 'prima') {
         await firstGate;
         if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
       }
       yield { type: 'content', delta: 'Risposta: ' + content };
-      yield { type: 'done', conversation_id: _chatId, verification_status: 'verified' };
+      yield { type: 'done', conversation_id: chatId, verification_status: 'verified' };
     });
 
     TestBed.configureTestingModule({
@@ -58,74 +65,118 @@ describe('ChatMessageSender: sequential follow-up messages', () => {
     releaseFirst?.();
   });
 
-  it('accepts a second message while waiting but invokes the backend sequentially', async () => {
+  it('queues multiple turns in the same conversation and sends them sequentially', async () => {
     const first = sender.send('prima', 'chat-1');
     const second = sender.send('seconda', 'chat-1');
 
-    expect(sender.sending()).toBe(true);
-    expect(sender.queuedCount()).toBe(1);
-    expect(streams).toEqual(['prima']);
-    expect(sender.messages().map((message) => message.content))
+    expect(sender.isSending('chat-1')).toBe(true);
+    expect(sender.queuedCountFor('chat-1')).toBe(1);
+    expect(streams).toEqual(['chat-1:prima']);
+    expect(sender.messagesFor('chat-1').map((message) => message.content))
       .toEqual(['prima', '', 'seconda', '']);
-    expect(sender.messages()[3].status).toBe('queued');
+    expect(sender.messagesFor('chat-1')[3].status).toBe('queued');
 
     releaseFirst?.();
     await Promise.all([first, second]);
 
-    expect(streams).toEqual(['prima', 'seconda']);
-    expect(sender.messages().map((message) => message.content))
+    expect(streams).toEqual(['chat-1:prima', 'chat-1:seconda']);
+    expect(sender.messagesFor('chat-1').map((message) => message.content))
       .toEqual(['prima', 'Risposta: prima', 'seconda', 'Risposta: seconda']);
-    expect(sender.messages().filter((message) => message.status === 'complete')).toHaveLength(4);
-    expect(sender.queuedCount()).toBe(0);
-    expect(sender.sending()).toBe(false);
+    expect(sender.messagesFor('chat-1').filter((message) => message.status === 'complete'))
+      .toHaveLength(4);
+    expect(sender.queuedCountFor('chat-1')).toBe(0);
+    expect(sender.isSending('chat-1')).toBe(false);
     expect(history.refresh).toHaveBeenCalledTimes(2);
   });
 
-  it('creates a new conversation once even if another message is queued immediately', async () => {
+  it('can open a blank New chat while another conversation is processing', async () => {
+    const first = sender.send('prima', 'chat-1');
+
+    expect(sender.isSending('chat-1')).toBe(true);
+    expect(sender.isSending(undefined)).toBe(false);
+    expect(sender.messagesFor(undefined)).toEqual([]);
+    expect(sender.queuedCountFor(undefined)).toBe(0);
+
+    // The page is now /shell/chat without the old chat_id query param.
+    router.url = '/shell/chat';
+    const second = sender.send('seconda', undefined);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(createConversation).toHaveBeenCalledOnce();
+    expect(router.navigate).toHaveBeenCalledWith(['/shell/chat'], {
+      queryParams: { chat_id: 'chat-new' },
+    });
+    expect(streams).toContain('chat-new:seconda');
+    expect(sender.isSending('chat-1')).toBe(true);
+    expect(sender.messagesFor('chat-1')[1].status).toBe('streaming');
+    expect(sender.messagesFor('chat-new').map((message) => message.content))
+      .toEqual(['seconda', 'Risposta: seconda']);
+    expect(sender.messagesFor(undefined)).toEqual([]);
+
+    releaseFirst?.();
+    await Promise.all([first, second]);
+    expect(sender.messagesFor('chat-1')[1].content).toBe('Risposta: prima');
+  });
+
+  it('does not navigate away when a new chat is created after the user switched tabs', async () => {
+    router.url = '/shell/chat';
+    const deferred = new Subject<{ id: string }>();
+    createConversation.mockReturnValue(deferred);
+    const pending = sender.send('seconda', undefined);
+    router.url = '/shell/chat?chat_id=chat-other';
+
+    deferred.next({ id: 'chat-new' });
+    deferred.complete();
+    await pending;
+
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(sender.messagesFor('chat-new')[1].status).toBe('complete');
+    expect(sender.messagesFor(undefined)).toEqual([]);
+  });
+
+  it('stops only the active conversation and leaves background work running', async () => {
+    const first = sender.send('prima', 'chat-1');
+    const second = sender.send('seconda', 'chat-2');
+    await second;
+
+    sender.cancel('chat-2');
+    expect(sender.isSending('chat-1')).toBe(true);
+    expect(sender.isSending('chat-2')).toBe(false);
+    releaseFirst?.();
+    await first;
+    expect(sender.messagesFor('chat-1')[1].status).toBe('complete');
+  });
+
+  it('cancels an active stream and queued turns in that conversation', async () => {
+    const first = sender.send('prima', 'chat-1');
+    const second = sender.send('seconda', 'chat-1');
+    sender.cancel('chat-1');
+    releaseFirst?.();
+
+    await Promise.all([first, second]);
+    expect(streams).toEqual(['chat-1:prima']);
+    expect(sender.isSending('chat-1')).toBe(false);
+    expect(sender.messagesFor('chat-1')[1].status).toBe('error');
+    expect(sender.messagesFor('chat-1')[3].status).toBe('error');
+    expect(sender.queuedCountFor('chat-1')).toBe(0);
+  });
+
+  it('creates the conversation only once for queued messages in a new chat', async () => {
+    router.url = '/shell/chat';
     const first = sender.send('prima', undefined);
     const second = sender.send('seconda', undefined);
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(createConversation).toHaveBeenCalledTimes(1);
-    expect(router.navigate).toHaveBeenCalledWith(['/shell/chat'], {
-      queryParams: { chat_id: 'chat-new' },
-    });
-
+    expect(createConversation).toHaveBeenCalledOnce();
     releaseFirst?.();
     await Promise.all([first, second]);
-
-    expect(streams).toEqual(['prima', 'seconda']);
-    expect(sender.chatId()).toBe('chat-new');
+    expect(streams).toEqual(['chat-new:prima', 'chat-new:seconda']);
+    expect(sender.messagesFor('chat-new')).toHaveLength(4);
   });
 
-  it('does not mix two conversations while a turn is being processed', async () => {
-    const first = sender.send('prima', 'chat-1');
-    await sender.send('domanda per altra chat', 'chat-2');
-
-    expect(sender.messages()).toHaveLength(2);
-    expect(snackbar.warning).toHaveBeenCalledOnce();
-    releaseFirst?.();
-    await first;
-    expect(streams).toEqual(['prima']);
-  });
-
-  it('stops the active request and marks queued messages as cancelled', async () => {
-    const first = sender.send('prima', 'chat-1');
-    const second = sender.send('seconda', 'chat-1');
-    sender.cancel();
-    releaseFirst?.();
-
-    await Promise.all([first, second]);
-
-    expect(streams).toEqual(['prima']);
-    expect(sender.sending()).toBe(false);
-    expect(sender.messages()[1].status).toBe('error');
-    expect(sender.messages()[3].status).toBe('error');
-    expect(sender.queuedCount()).toBe(0);
-  });
-
-  it('shows an error and resolves queued turns if creating a conversation fails', async () => {
+  it('marks queued messages with an error if conversation creation fails', async () => {
     createConversation.mockReturnValue(
       throwError(() => new Error('Backend unavailable')),
     );
@@ -135,12 +186,11 @@ describe('ChatMessageSender: sequential follow-up messages', () => {
     await Promise.all([first, second]);
 
     expect(streams).toEqual([]);
-    expect(sender.messages()).toHaveLength(4);
-    expect(sender.messages()[1].status).toBe('error');
-    expect(sender.messages()[3].status).toBe('error');
-    expect(sender.sending()).toBe(false);
-    expect(sender.queuedCount()).toBe(0);
+    expect(sender.messagesFor(undefined)).toHaveLength(4);
+    expect(sender.messagesFor(undefined)[1].status).toBe('error');
+    expect(sender.messagesFor(undefined)[3].status).toBe('error');
+    expect(sender.isSending(undefined)).toBe(false);
+    expect(sender.queuedCountFor(undefined)).toBe(0);
     expect(snackbar.error).toHaveBeenCalledOnce();
   });
-
 });
