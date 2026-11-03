@@ -153,7 +153,7 @@ def test_empty_search_cannot_return_unsupported_answer():
 
     assert context.verification_status == "insufficient_evidence"
     assert assistant.resources == []
-    assert "Non posso fornire una risposta verificata" in assistant.content
+    assert "Non ho trovato informazioni documentali sufficienti" in assistant.content
 
 
 def test_service_returns_verified_draft_if_model_stops_after_check_tool():
