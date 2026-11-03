@@ -107,6 +107,9 @@ describe('ChatMessageSender: independent conversations', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/shell/chat'], {
       queryParams: { chat_id: 'chat-new' },
     });
+    // The second conversation must finish *before* the first one is released:
+    // they are independent, but completion is still asynchronous.
+    await second;
     expect(streams).toContain('chat-new:seconda');
     expect(sender.isSending('chat-1')).toBe(true);
     expect(sender.messagesFor('chat-1')[1].status).toBe('streaming');
