@@ -51,6 +51,7 @@ def test_search_results_must_be_graded_before_grounding():
     assert ctx.verified_claims == [{
         "claim": "Unix usa una directory radice.",
         "chunk_ids": [unix.chunk_id],
+        "page_ids": [],
     }]
 
 
@@ -127,6 +128,7 @@ def test_only_claim_cited_passages_are_returned_not_all_graded_candidates():
     assert ctx.verified_claims == [{
         "claim": "Unix ha directory gerarchiche.",
         "chunk_ids": [directory.chunk_id],
+        "page_ids": [],
     }]
 
 
@@ -146,3 +148,25 @@ def test_read_write_and_close_must_not_be_implicitly_treated_as_returning_descri
     assert "open/create" in GROUNDING_SYSTEM_PROMPT
     assert "read/write/close" in GROUNDING_SYSTEM_PROMPT
     assert "RESTITUISCANO" in GROUNDING_SYSTEM_PROMPT
+
+
+def test_page_support_is_attributed_to_page_not_arbitrary_chunk():
+    from tests.helpers import page_details
+
+    page_id = uuid4()
+    retrieved = make_chunk("A truncated sentence about the filesystem...", 0.9, page_id=page_id)
+    page = page_details(page_id, "The root filesystem supports directories.")
+    ctx = make_context()
+    ctx.register([retrieved])
+    ctx.register_page(page, page.text)
+    # The judge only cited the full page, not the retrieved excerpt.
+    ctx.mark_verified(
+        "Unix usa directory.", [retrieved, ctx.pages_read[page_id]],
+        [SupportedClaim(claim="Unix usa directory.", evidence_numbers=[2])],
+    )
+    assert ctx.verified_retrieved_chunks() == []
+    assert ctx.verified_claims == [{
+        "claim": "Unix usa directory.",
+        "chunk_ids": [],
+        "page_ids": [page_id],
+    }]

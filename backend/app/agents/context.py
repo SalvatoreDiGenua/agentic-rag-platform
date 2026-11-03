@@ -119,28 +119,27 @@ class KnowledgeBaseContext:
         cited: set[UUID] = set()
         for mapping in supported_claims:
             claim_ids: set[UUID] = set()
+            claim_page_ids: set[UUID] = set()
             for number in mapping.evidence_numbers:
                 if not (1 <= number <= len(evidence)):
                     continue
                 passage = evidence[number - 1]
                 if passage.chunk_id in self.retrieved:
-                    candidates = [self.retrieved[passage.chunk_id]]
-                else:
-                    # The judge may cite a page read for a relevant chunk.
-                    candidates = [
-                        chunk for chunk in self.retrieved.values()
-                        if chunk.page_id == passage.page_id
-                    ]
-                claim_ids.update(
-                    chunk.chunk_id for chunk in candidates
-                    if chunk.chunk_id not in self.rejected_chunk_ids
-                    and chunk.chunk_id not in self.pending_grade_ids
-                )
-            if mapping.claim.strip() and claim_ids:
-                ordered = sorted(claim_ids, key=str)
+                    chunk = self.retrieved[passage.chunk_id]
+                    if (
+                        chunk.chunk_id not in self.rejected_chunk_ids
+                        and chunk.chunk_id not in self.pending_grade_ids
+                    ):
+                        claim_ids.add(chunk.chunk_id)
+                elif passage.page_id in self.pages_read:
+                    # A full-page quotation is not equivalent to any single
+                    # retrieved DB chunk, so record a page citation instead.
+                    claim_page_ids.add(passage.page_id)
+            if mapping.claim.strip() and (claim_ids or claim_page_ids):
                 self.verified_claims.append({
                     "claim": mapping.claim,
-                    "chunk_ids": ordered,
+                    "chunk_ids": sorted(claim_ids, key=str),
+                    "page_ids": sorted(claim_page_ids, key=str),
                 })
                 cited.update(claim_ids)
         # No valid attribution -> no sources in the HTTP response.

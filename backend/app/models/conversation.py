@@ -38,6 +38,7 @@ class ConversationMessageChunks(BaseModel):
 class ClaimEvidence(BaseModel):
     claim: str
     chunk_ids: list[UUID] = Field(default_factory=list)
+    page_ids: list[UUID] = Field(default_factory=list)
 
 
 class ConversationMessageResponse(BaseModel):
