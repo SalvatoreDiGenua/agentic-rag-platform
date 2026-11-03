@@ -282,11 +282,11 @@ def test_after_failed_check_search_is_blocked_and_final_attempt_remains():
     queries = []
 
     def check(messages):
-        draft = messages[1][1]
+        draft = messages[1][1].split("Bozza di risposta:\n", 1)[1].split("\n\nPassaggi:", 1)[0]
         queries.append(draft)
         return GroundingVerdict(
-            grounded=corrected in draft,
-            unsupported_claims=[] if corrected in draft else ["dati inventati"],
+            grounded=draft == corrected,
+            unsupported_claims=[] if draft == corrected else ["dati inventati"],
         )
 
     context = make_context(

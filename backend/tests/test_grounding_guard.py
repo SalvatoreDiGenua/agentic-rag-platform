@@ -55,7 +55,7 @@ def test_answer_without_any_check_is_sent_back_and_then_verified():
     assert len(guards) == 1 and "verificare la bozza" in guards[0].text
     assert guards[0].additional_kwargs["source"] == GUARD_SOURCE
     assert _final(result) == "Trenta giorni."
-    assert len(model.seen_calls) == 4
+    assert len(model.seen_calls) == 3
 
 
 def test_rewrite_after_failed_check_must_be_rechecked():
@@ -87,7 +87,7 @@ def test_final_answer_that_differs_from_verified_draft_is_restored_without_new_m
 
     assert _guards(result) == []
     assert _final(result) == "Trenta giorni."
-    assert len(model.seen_calls) == 3
+    assert len(model.seen_calls) == 2
 
 
 def test_guard_retries_only_once_when_the_model_insists():
@@ -98,7 +98,7 @@ def test_guard_retries_only_once_when_the_model_insists():
 
     assert len(_guards(result)) == 1
     assert _final(result) == "Seconda risposta."
-    assert len(model.seen_calls) == 3
+    assert len(model.seen_calls) == 2
 
 
 # ---------- il guard non scatta ----------
@@ -110,7 +110,7 @@ def test_verified_answer_passes_without_interruptions():
         _context(),
     )
     assert _guards(result) == []
-    assert len(model.seen_calls) == 3
+    assert len(model.seen_calls) == 2
 
 
 def test_even_small_additions_are_not_returned_unverified():
@@ -121,7 +121,7 @@ def test_even_small_additions_are_not_returned_unverified():
     )
     assert _guards(result) == []
     assert _final(result) == draft
-    assert len(model.seen_calls) == 3
+    assert len(model.seen_calls) == 2
 
 
 def test_negative_grounding_never_restores_unverified_draft():
@@ -141,7 +141,7 @@ def test_negative_grounding_never_restores_unverified_draft():
     )
     assert len(_guards(result)) == 1
     assert model.seen_calls
-    assert result["messages"][-1].content == "Il preavviso è di trenta giorni."
+    assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
 
 
 def test_no_guard_when_nothing_was_retrieved():
@@ -173,7 +173,7 @@ def test_no_retry_when_the_automatic_check_is_unavailable():
         _context(validation=broken),
     )
     assert _guards(result) == []
-    assert len(model.seen_calls) == 3
+    assert len(model.seen_calls) == 2
 
 
 def test_language_reminder_ignores_the_guard_message():
@@ -257,9 +257,11 @@ def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
     result, model = _run([SEARCH, *checks, AIMessage(content="risposta")], context)
 
     outputs = [m.content for m in result["messages"] if isinstance(m, ToolMessage)]
-    assert outputs[-1].startswith("Tool call limit exceeded")
-    assert _guards(result) == []  # inutile rimandare indietro: non può più verificare
-    assert len(model.seen_calls) == 6
+    assert len([m for m in result["messages"] if isinstance(m, ToolMessage) and m.name == "check_answer_grounding"]) == 2
+    assert outputs[-1].startswith("Bozza NON verificata")
+    assert context.verification_status == "grounding_failed"
+    assert len(model.seen_calls) == 3  # stop dopo la seconda verifica negativa
+    assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
 
 
 def test_guard_rejects_modified_numbers_even_when_word_overlap_is_high():

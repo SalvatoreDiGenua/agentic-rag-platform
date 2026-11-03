@@ -51,7 +51,7 @@ def test_every_model_call_sees_the_reminder_with_the_current_question():
 
     result = agent.invoke({"messages": [HumanMessage("cos'è un bitcoin")]}, context=context)
 
-    assert len(model.seen_calls) == 3  # prima della ricerca, dopo i chunk in inglese, dopo la verifica
+    assert len(model.seen_calls) == 2  # finalizer restituisce la bozza approvata senza una terza chiamata
     for call in model.seen_calls:
         system = call[0]
         assert isinstance(system, SystemMessage)
