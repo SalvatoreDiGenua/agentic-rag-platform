@@ -91,3 +91,78 @@ negative grounding verdict proposed `supported_answer` but had no remaining
 budget to validate it; the third, reserved judge call can now check this final
 candidate without another agent-generation call. The answer is returned only
 if this check is positive.
+
+
+## Relevance gate and traceable claim citations (final refinement)
+
+Every `search_knowledge_base` response now quarantines **new** retrieved
+chunks in `pending_grade_ids`. A `check_answer_grounding` tool call is
+rejected with an actionable message and **does not consume a judge call**
+while pending chunks exist. The agent must invoke
+`grade_retrieved_chunks` again first. That tool automatically includes
+every pending chunk, even if the agent passes only a subset of IDs. A
+failed relevance judge also leaves the results pending. Once judged,
+irrelevant hits are marked rejected and cannot enter grounding.
+
+Example: a relaxed Unix search may also find
+`attention_is_all_you_need.pdf`. After grading, the unrelated Transformer
+chunks are excluded from the grounding prompt and final sources.
+
+`GroundingVerdict` now supports `supported_claims`: each entry contains
+a factual claim and **1-based evidence numbers** referring to the numbered
+passages of the exact grounding invocation. The response adds an ephemeral
+`claim_evidence` field:
+
+```json
+{
+  "verification_status": "verified",
+  "claim_evidence": [
+    {
+      "claim": "Unix organizza i file in directory.",
+      "chunk_ids": ["<UUID of graded chunk>"],
+      "page_ids": []
+    }
+  ]
+}
+```
+
+The IDs are illustrative placeholders; actual UUIDs come from the current
+database. The `assistant_message.resources` array now includes only
+retrieved DB chunks explicitly referenced by a valid claim mapping.
+When a claim is supported by the full text of `read_page`, it can cite
+the page in `page_ids` without falsely representing the whole page as a
+specific chunk. The claim mapping is **not yet persisted** with the
+conversation history; it is part of the POST response only.
+
+If a provider returns `grounded=true` but omits `supported_claims`,
+the answer may still be returned with `verified` status, but the backend
+returns **no invented chunk citations**. This should be recorded as a
+missing-attribution issue, not treated as evidence that no sources were
+retrieved. A positive LLM judgement is not a proof of semantic accuracy.
+
+The grounding prompt also makes a specific class of logical errors
+explicit: `open`/`create` return file descriptors, while subsequent
+`read`/`write`/`close` operations use those descriptors; the fact
+that a group of calls mentions descriptors does not mean every one
+returns a new descriptor.
+
+### Retest with the real model
+
+1. Checkout and restart the FastAPI backend on this branch (including
+   reloading the agent model and process caches).
+2. Start a **new conversation** and ask:
+   `come funziona il filesystem di unix`
+3. Inspect `verification_status`, `assistant_message.content`,
+   `assistant_message.resources` and `claim_evidence`.
+4. Expected safety behavior: unrelated Transformer chunks should never
+   appear among returned sources. If the provider does not supply
+   claim-to-passage mappings, `resources` may be empty even when
+   `verification_status` is verified; inspect the judge's structured
+   output. Re-running with a judge that rejects the file-descriptor
+   wording should produce a corrected partial answer or an explicit
+   fallback, not a falsely cited claim.
+5. Run the same query several times and examine actual response quality,
+   latency and token usage. CI tests use scripted models and do not
+   validate the real provider's semantic judgments.
+
+There is no schema migration in this change.
