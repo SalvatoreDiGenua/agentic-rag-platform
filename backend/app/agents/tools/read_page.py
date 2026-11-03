@@ -24,6 +24,12 @@ class ReadPageRequest(BaseModel):
     args_schema=ReadPageRequest,
 )
 def read_page(page_id: str, runtime: ToolRuntime[KnowledgeBaseContext]) -> str:
+    if runtime.context.grounding_checks:
+        return (
+            "La fase di verifica è già iniziata: la lettura di nuove pagine "
+            "non è consentita. Formula una risposta più breve usando le "
+            "informazioni già acquisite e usa il budget di grounding residuo."
+        )
     try:
         parsed_id = UUID(page_id.strip())
     except ValueError:

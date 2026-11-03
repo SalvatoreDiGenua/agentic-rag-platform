@@ -42,6 +42,7 @@ def test_every_model_call_sees_the_reminder_with_the_current_question():
     model = ScriptedChatModel(
         responses=[
             tool_call_message("search_knowledge_base", {"query": "bitcoin", "depth_search": "normal"}, "c1"),
+            tool_call_message("grade_retrieved_chunks", {"question": "cos'è un bitcoin"}, "g1"),
             tool_call_message("check_answer_grounding", {"draft_answer": "Bitcoin è una moneta."}, "c2"),
             AIMessage(content="Bitcoin è una moneta."),
         ]
@@ -51,7 +52,7 @@ def test_every_model_call_sees_the_reminder_with_the_current_question():
 
     result = agent.invoke({"messages": [HumanMessage("cos'è un bitcoin")]}, context=context)
 
-    assert len(model.seen_calls) == 3  # prima della ricerca, dopo i chunk in inglese, dopo la verifica
+    assert len(model.seen_calls) == 3  # search, grade, verifica; nessuna generazione finale
     for call in model.seen_calls:
         system = call[0]
         assert isinstance(system, SystemMessage)

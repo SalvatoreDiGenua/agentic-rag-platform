@@ -87,6 +87,20 @@ def search_knowledge_base(
 ) -> SearchKnowledgeBaseResponse:
     context = runtime.context
     context.search_attempted = True
+    if context.grounding_checks:
+        return (
+            "Ricerca terminata: la fase di grounding è già iniziata. "
+            "Non cercare ulteriori passaggi: riduci la bozza eliminando "
+            "le affermazioni contestate e usa il tentativo di verifica rimasto.",
+            [],
+        )
+    if context.search_count >= context.max_searches:
+        return (
+            "Budget di ricerche esaurito. Usa i chunk già disponibili per "
+            "una risposta PARZIALE verificata, senza ripetere query.",
+            [],
+        )
+    context.search_count += 1
     search_config = get_search_config(depth_search)
 
     retrieved: DocumentRetrievedChunks = context.retrieval_service.retrieve(
@@ -97,6 +111,7 @@ def search_knowledge_base(
     )
     resources = deduplicate_chunks(retrieved)
     new_resources, already_seen = context.register(resources)
+    context.require_grading(new_resources)
 
     if not resources:
         content = (

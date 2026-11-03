@@ -14,7 +14,7 @@ from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
 from .context import KnowledgeBaseContext
 from .middleware.answer_language import answer_language_reminder
-from .middleware.grounding_guard import grounding_guard
+from .middleware.grounding_guard import grounding_guard, finalize_grounded_response
 from .prompts import CONVERSATION_SYSTEM_PROMPT
 from .tools.check_answer_grounding import check_answer_grounding
 from .tools.grade_retrieved_chunks import grade_retrieved_chunks
@@ -26,7 +26,7 @@ MAX_MODEL_CALLS_PER_RUN = 12
 TOOL_RUN_LIMITS = {
     "search_knowledge_base": 3,
     "grade_retrieved_chunks": 4,
-    "check_answer_grounding": 3,
+    "check_answer_grounding": 2,
     "read_page": 3,
     "list_documents": 1,
 }
@@ -46,16 +46,17 @@ def build_conversation_agent(model: BaseChatModel):
         ],
         middleware=[
             answer_language_reminder,
+            finalize_grounded_response,
             grounding_guard,
-            ModelCallLimitMiddleware(
-                run_limit=MAX_MODEL_CALLS_PER_RUN, exit_behavior="end"
-            ),
-            *[
-                ToolCallLimitMiddleware(
-                    tool_name=tool_name, run_limit=limit, exit_behavior="continue"
-                )
-                for tool_name, limit in TOOL_RUN_LIMITS.items()
-            ],
+            # ModelCallLimitMiddleware(
+            #     run_limit=MAX_MODEL_CALLS_PER_RUN, exit_behavior="end"
+            # ),
+            # *[
+            #     ToolCallLimitMiddleware(
+            #         tool_name=tool_name, run_limit=limit, exit_behavior="continue"
+            #     )
+            #     for tool_name, limit in TOOL_RUN_LIMITS.items()
+            # ],
         ],
         context_schema=KnowledgeBaseContext,
         system_prompt=CONVERSATION_SYSTEM_PROMPT,

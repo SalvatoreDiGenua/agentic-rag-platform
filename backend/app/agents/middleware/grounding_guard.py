@@ -1,6 +1,6 @@
 from typing import Any, Literal
 from langchain.agents import AgentState
-from langchain.agents.middleware import after_model
+from langchain.agents.middleware import after_model, before_model
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langgraph.runtime import Runtime
 from loguru import logger
@@ -92,6 +92,65 @@ def is_guard_message(message: AnyMessage) -> bool:
     )
 
 
+@before_model(can_jump_to=["end"], name="GroundingFinalizer")
+def finalize_grounded_response(
+    state: AgentState, runtime: Runtime[KnowledgeBaseContext]
+) -> dict[str, Any] | None:
+    """End the agent as soon as the grounding tool has finished.
+
+    A positively checked draft is returned verbatim, with zero additional
+    model calls. Two negative checks terminate with an explicit failure.
+    """
+    messages: list[AnyMessage] = state["messages"]
+    if not messages:
+        return None
+    last = messages[-1]
+    if not isinstance(last, ToolMessage) or last.name != CHECK_TOOL_NAME:
+        return None
+
+    context = runtime.context
+    if context.has_verified_answer and str(last.content).startswith("Bozza VERIFICATA"):
+        return {
+            "messages": [AIMessage(content=context.verified_draft or "")],
+            "jump_to": "end",
+        }
+
+    if context.verification_status in ("missing_evidence", "unavailable"):
+        if context.verification_status == "missing_evidence":
+            context.mark_verification_failed("insufficient_evidence")
+        return {
+            "messages": [AIMessage(content=(
+                "Non sono disponibili evidenze verificabili per rispondere."
+                if context.verification_status == "insufficient_evidence"
+                else "Il verificatore non è disponibile. Riprova più tardi."
+            ))],
+            "jump_to": "end",
+        }
+
+    if (
+        not context.has_verified_answer
+        and (
+            context.grounding_checks >= context.max_grounding_checks
+            or context.grounding_submissions >= context.max_grounding_submissions
+        )
+    ):
+        logger.warning(
+            "grounding_guard: grounding budget exhausted (checks={}, submissions={}), ending",
+            context.grounding_checks,
+            context.grounding_submissions,
+        )
+        return {
+            "messages": [
+                AIMessage(content=(
+                    "Non posso fornire una risposta verificata sulla base dei "
+                    "documenti disponibili. Riformula la domanda o riprova."
+                ))
+            ],
+            "jump_to": "end",
+        }
+    return None
+
+
 @after_model(can_jump_to=["model"], name="GroundingGuard")
 def grounding_guard(
     state: AgentState, runtime: Runtime[KnowledgeBaseContext]
@@ -112,7 +171,7 @@ def grounding_guard(
         return None
 
     verdict = evaluate_final_answer(messages, last.text)
-    if verdict == "changed" and runtime.context.verification_status == "verified":
+    if verdict == "changed" and runtime.context.has_verified_answer:
         # A positive judge result covers the *draft*, not an independently
         # rephrased final answer. Replace the last AI message by ID in the
         # LangGraph message reducer rather than asking the model again.

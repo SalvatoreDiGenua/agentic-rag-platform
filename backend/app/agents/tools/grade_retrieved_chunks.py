@@ -56,8 +56,9 @@ def build_grade_message(
                     Per ciascun chunk dice se è rilevante per la domanda e se, insieme, i chunk
                     rilevanti coprono tutti gli aspetti richiesti; elenca gli aspetti mancanti.
                     Chiamalo dopo ogni ricerca che ha restituito risultati.
-                    Passa `chunk_ids` copiandoli esattamente dai risultati di ricerca, oppure
-                    omettilo per valutare tutti i chunk recuperati finora.
+                    Preferisci omettere `chunk_ids` per valutare tutti i chunk
+                    recuperati finora. Se li specifichi, sono accettati sia
+                    `chunk_id` che `page_id` di pagine già presenti nei risultati.
                     I chunk scartati non vanno usati nella risposta.
                 """,
     args_schema=GradeRetrievedChunksRequest,
@@ -69,6 +70,12 @@ def grade_retrieved_chunks(
 ) -> str:
     context = runtime.context
     chunks, invalid_ids = context.resolve(chunk_ids)
+    # The model may give only a subset of IDs; always include ALL pending
+    # results so it cannot skip grading unrelated relaxed-search matches.
+    for chunk_id in context.pending_grade_ids:
+        chunk = context.retrieved[chunk_id]
+        if chunk not in chunks:
+            chunks.append(chunk)
 
     if not chunks:
         detail = f" Id non validi: {', '.join(invalid_ids)}." if invalid_ids else ""
@@ -85,6 +92,11 @@ def grade_retrieved_chunks(
         )
 
     relevant = [chunks[n - 1] for n in grade.relevant_chunk_numbers]
+    context.mark_graded(chunks)
+    context.record_coverage(
+        covers_question=grade.covers_question,
+        missing_aspects=grade.missing_aspects,
+    )
     rejected = [c for c in chunks if c not in relevant]
     context.rejected_chunk_ids.update(c.chunk_id for c in rejected)
     context.rejected_chunk_ids.difference_update(c.chunk_id for c in relevant)
@@ -95,6 +107,18 @@ def grade_retrieved_chunks(
         covers_question=grade.covers_question,
         missing_aspects=grade.missing_aspects,
     )
+    if relevant and not grade.covers_question:
+        if context.search_count >= context.max_searches:
+            message += (
+                "\nBudget di ricerca esaurito: NON fare altri tool di ricerca. "
+                "Prepara una risposta PARZIALE dai passaggi rilevanti e "
+                "sottoponila a grounding."
+            )
+        else:
+            message += (
+                "\nPuoi comunque rispondere PARZIALMENTE con le informazioni "
+                "rilevanti già recuperate; una ricerca mirata è facoltativa."
+            )
     if invalid_ids:
         message += "\n" + ignored_ids_note(invalid_ids)
     return message

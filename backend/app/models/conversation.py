@@ -35,8 +35,16 @@ class ConversationMessageChunks(BaseModel):
     score: float
 
 
+class ClaimEvidence(BaseModel):
+    claim: str
+    chunk_ids: list[UUID] = Field(default_factory=list)
+    page_ids: list[UUID] = Field(default_factory=list)
+
+
 class ConversationMessageResponse(BaseModel):
     conversation_id: UUID
     user_message: ConversationMessage
     assistant_message: ConversationMessage
-    verification_status: Literal["verified", "not_required", "failed", "unavailable", "missing", "missing_evidence", "final_mismatch", "empty_response"] = "not_required"
+    # Ephemeral response mapping; it is not yet persisted with history.
+    claim_evidence: list[ClaimEvidence] = Field(default_factory=list)
+    verification_status: Literal["verified", "partial_verified", "not_required", "failed", "grounding_failed", "insufficient_evidence", "execution_limit_reached", "unavailable", "missing", "missing_evidence", "final_mismatch", "empty_response"] = "not_required"

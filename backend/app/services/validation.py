@@ -28,6 +28,22 @@ Fai particolare attenzione a:
 Se la bozza contiene sia fatti supportati sia affermazioni non supportate,
 restituisci grounded=false e indica SOLO le affermazioni non supportate;
 non rigettare indiscriminatamente tutta la risposta.
+Quando grounded=false e rimangono almeno alcune informazioni attendibili,
+DEVI proporre supported_answer: una versione ridotta, autonoma e fedele alla richiesta,
+senza le affermazioni non supportate, basata ESCLUSIVAMENTE sui passaggi.
+Non aggiungere dettagli nuovi. La tua proposta sarà sottoposta a una NUOVA
+verifica indipendente, quindi non considerarla già verificata.
+Quando grounded=true lascia supported_answer null e compila supported_claims:
+per OGNI affermazione fattuale individua i numeri [N] dei passaggi che
+la dimostrano direttamente. Non associare testi solo tematicamente simili.
+Non riportare passaggi irrilevanti e non citare documenti che non sostengono
+l'affermazione. Se non riesci a identificare il supporto di una
+affermazione, grounded deve essere false.
+Attenzione ai verbi e ai quantificatori: una chiamata open/create che RESTITUISCE
+un file descriptor non significa che tutte le chiamate read/write/close
+RESTITUISCANO un descriptor; controlla la proposizione completa, non solo
+le parole chiave. Distingui sempre le chiamate che restituiscono un valore
+dalle chiamate che consumano quel valore.
 Considera soltanto i passaggi effettivamente inclusi nella richiesta di verifica."""
 
 

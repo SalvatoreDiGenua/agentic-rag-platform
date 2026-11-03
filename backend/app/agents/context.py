@@ -8,6 +8,7 @@ from ..models.document import (
 )
 from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
+from ..models.validation import SupportedClaim
 
 
 def _parse_uuid(raw: object) -> UUID | None:
@@ -35,20 +36,114 @@ class KnowledgeBaseContext:
     retrieved: dict[UUID, DocumentRetrievedChunk] = field(default_factory=dict)
     pages_read: dict[UUID, DocumentRetrievedChunk] = field(default_factory=dict)
     rejected_chunk_ids: set[UUID] = field(default_factory=set)
+    # New search results are quarantined until a successful relevance grade.
+    pending_grade_ids: set[UUID] = field(default_factory=set)
+    # Claim -> actual DB chunks that support it (never page synthetic IDs).
+    verified_claims: list[dict[str, object]] = field(default_factory=list)
     verified_draft: str | None = None
     verified_evidence_ids: set[UUID] = field(default_factory=set)
     verification_status: str = "not_required"
     search_attempted: bool = False
+    search_count: int = 0
+    max_searches: int = 2
+    # Per-request budgeting and recovery; never shared between conversations.
+    grounding_checks: int = 0
+    # Two agent-submitted drafts, plus one reserved judge call that may
+    # validate a shorter answer proposed by the judge on a negative verdict.
+    max_grounding_checks: int = 3
+    grounding_submissions: int = 0
+    max_grounding_submissions: int = 2
+    covers_question: bool | None = None
+    missing_aspects: list[str] = field(default_factory=list)
+    last_unsupported_claims: list[str] = field(default_factory=list)
+    last_failed_draft: str | None = None
+
+    @property
+    def has_verified_answer(self) -> bool:
+        return (
+            bool(self.verified_draft)
+            and self.verification_status in ("verified", "partial_verified")
+            and not any(
+                cid in self.rejected_chunk_ids
+                for cid in self.verified_evidence_ids
+                if cid in self.retrieved
+            )
+        )
+
+    def record_coverage(self, *, covers_question: bool, missing_aspects: list[str]) -> None:
+        self.covers_question = covers_question
+        self.missing_aspects = list(missing_aspects)
+
+
+    def require_grading(self, chunks: DocumentRetrievedChunks) -> None:
+        self.pending_grade_ids.update(chunk.chunk_id for chunk in chunks)
+
+    def mark_graded(self, chunks: DocumentRetrievedChunks) -> None:
+        self.pending_grade_ids.difference_update(chunk.chunk_id for chunk in chunks)
+
+    @property
+    def has_pending_grading(self) -> bool:
+        return bool(self.pending_grade_ids)
 
     def mark_verification_failed(self, status: str = "failed") -> None:
-        self.verification_status = status
-        self.verified_draft = None
-        self.verified_evidence_ids.clear()
+        # A later rejected draft must not discard an earlier positively
+        # checked answer from the same request.
+        if not self.has_verified_answer:
+            self.verification_status = status
+            self.verified_draft = None
+            self.verified_evidence_ids.clear()
+            self.verified_claims.clear()
 
-    def mark_verified(self, draft: str, evidence: DocumentRetrievedChunks) -> None:
-        self.verification_status = "verified"
+    def mark_verified(
+        self,
+        draft: str,
+        evidence: DocumentRetrievedChunks,
+        supported_claims: list[SupportedClaim] | None = None,
+    ) -> None:
+        self.verification_status = (
+            "partial_verified" if self.covers_question is False else "verified"
+        )
         self.verified_draft = draft
-        self.verified_evidence_ids = {chunk.chunk_id for chunk in evidence}
+        self.verified_claims.clear()
+
+        if supported_claims is None:
+            # Backward-compatible use by internal tests/direct callers; the
+            # production tool always supplies the judge's explicit mapping.
+            self.verified_evidence_ids = {
+                source.chunk_id for source in evidence
+                if source.chunk_id in self.retrieved
+                and source.chunk_id not in self.rejected_chunk_ids
+            }
+            return
+
+        cited: set[UUID] = set()
+        for mapping in supported_claims:
+            claim_ids: set[UUID] = set()
+            claim_page_ids: set[UUID] = set()
+            for number in mapping.evidence_numbers:
+                if not (1 <= number <= len(evidence)):
+                    continue
+                passage = evidence[number - 1]
+                if passage.chunk_id in self.retrieved:
+                    chunk = self.retrieved[passage.chunk_id]
+                    if (
+                        chunk.chunk_id not in self.rejected_chunk_ids
+                        and chunk.chunk_id not in self.pending_grade_ids
+                    ):
+                        claim_ids.add(chunk.chunk_id)
+                elif passage.page_id in self.pages_read:
+                    # A full-page quotation is not equivalent to any single
+                    # retrieved DB chunk, so record a page citation instead.
+                    claim_page_ids.add(passage.page_id)
+            if mapping.claim.strip() and (claim_ids or claim_page_ids):
+                self.verified_claims.append({
+                    "claim": mapping.claim,
+                    "chunk_ids": sorted(claim_ids, key=str),
+                    "page_ids": sorted(claim_page_ids, key=str),
+                })
+                cited.update(claim_ids)
+        # No valid attribution -> no sources in the HTTP response.
+        self.verified_evidence_ids = cited
 
     def verified_retrieved_chunks(self) -> DocumentRetrievedChunks:
         # Page reads use synthetic chunk IDs, so do not persist page IDs
@@ -57,6 +152,7 @@ class KnowledgeBaseContext:
             chunk for cid, chunk in self.retrieved.items()
             if cid in self.verified_evidence_ids
             and cid not in self.rejected_chunk_ids
+            and cid not in self.pending_grade_ids
         ]
 
 
@@ -98,9 +194,10 @@ class KnowledgeBaseContext:
     ) -> tuple[DocumentRetrievedChunks, list[str]]:
         """Trasforma gli id passati dall'LLM in chunk. Ritorna (chunk, id non validi).
 
-        Senza id (None o lista vuota) restituisce tutti i chunk non scartati dal
-        giudice. Se NESSUN id è valido (refusi, id inventati) si ripiega sugli
-        stessi: un errore di copiatura non deve far fallire la chiamata.
+        Un identificatore può essere il chunk_id, oppure il page_id di un
+        chunk già recuperato: in quel caso sono inclusi tutti i chunk della
+        pagina. Se NESSUN id è valido (refusi, id inventati), si ripiega
+        sui chunk non scartati; un refuso non blocca la valutazione.
         """
         if not chunk_ids:
             return self._usable_chunks(), []
@@ -109,11 +206,23 @@ class KnowledgeBaseContext:
         invalid: list[str] = []
         for raw_id in chunk_ids:
             parsed = _parse_uuid(raw_id)
-            chunk = self.retrieved.get(parsed) if parsed else None
-            if chunk is None:
+            if parsed is None:
                 invalid.append(str(raw_id))
-            elif chunk not in selected:
-                selected.append(chunk)
+                continue
+            matches = (
+                [self.retrieved[parsed]]
+                if parsed in self.retrieved
+                else [
+                    chunk for chunk in self.retrieved.values()
+                    if chunk.page_id == parsed
+                ]
+            )
+            if not matches:
+                invalid.append(str(raw_id))
+            else:
+                for chunk in matches:
+                    if chunk not in selected:
+                        selected.append(chunk)
 
         return (selected or self._usable_chunks()), invalid
 
@@ -126,36 +235,75 @@ class KnowledgeBaseContext:
         completare un chunk troncato, la verifica deve poterla vedere.
         Gli id possono essere chunk_id oppure id di pagine lette.
         """
-        pages = list(self.pages_read.values())
+        # Page reads are evidence only when they belong to a relevant,
+        # graded retrieved chunk. This prevents a rejected page from
+        # re-entering the grounding prompt via a synthetic page ID.
+        usable = [
+            c for c in self._usable_chunks()
+            if c.chunk_id not in self.pending_grade_ids
+        ]
+        accepted_pages = {c.page_id for c in usable}
+        pages = [
+            page for page_id, page in self.pages_read.items()
+            if page_id in accepted_pages
+            or (not self.search_attempted and not self.retrieved)
+        ]
         if not chunk_ids:
-            return self._usable_chunks() + pages, []
+            return usable + pages, []
 
         selected: DocumentRetrievedChunks = []
         invalid: list[str] = []
         for raw_id in chunk_ids:
             parsed = _parse_uuid(raw_id)
-            source = None
-            if parsed is not None:
-                source = self.retrieved.get(parsed) or self.pages_read.get(parsed)
-            if source is None or (source.chunk_id in self.rejected_chunk_ids and source.chunk_id in self.retrieved):
+            if parsed is None:
                 invalid.append(str(raw_id))
-            elif source not in selected:
-                selected.append(source)
+                continue
+            # Accept identifiers of retrieved pages as well as chunk UUIDs;
+            # this prevents the model from accidentally dropping evidence.
+            if parsed in self.retrieved:
+                matches = [self.retrieved[parsed]]
+            elif parsed in self.pages_read:
+                matches = [
+                    self.pages_read[parsed]
+                ] if self.pages_read[parsed] in pages else []
+            else:
+                matches = [
+                    chunk for chunk in self.retrieved.values()
+                    if chunk.page_id == parsed
+                ]
+            usable = [
+                source for source in matches
+                if not (
+                    source.chunk_id in self.retrieved
+                    and source.chunk_id in self.rejected_chunk_ids
+                )
+                and source.chunk_id not in self.pending_grade_ids
+            ]
+            if not usable:
+                invalid.append(str(raw_id))
+            else:
+                for source in usable:
+                    if source not in selected:
+                        selected.append(source)
 
         # Nessun id valido (refusi): si ripiega su tutti i chunk non scartati.
         selected_chunks = (
             [c for c in selected if c.chunk_id in self.retrieved]
             if selected
-            else self._usable_chunks()
+            else usable
         )
-        return [c for c in selected_chunks if c.chunk_id not in self.rejected_chunk_ids] + pages, invalid
+        return [
+            c for c in selected_chunks
+            if c.chunk_id not in self.rejected_chunk_ids
+            and c.chunk_id not in self.pending_grade_ids
+        ] + pages, invalid
 
 
 def ignored_ids_note(invalid_ids: list[str]) -> str:
-    """Avviso per l'LLM quando ha passato id che non sono chunk_id validi
-    (inventati, troncati, oppure id di pagina al posto dei chunk_id)."""
+    """Avvisa l'LLM quando un id non corrisponde a chunk o pagine viste."""
     return (
-        "Attenzione: ignorati perché non sono `chunk_id` validi dei risultati di "
-        f"ricerca: {', '.join(invalid_ids)}. Servono i `chunk_id`, non gli id pagina. "
+        "Attenzione: ignorati identificatori non presenti nei risultati di "
+        f"ricerca: {', '.join(invalid_ids)}. Sono accettati `chunk_id` e "
+        "`page_id` delle pagine con chunk già recuperati. "
         "Se nessun id era valido, ho usato tutti i chunk recuperati."
     )
