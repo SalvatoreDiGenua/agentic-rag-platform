@@ -148,7 +148,7 @@ def test_failed_grounding_is_revised_into_supported_partial_answer():
     verified_drafts = []
 
     def check(messages):
-        answer = messages[1][1].split("Bozza di risposta:\\n", 1)[1].split("\\n\\nPassaggi:", 1)[0]
+        answer = messages[1][1].split("Bozza di risposta:\n", 1)[1].split("\n\nPassaggi:", 1)[0]
         verified_drafts.append(answer)
         if answer == draft:
             return GroundingVerdict(
