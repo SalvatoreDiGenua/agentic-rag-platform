@@ -1,4 +1,5 @@
 from uuid import UUID
+from pydantic import BaseModel, Field
 
 from ..models.document import (
     DocumentPageDetails,
@@ -12,6 +13,13 @@ from .reranker import RerankerService
 # Con il reranker si recuperano più candidati del necessario e poi si tengono
 # i migliori `top_k` secondo il cross-encoder.
 RERANK_CANDIDATE_FACTOR = 2
+
+
+class RetrievalOptions(BaseModel):
+    top_k: int = Field(default=10, ge=1, le=50)
+    score_threshold: float = Field(default=0.5, ge=-1, le=1)
+    rerank: bool = False
+
 
 
 class RetrievalService:
@@ -33,6 +41,8 @@ class RetrievalService:
         score_threshold: float = 0.5,
         rerank: bool = False,
     ) -> DocumentRetrievedChunks:
+        options = RetrievalOptions(top_k=top_k, score_threshold=score_threshold, rerank=rerank)
+        top_k, score_threshold, rerank = options.top_k, options.score_threshold, options.rerank
         embedding = self.embedding_service.embed(query)
 
         use_reranker = rerank and self.reranker_service is not None

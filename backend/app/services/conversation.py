@@ -11,6 +11,7 @@ from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ..repositories.conversation.repository import ConversationRepository
 from ..agents.context import KnowledgeBaseContext
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from ..agents.middleware.grounding_guard import evaluate_final_answer
 from loguru import logger
 
 
@@ -74,17 +75,39 @@ class ConversationService:
         )
         messages = self._map_messages_to_langchain(conversation_messages)
 
-        agent_result = self.agent.invoke({"messages": messages})
+        try:
+            agent_result = self.agent.invoke({"messages": messages})
+        except Exception:
+            logger.exception("Agent invocation failed for conversation {}", conversation_id)
+            raise
         self._log_agent_steps(agent_result["messages"])
         assistant_content, resources = self._extract_agent_response(
             agent_result["messages"]
         )
-        # Se il giudice (grade_retrieved_chunks) ha scartato dei chunk, non
-        # vanno mostrati come fonti della risposta.
-        rejected_ids = self.agent.context.rejected_chunk_ids
-        resources = [
-            resource for resource in resources if resource.chunk_id not in rejected_ids
-        ]
+        context = self.agent.context
+        if context.retrieved or context.pages_read:
+            verdict = evaluate_final_answer(agent_result["messages"], str(assistant_content))
+            if verdict != "ok" or context.verified_draft != assistant_content:
+                logger.warning(
+                    "Rejected unverified answer for conversation {}: {}",
+                    conversation_id, verdict,
+                )
+                assistant_content = (
+                    "Non posso fornire una risposta verificata sulla base dei "
+                    "documenti disponibili. Riformula la domanda o riprova."
+                )
+                resources = []
+            else:
+                # These are the actual chunks presented for verification;
+                # page reads are not persisted as synthetic chunk IDs.
+                resources = context.verified_retrieved_chunks()
+        else:
+            # No knowledge-base search: greeting, small talk, or isolated
+            # scripted tests using artifacts directly.
+            resources = [
+                resource for resource in resources
+                if resource.chunk_id not in context.rejected_chunk_ids
+            ]
 
         assistant_message = self.add_message(
             conversation_id=conversation_id,
@@ -98,8 +121,12 @@ class ConversationService:
     def delete(self, conversation_id: UUID) -> bool:
         return self.repository.delete(conversation_id=conversation_id)
 
-    def exsist(self, conversation_id: UUID) -> bool:
+    def exists(self, conversation_id: UUID) -> bool:
         return self.repository.exists(conversation_id=conversation_id)
+
+    def exsist(self, conversation_id: UUID) -> bool:
+        """Deprecated spelling, kept for compatibility with older callers."""
+        return self.exists(conversation_id)
 
     def _extract_agent_response(
         self,
