@@ -98,6 +98,15 @@ class ConversationService:
             )
         if context.search_attempted or context.retrieved or context.pages_read:
             verdict = evaluate_final_answer(agent_result["messages"], str(assistant_content))
+            if (
+                verdict == "changed"
+                and context.verification_status == "verified"
+                and context.verified_draft
+            ):
+                # The last successful check protects this exact text, even
+                # if the model later rewrote the final answer unsafely.
+                assistant_content = context.verified_draft
+                verdict = evaluate_final_answer(agent_result["messages"], assistant_content)
             recovered_draft = (
                 no_final_answer
                 and context.verification_status == "verified"
