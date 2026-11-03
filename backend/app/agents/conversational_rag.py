@@ -14,7 +14,7 @@ from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
 from .context import KnowledgeBaseContext
 from .middleware.answer_language import answer_language_reminder
-from .middleware.grounding_guard import grounding_guard
+from .middleware.grounding_guard import grounding_guard, finalize_grounded_response
 from .prompts import CONVERSATION_SYSTEM_PROMPT
 from .tools.check_answer_grounding import check_answer_grounding
 from .tools.grade_retrieved_chunks import grade_retrieved_chunks
@@ -46,6 +46,7 @@ def build_conversation_agent(model: BaseChatModel):
         ],
         middleware=[
             answer_language_reminder,
+            finalize_grounded_response,
             grounding_guard,
             ModelCallLimitMiddleware(
                 run_limit=MAX_MODEL_CALLS_PER_RUN, exit_behavior="end"

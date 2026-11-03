@@ -99,6 +99,18 @@ def grade_retrieved_chunks(
         covers_question=grade.covers_question,
         missing_aspects=grade.missing_aspects,
     )
+    if relevant and not grade.covers_question:
+        if context.search_count >= context.max_searches:
+            message += (
+                "\nBudget di ricerca esaurito: NON fare altri tool di ricerca. "
+                "Prepara una risposta PARZIALE dai passaggi rilevanti e "
+                "sottoponila a grounding."
+            )
+        else:
+            message += (
+                "\nPuoi comunque rispondere PARZIALMENTE con le informazioni "
+                "rilevanti già recuperate; una ricerca mirata è facoltativa."
+            )
     if invalid_ids:
         message += "\n" + ignored_ids_note(invalid_ids)
     return message

@@ -11,7 +11,6 @@ from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ..repositories.conversation.repository import ConversationRepository
 from ..agents.context import KnowledgeBaseContext
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from ..agents.middleware.grounding_guard import evaluate_final_answer
 from loguru import logger
 
 
@@ -85,61 +84,52 @@ class ConversationService:
             agent_result["messages"]
         )
         context = self.agent.context
-        # A checked draft is safe to reuse if the model ran out of calls
-        # immediately after a successful grounding check.
-        no_final_answer = not str(assistant_content).strip()
-        if no_final_answer and context.verification_status == "verified":
-            assistant_content = context.verified_draft or ""
-        if not str(assistant_content).strip():
-            context.mark_verification_failed("empty_response")
-            assistant_content = (
-                "Non sono riuscito a completare una risposta verificabile. "
-                "Prova con una domanda piu specifica."
-            )
         if context.search_attempted or context.retrieved or context.pages_read:
-            verdict = evaluate_final_answer(agent_result["messages"], str(assistant_content))
-            if (
-                verdict == "changed"
-                and context.verification_status == "verified"
-                and context.verified_draft
-            ):
-                # The last successful check protects this exact text, even
-                # if the model later rewrote the final answer unsafely.
+            if context.has_verified_answer and context.verified_draft:
+                # A positive grounding check is authoritative for this turn.
+                # Return the exact checked text even if the agent hit a limit
+                # or generated a different ending afterwards.
                 assistant_content = context.verified_draft
-                verdict = evaluate_final_answer(agent_result["messages"], assistant_content)
-            recovered_draft = (
-                no_final_answer
-                and context.verification_status == "verified"
-                and context.verified_draft == assistant_content
-                and verdict == "missing"
-            )
-            if (verdict != "ok" and not recovered_draft) or (
-                context.verified_draft != assistant_content
-            ):
-                logger.warning(
-                    "Rejected unverified answer for conversation {}: {}",
-                    conversation_id, verdict,
-                )
-                if context.verification_status == "verified":
-                    context.mark_verification_failed("final_mismatch")
-                elif context.verification_status == "not_required":
-                    context.mark_verification_failed("missing")
-                assistant_content = (
-                    "Non posso fornire una risposta verificata sulla base dei "
-                    "documenti disponibili. Riformula la domanda o riprova."
-                )
-                resources = []
-            else:
-                # These are the actual chunks presented for verification;
-                # page reads are not persisted as synthetic chunk IDs.
                 resources = context.verified_retrieved_chunks()
+            else:
+                resources = []
+                if context.verification_status in ("not_required", "missing", "missing_evidence"):
+                    usable, _ = context.resolve(None)
+                    context.verification_status = (
+                        "insufficient_evidence" if not usable else "missing"
+                    )
+                elif context.verification_status in ("failed",):
+                    context.verification_status = "grounding_failed"
+                if context.verification_status == "insufficient_evidence":
+                    assistant_content = (
+                        "Non ho trovato informazioni documentali sufficienti per "
+                        "rispondere. Prova una ricerca più specifica."
+                    )
+                elif context.verification_status == "execution_limit_reached":
+                    assistant_content = (
+                        "Non sono riuscito a completare la verifica entro "
+                        "il limite di esecuzione. Riprova più tardi."
+                    )
+                else:
+                    assistant_content = (
+                        "Non posso fornire una risposta verificata sulla base dei "
+                        "documenti disponibili. Riformula la domanda o riprova."
+                    )
+                logger.warning(
+                    "Rejected document answer for conversation {} (status={}, checks={}, searches={})",
+                    conversation_id,
+                    context.verification_status,
+                    context.grounding_checks,
+                    context.search_count,
+                )
         else:
-            # No knowledge-base search: greeting, small talk, or isolated
-            # scripted tests using artifacts directly.
             resources = [
                 resource for resource in resources
                 if resource.chunk_id not in context.rejected_chunk_ids
             ]
+            if not str(assistant_content).strip():
+                context.mark_verification_failed("empty_response")
+                assistant_content = "Non sono riuscito a completare una risposta. Riprova."
 
         assistant_message = self.add_message(
             conversation_id=conversation_id,

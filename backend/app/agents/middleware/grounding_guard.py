@@ -1,6 +1,6 @@
 from typing import Any, Literal
 from langchain.agents import AgentState
-from langchain.agents.middleware import after_model
+from langchain.agents.middleware import after_model, before_model
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langgraph.runtime import Runtime
 from loguru import logger
@@ -90,6 +90,44 @@ def is_guard_message(message: AnyMessage) -> bool:
         isinstance(message, HumanMessage)
         and message.additional_kwargs.get("source") == GUARD_SOURCE
     )
+
+
+@before_model(can_jump_to=["end"], name="GroundingFinalizer")
+def finalize_grounded_response(
+    state: AgentState, runtime: Runtime[KnowledgeBaseContext]
+) -> dict[str, Any] | None:
+    """End the agent as soon as the grounding tool has finished.
+
+    A positively checked draft is returned verbatim, with zero additional
+    model calls. Two negative checks terminate with an explicit failure.
+    """
+    messages: list[AnyMessage] = state["messages"]
+    if not messages:
+        return None
+    last = messages[-1]
+    if not isinstance(last, ToolMessage) or last.name != CHECK_TOOL_NAME:
+        return None
+
+    context = runtime.context
+    if context.has_verified_answer and str(last.content).startswith("Bozza VERIFICATA"):
+        return {
+            "messages": [AIMessage(content=context.verified_draft or "")],
+            "jump_to": "end",
+        }
+
+    if (context.grounding_checks >= context.max_grounding_checks
+            and not context.has_verified_answer):
+        logger.warning("grounding_guard: two checks failed, ending without further calls")
+        return {
+            "messages": [
+                AIMessage(content=(
+                    "Non posso fornire una risposta verificata sulla base dei "
+                    "documenti disponibili. Riformula la domanda o riprova."
+                ))
+            ],
+            "jump_to": "end",
+        }
+    return None
 
 
 @after_model(can_jump_to=["model"], name="GroundingGuard")

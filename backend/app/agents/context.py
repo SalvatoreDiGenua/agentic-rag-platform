@@ -39,6 +39,8 @@ class KnowledgeBaseContext:
     verified_evidence_ids: set[UUID] = field(default_factory=set)
     verification_status: str = "not_required"
     search_attempted: bool = False
+    search_count: int = 0
+    max_searches: int = 2
     # Per-request budgeting and recovery; never shared between conversations.
     grounding_checks: int = 0
     max_grounding_checks: int = 2
@@ -49,8 +51,14 @@ class KnowledgeBaseContext:
 
     @property
     def has_verified_answer(self) -> bool:
-        return bool(self.verified_draft) and self.verification_status in (
-            "verified", "partial_verified"
+        return (
+            bool(self.verified_draft)
+            and self.verification_status in ("verified", "partial_verified")
+            and not any(
+                cid in self.rejected_chunk_ids
+                for cid in self.verified_evidence_ids
+                if cid in self.retrieved
+            )
         )
 
     def record_coverage(self, *, covers_question: bool, missing_aspects: list[str]) -> None:

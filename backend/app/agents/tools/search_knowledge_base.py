@@ -94,6 +94,13 @@ def search_knowledge_base(
             "le affermazioni contestate e usa il tentativo di verifica rimasto.",
             [],
         )
+    if context.search_count >= context.max_searches:
+        return (
+            "Budget di ricerche esaurito. Usa i chunk già disponibili per "
+            "una risposta PARZIALE verificata, senza ripetere query.",
+            [],
+        )
+    context.search_count += 1
     search_config = get_search_config(depth_search)
 
     retrieved: DocumentRetrievedChunks = context.retrieval_service.retrieve(
