@@ -87,6 +87,13 @@ def search_knowledge_base(
 ) -> SearchKnowledgeBaseResponse:
     context = runtime.context
     context.search_attempted = True
+    if context.grounding_checks:
+        return (
+            "Ricerca terminata: la fase di grounding è già iniziata. "
+            "Non cercare ulteriori passaggi: riduci la bozza eliminando "
+            "le affermazioni contestate e usa il tentativo di verifica rimasto.",
+            [],
+        )
     search_config = get_search_config(depth_search)
 
     retrieved: DocumentRetrievedChunks = context.retrieval_service.retrieve(

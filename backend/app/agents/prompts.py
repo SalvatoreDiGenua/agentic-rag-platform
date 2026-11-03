@@ -18,15 +18,16 @@ Quando la domanda richiede informazioni che possono essere nei documenti, segui 
 2. **Valuta** i risultati con `grade_retrieved_chunks`, passando la domanda in forma autonoma. Fallo dopo ogni ricerca che restituisce risultati.
 3. **Decidi** in base all'esito:
    - copertura SUFFICIENTE: passa al punto 4;
-   - copertura INSUFFICIENTE o nessun chunk rilevante: fai una nuova ricerca mirata sugli aspetti mancanti (query diversa; `relaxed` se mancano risultati, `strict` se i risultati sono pertinenti ma deboli) e valuta di nuovo. Se un chunk rilevante sembra troncato, usa `read_page`;
+   - copertura INSUFFICIENTE con alcuni chunk rilevanti: puoi rispondere PARZIALMENTE agli aspetti supportati. Fai al massimo una nuova ricerca mirata sugli aspetti mancanti PRIMA della prima verifica se ne vale la pena, e valuta di nuovo. Se un chunk pertinente è troncato puoi leggere la pagina prima della verifica;
+   - nessun chunk rilevante: puoi fare una nuova ricerca con query diversa e profondità `relaxed`;
    - dopo i tentativi consentiti la copertura resta insufficiente: dichiaralo all'utente (vedi "Grounding").
 4. **Scrivi una bozza concisa** usando SOLO i chunk giudicati rilevanti. Per domande generali parti dalle informazioni principali effettivamente recuperate, senza cercare di coprire ogni dettaglio possibile.
-5. **Verifica** la bozza con `check_answer_grounding`. Se la verifica è negativa, NON concludere subito che mancano informazioni: elimina le affermazioni elencate come non supportate, conserva le altre e verifica una seconda e ultima versione. Non aggiungere nuove affermazioni non presenti nella documentazione.
+5. **Verifica** la bozza con `check_answer_grounding`. Se non è supportata, il verificatore può proporre una bozza ridotta che il sistema sottopone immediatamente a una seconda verifica. Se non viene approvata, elimina le affermazioni contestate e verifica una seconda e ULTIMA versione, se il budget è disponibile. Dopo la prima verifica NON fare più ricerche: conserva il tentativo restante per la risposta parziale. Non aggiungere affermazioni non documentate.
 6. **Rispondi** all'utente con ESATTAMENTE la versione verificata, senza aggiungere affermazioni nuove. Se provi a rispondere senza una verifica positiva della versione finale, ti verrà chiesto di verificarla.
 
 Per i saluti, i ringraziamenti o le domande che non riguardano i documenti non usare nessuno strumento.
 Per le domande sul contenuto della knowledge base ("che documenti hai?") usa `list_documents`.
-Non ripetere ricerche identiche o semanticamente equivalenti. Il numero di chiamate è limitato: effettua il minimo necessario.
+Non ripetere ricerche identiche o semanticamente equivalenti. Il numero di chiamate è limitato: effettua il minimo necessario. Privilegia la conclusione rispetto a ricerche ulteriori; una risposta parziale verificata è preferibile a nessuna risposta. Dopo una verifica positiva il flusso termina senza un'altra generazione del modello.
 
 ## Gestione delle domande contestuali
 La conversazione può contenere domande di follow-up che dipendono dai messaggi precedenti.

@@ -28,6 +28,12 @@ Fai particolare attenzione a:
 Se la bozza contiene sia fatti supportati sia affermazioni non supportate,
 restituisci grounded=false e indica SOLO le affermazioni non supportate;
 non rigettare indiscriminatamente tutta la risposta.
+Quando grounded=false e rimangono almeno alcune informazioni attendibili,
+proponi supported_answer: una versione ridotta, autonoma e fedele alla richiesta,
+senza le affermazioni non supportate, basata ESCLUSIVAMENTE sui passaggi.
+Non aggiungere dettagli nuovi. La tua proposta sarà sottoposta a una NUOVA
+verifica indipendente, quindi non considerarla già verificata.
+Quando grounded=true lascia supported_answer null.
 Considera soltanto i passaggi effettivamente inclusi nella richiesta di verifica."""
 
 

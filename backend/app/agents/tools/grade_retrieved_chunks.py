@@ -85,6 +85,10 @@ def grade_retrieved_chunks(
         )
 
     relevant = [chunks[n - 1] for n in grade.relevant_chunk_numbers]
+    context.record_coverage(
+        covers_question=grade.covers_question,
+        missing_aspects=grade.missing_aspects,
+    )
     rejected = [c for c in chunks if c not in relevant]
     context.rejected_chunk_ids.update(c.chunk_id for c in rejected)
     context.rejected_chunk_ids.difference_update(c.chunk_id for c in relevant)

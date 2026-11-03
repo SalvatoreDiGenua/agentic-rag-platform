@@ -39,14 +39,37 @@ class KnowledgeBaseContext:
     verified_evidence_ids: set[UUID] = field(default_factory=set)
     verification_status: str = "not_required"
     search_attempted: bool = False
+    # Per-request budgeting and recovery; never shared between conversations.
+    grounding_checks: int = 0
+    max_grounding_checks: int = 2
+    covers_question: bool | None = None
+    missing_aspects: list[str] = field(default_factory=list)
+    last_unsupported_claims: list[str] = field(default_factory=list)
+    last_failed_draft: str | None = None
+
+    @property
+    def has_verified_answer(self) -> bool:
+        return bool(self.verified_draft) and self.verification_status in (
+            "verified", "partial_verified"
+        )
+
+    def record_coverage(self, *, covers_question: bool, missing_aspects: list[str]) -> None:
+        self.covers_question = covers_question
+        self.missing_aspects = list(missing_aspects)
+
 
     def mark_verification_failed(self, status: str = "failed") -> None:
-        self.verification_status = status
-        self.verified_draft = None
-        self.verified_evidence_ids.clear()
+        # A later rejected draft must not discard an earlier positively
+        # checked answer from the same request.
+        if not self.has_verified_answer:
+            self.verification_status = status
+            self.verified_draft = None
+            self.verified_evidence_ids.clear()
 
     def mark_verified(self, draft: str, evidence: DocumentRetrievedChunks) -> None:
-        self.verification_status = "verified"
+        self.verification_status = (
+            "partial_verified" if self.covers_question is False else "verified"
+        )
         self.verified_draft = draft
         self.verified_evidence_ids = {chunk.chunk_id for chunk in evidence}
 
