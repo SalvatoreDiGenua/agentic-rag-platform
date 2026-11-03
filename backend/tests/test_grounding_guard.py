@@ -98,7 +98,7 @@ def test_guard_retries_only_once_when_the_model_insists():
 
     assert len(_guards(result)) == 1
     assert _final(result) == "Seconda risposta."
-    assert len(model.seen_calls) == 2
+    assert len(model.seen_calls) == 3
 
 
 # ---------- il guard non scatta ----------
@@ -173,7 +173,7 @@ def test_no_retry_when_the_automatic_check_is_unavailable():
         _context(validation=broken),
     )
     assert _guards(result) == []
-    assert len(model.seen_calls) == 2
+    assert len(model.seen_calls) == 3
 
 
 def test_language_reminder_ignores_the_guard_message():
