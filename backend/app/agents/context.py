@@ -35,6 +35,29 @@ class KnowledgeBaseContext:
     retrieved: dict[UUID, DocumentRetrievedChunk] = field(default_factory=dict)
     pages_read: dict[UUID, DocumentRetrievedChunk] = field(default_factory=dict)
     rejected_chunk_ids: set[UUID] = field(default_factory=set)
+    verified_draft: str | None = None
+    verified_evidence_ids: set[UUID] = field(default_factory=set)
+    verification_status: str = "not_required"
+
+    def mark_verification_failed(self, status: str = "failed") -> None:
+        self.verification_status = status
+        self.verified_draft = None
+        self.verified_evidence_ids.clear()
+
+    def mark_verified(self, draft: str, evidence: DocumentRetrievedChunks) -> None:
+        self.verification_status = "verified"
+        self.verified_draft = draft
+        self.verified_evidence_ids = {chunk.chunk_id for chunk in evidence}
+
+    def verified_retrieved_chunks(self) -> DocumentRetrievedChunks:
+        # Page reads use synthetic chunk IDs, so do not persist page IDs
+        # into the conversation_message_chunks foreign key.
+        return [
+            chunk for cid, chunk in self.retrieved.items()
+            if cid in self.verified_evidence_ids
+            and cid not in self.rejected_chunk_ids
+        ]
+
 
     def register(
         self, chunks: DocumentRetrievedChunks
@@ -88,7 +111,7 @@ class KnowledgeBaseContext:
             chunk = self.retrieved.get(parsed) if parsed else None
             if chunk is None:
                 invalid.append(str(raw_id))
-            elif chunk not in selected:
+            elif chunk.chunk_id not in self.rejected_chunk_ids and chunk not in selected:
                 selected.append(chunk)
 
         return (selected or self._usable_chunks()), invalid
@@ -113,7 +136,7 @@ class KnowledgeBaseContext:
             source = None
             if parsed is not None:
                 source = self.retrieved.get(parsed) or self.pages_read.get(parsed)
-            if source is None:
+            if source is None or (source.chunk_id in self.rejected_chunk_ids and source.chunk_id in self.retrieved):
                 invalid.append(str(raw_id))
             elif source not in selected:
                 selected.append(source)
@@ -124,7 +147,7 @@ class KnowledgeBaseContext:
             if selected
             else self._usable_chunks()
         )
-        return selected_chunks + pages, invalid
+        return [c for c in selected_chunks if c.chunk_id not in self.rejected_chunk_ids] + pages, invalid
 
 
 def ignored_ids_note(invalid_ids: list[str]) -> str:
