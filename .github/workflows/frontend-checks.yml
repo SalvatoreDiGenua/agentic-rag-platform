@@ -22,6 +22,9 @@ jobs:
       - name: Build
         run: npm run build
       - name: Test
-        run: npm test -- --watch=false
+        run: |
+          npm install --no-save jsdom
+          npm test -- --watch=false
       - name: Lint
+        if: always()
         run: npm run lint
