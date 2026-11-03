@@ -48,15 +48,15 @@ def build_conversation_agent(model: BaseChatModel):
             answer_language_reminder,
             finalize_grounded_response,
             grounding_guard,
-            ModelCallLimitMiddleware(
-                run_limit=MAX_MODEL_CALLS_PER_RUN, exit_behavior="end"
-            ),
-            *[
-                ToolCallLimitMiddleware(
-                    tool_name=tool_name, run_limit=limit, exit_behavior="continue"
-                )
-                for tool_name, limit in TOOL_RUN_LIMITS.items()
-            ],
+            # ModelCallLimitMiddleware(
+            #     run_limit=MAX_MODEL_CALLS_PER_RUN, exit_behavior="end"
+            # ),
+            # *[
+            #     ToolCallLimitMiddleware(
+            #         tool_name=tool_name, run_limit=limit, exit_behavior="continue"
+            #     )
+            #     for tool_name, limit in TOOL_RUN_LIMITS.items()
+            # ],
         ],
         context_schema=KnowledgeBaseContext,
         system_prompt=CONVERSATION_SYSTEM_PROMPT,
