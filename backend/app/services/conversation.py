@@ -85,9 +85,28 @@ class ConversationService:
             agent_result["messages"]
         )
         context = self.agent.context
+        # A checked draft is safe to reuse if the model ran out of calls
+        # immediately after a successful grounding check.
+        no_final_answer = not str(assistant_content).strip()
+        if no_final_answer and context.verification_status == "verified":
+            assistant_content = context.verified_draft or ""
+        if not str(assistant_content).strip():
+            context.mark_verification_failed("empty_response")
+            assistant_content = (
+                "Non sono riuscito a completare una risposta verificabile. "
+                "Prova con una domanda piu specifica."
+            )
         if context.search_attempted or context.retrieved or context.pages_read:
             verdict = evaluate_final_answer(agent_result["messages"], str(assistant_content))
-            if verdict != "ok" or context.verified_draft != assistant_content:
+            recovered_draft = (
+                no_final_answer
+                and context.verification_status == "verified"
+                and context.verified_draft == assistant_content
+                and verdict == "missing"
+            )
+            if (verdict != "ok" and not recovered_draft) or (
+                context.verified_draft != assistant_content
+            ):
                 logger.warning(
                     "Rejected unverified answer for conversation {}: {}",
                     conversation_id, verdict,
