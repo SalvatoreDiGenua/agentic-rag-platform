@@ -151,7 +151,7 @@ def test_empty_search_cannot_return_unsupported_answer():
 
     _, assistant = service.add_message_with_agent(conversation_id, "Qual è il preavviso?")
 
-    assert context.verification_status == "missing"
+    assert context.verification_status == "insufficient_evidence"
     assert assistant.resources == []
     assert "Non posso fornire una risposta verificata" in assistant.content
 
@@ -231,3 +231,41 @@ def test_service_uses_verified_draft_when_final_answer_changes():
     assert assistant.content == draft
     assert context.verification_status == "verified"
     assert [r.chunk_id for r in assistant.resources] == [chunk.chunk_id]
+
+
+def test_partial_verified_answer_and_resources_are_saved_without_rewriting():
+    conversation_id = uuid4()
+    evidence = make_chunk("Unix has a hierarchical file system.", 0.9)
+    context = make_context()
+    context.register([evidence])
+    context.record_coverage(covers_question=False, missing_aspects=["permessi"])
+    context.mark_verified("Unix usa cartelle gerarchiche.", [evidence])
+    service = ConversationService(
+        repository=FakeConversationRepository(),
+        agent=AgentRuntime(agent=FakeAgent([AIMessage(content="Testo NON verificato")]), context=context),
+    )
+
+    _, assistant = service.add_message_with_agent(conversation_id, "filesystem unix")
+
+    assert assistant.content == "Unix usa cartelle gerarchiche."
+    assert context.verification_status == "partial_verified"
+    assert [r.chunk_id for r in assistant.resources] == [evidence.chunk_id]
+
+
+def test_negative_grounding_is_not_confused_with_missing_evidence():
+    conversation_id = uuid4()
+    evidence = make_chunk("UNIX has directories.", 0.9)
+    context = make_context()
+    context.register([evidence])
+    context.grounding_checks = 2
+    context.mark_verification_failed("grounding_failed")
+    service = ConversationService(
+        repository=FakeConversationRepository(),
+        agent=AgentRuntime(agent=FakeAgent([AIMessage(content="bozza non verificata")]), context=context),
+    )
+
+    _, assistant = service.add_message_with_agent(conversation_id, "filesystem unix")
+
+    assert context.verification_status == "grounding_failed"
+    assert assistant.resources == []
+    assert "Non posso fornire una risposta verificata" in assistant.content

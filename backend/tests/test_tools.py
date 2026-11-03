@@ -440,3 +440,85 @@ def test_grade_with_only_invalid_ids_falls_back_to_all_chunks():
 
     assert f"Chunk rilevanti: {chunk.chunk_id}" in message
     assert "id-sbagliato" in message
+
+
+def test_rejected_draft_may_be_salvaged_only_after_second_positive_check():
+    from langchain_core.runnables import RunnableLambda
+    from app.services.validation import ValidationService
+
+    chunk = make_chunk("UNIX has a hierarchical file system.", 0.91)
+    submitted = "UNIX ha directory gerarchiche e fa cose inventate."
+    reduced = "UNIX ha directory gerarchiche."
+    calls = []
+
+    def check(messages):
+        answer = messages[1][1]
+        calls.append(answer)
+        return (
+            GroundingVerdict(
+                grounded=False,
+                unsupported_claims=["fa cose inventate"],
+                supported_answer=reduced,
+            )
+            if submitted in answer
+            else GroundingVerdict(grounded=True, unsupported_claims=[])
+        )
+
+    validation = ValidationService(RunnableLambda(lambda _: None), RunnableLambda(check))
+    context = _context_with_chunks(validation, chunk)
+    context.record_coverage(covers_question=False, missing_aspects=["altro"])
+
+    message = check_answer_grounding.func(
+        draft_answer=submitted, runtime=runtime_for(context)
+    )
+
+    assert len(calls) == 2
+    assert "VERIFICATA (ridotta)" in message
+    assert context.verification_status == "partial_verified"
+    assert context.verified_draft == reduced
+    assert context.grounding_checks == 2
+
+
+def test_unverified_supported_answer_is_never_exposed_as_verified():
+    from langchain_core.runnables import RunnableLambda
+    from app.services.validation import ValidationService
+
+    chunk = make_chunk("UNIX uses hierarchical directories.", 0.9)
+    submitted = "The Unix filesystem has imaginary unicorn files."
+    proposed = "UNIX has other undocumented details."
+    runs = []
+
+    def always_fail(messages):
+        runs.append(messages)
+        return GroundingVerdict(
+            grounded=False, unsupported_claims=["not supported"],
+            supported_answer=proposed,
+        )
+
+    context = _context_with_chunks(
+        ValidationService(RunnableLambda(lambda _: None), RunnableLambda(always_fail)),
+        chunk,
+    )
+    message = check_answer_grounding.func(
+        draft_answer=submitted, runtime=runtime_for(context)
+    )
+
+    assert len(runs) == 2
+    assert context.verified_draft is None
+    assert context.verification_status == "grounding_failed"
+    assert "NON verificata" in message
+    assert "budget di verifica è esaurito" in message
+
+
+def test_page_read_is_not_allowed_after_grounding_has_started():
+    page_id = uuid4()
+    retrieval = FakeRetrievalService(pages={
+        page_id: page_details(page_id, "Testo che potrebbe cambiare il giudizio.")
+    })
+    context = make_context(retrieval)
+    context.grounding_checks = 1
+
+    answer = read_page.func(page_id=str(page_id), runtime=runtime_for(context))
+
+    assert "fase di verifica" in answer
+    assert context.pages_read == {}
