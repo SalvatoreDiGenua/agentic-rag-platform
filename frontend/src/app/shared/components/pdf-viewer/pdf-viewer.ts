@@ -108,10 +108,18 @@ export class PdfViewer {
     // Restrict to the cited page: the same phrase might appear elsewhere.
     // The backend currently has no PDF coordinates (bounding_regions=[]),
     // so text search is the accurate, non-destructive fallback.
-    const applied = this.pdfViewerService.find(terms.join('\n'), {
-      highlightAll: true,
-      matchCase: false,
-    });
+    const applied = this.pdfViewerService.find(
+      terms.length === 1 ? terms[0] : terms,
+      {
+        highlightAll: true,
+        findMultiple: terms.length > 1,
+        matchCase: false,
+        matchDiacritics: false,
+        // The dialog already navigates to the cited page. Searching a
+        // repeated phrase must not jump to another page in the document.
+        dontScrollIntoView: true,
+      },
+    );
 
     if (applied) this.lastSearchKey = key;
   }
