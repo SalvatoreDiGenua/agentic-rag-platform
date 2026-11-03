@@ -111,6 +111,7 @@ def search_knowledge_base(
     )
     resources = deduplicate_chunks(retrieved)
     new_resources, already_seen = context.register(resources)
+    context.require_grading(new_resources)
 
     if not resources:
         content = (

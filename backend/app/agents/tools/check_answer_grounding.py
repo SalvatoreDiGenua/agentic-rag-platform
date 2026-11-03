@@ -12,7 +12,8 @@ class CheckAnswerGroundingRequest(BaseModel):
     chunk_ids: list[str] | None = Field(
         default=None,
         description="Id dei chunk su cui si basa la bozza. Se omesso (consigliato), "
-        "si usano tutti i chunk recuperati e non scartati.",
+        "si usano soltanto passaggi valutati come rilevanti, "
+        "mai risultati della ricerca ancora non classificati.",
     )
 
 
@@ -51,6 +52,15 @@ def check_answer_grounding(
             "una risposta non verificata. Concludi senza aggiungere fatti."
         )
 
+    if context.has_pending_grading:
+        return (
+            "Grounding BLOCCATO: ci sono risultati di ricerca non ancora "
+            "valutati. Chiama prima grade_retrieved_chunks con la domanda "
+            "autonoma, preferibilmente SENZA chunk_ids: il tool includerà "
+            "tutti i nuovi passaggi, anche quelli di una ricerca relaxed. "
+            "Questa richiesta NON ha consumato il budget di grounding."
+        )
+
     chunks, invalid_ids = context.resolve_evidence(chunk_ids)
     context.mark_verification_failed("missing_evidence")
 
@@ -74,7 +84,7 @@ def check_answer_grounding(
         )
 
     if verdict.grounded:
-        context.mark_verified(draft_answer, chunks)
+        context.mark_verified(draft_answer, chunks, verdict.supported_claims)
         message = (
             "Bozza VERIFICATA: ogni affermazione è supportata dai chunk. "
             "Rispondi con questa versione, senza aggiungere affermazioni nuove."
@@ -97,7 +107,7 @@ def check_answer_grounding(
                 context.mark_verification_failed("unavailable")
             else:
                 if second.grounded:
-                    context.mark_verified(candidate, chunks)
+                    context.mark_verified(candidate, chunks, second.supported_claims)
                     message = (
                         "Bozza VERIFICATA (ridotta): le affermazioni non supportate "
                         "sono state eliminate. Rispondi ESATTAMENTE con la bozza "

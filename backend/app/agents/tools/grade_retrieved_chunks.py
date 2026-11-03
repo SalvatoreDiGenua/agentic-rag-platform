@@ -70,6 +70,12 @@ def grade_retrieved_chunks(
 ) -> str:
     context = runtime.context
     chunks, invalid_ids = context.resolve(chunk_ids)
+    # The model may give only a subset of IDs; always include ALL pending
+    # results so it cannot skip grading unrelated relaxed-search matches.
+    for chunk_id in context.pending_grade_ids:
+        chunk = context.retrieved[chunk_id]
+        if chunk not in chunks:
+            chunks.append(chunk)
 
     if not chunks:
         detail = f" Id non validi: {', '.join(invalid_ids)}." if invalid_ids else ""
@@ -86,6 +92,7 @@ def grade_retrieved_chunks(
         )
 
     relevant = [chunks[n - 1] for n in grade.relevant_chunk_numbers]
+    context.mark_graded(chunks)
     context.record_coverage(
         covers_question=grade.covers_question,
         missing_aspects=grade.missing_aspects,

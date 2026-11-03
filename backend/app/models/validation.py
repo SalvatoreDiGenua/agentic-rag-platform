@@ -1,6 +1,18 @@
 from pydantic import BaseModel, Field
 
 
+class SupportedClaim(BaseModel):
+    """An answer claim with 1-based supporting passage numbers from the judge."""
+
+    claim: str = Field(description="Single factual claim from the verified answer.")
+    evidence_numbers: list[int] = Field(
+        default_factory=list,
+        description="1-based indexes of passages directly supporting this claim. "
+        "Never cite loosely related or contradicting passages.",
+    )
+
+
+
 class RelevanceGrade(BaseModel):
     """Esito del 'giudice' sui passaggi recuperati (output strutturato dell'LLM)."""
 
@@ -29,6 +41,12 @@ class GroundingVerdict(BaseModel):
     unsupported_claims: list[str] = Field(
         default_factory=list,
         description="Affermazioni della risposta non supportate dai passaggi.",
+    )
+    supported_claims: list[SupportedClaim] = Field(
+        default_factory=list,
+        description="When grounded=true, map EACH factual claim to the exact "
+        "1-based passages that support it. Do not return irrelevant passages. "
+        "If an assertion cannot be mapped, set grounded=false.",
     )
     supported_answer: str | None = Field(
         default=None,
