@@ -1,3 +1,4 @@
+export * from './authUserResponse';
 export * from './chatResponse';
 export * from './claimEvidence';
 export * from './conversation';
@@ -5,9 +6,12 @@ export * from './conversationMessage';
 export * from './conversationMessageResponse';
 export * from './documentGetResponse';
 export * from './documentRetrievedChunk';
+export * from './documentSummary';
 export * from './documentUploadResult';
 export * from './hTTPValidationError';
+export * from './loginRequest';
 export * from './responseHealthCheckHealthGetValue';
 export * from './retrievalRequest';
 export * from './retrievalResponse';
+export * from './streamMessageRequest';
 export * from './validationError';

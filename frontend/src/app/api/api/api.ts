@@ -1,3 +1,5 @@
+export * from './auth.service';
+import { AuthService } from './auth.service';
 export * from './chat.service';
 import { ChatService } from './chat.service';
 export * from './conversations.service';
@@ -8,4 +10,11 @@ export * from './health.service';
 import { HealthService } from './health.service';
 export * from './retrieval.service';
 import { RetrievalService } from './retrieval.service';
-export const APIS = [ChatService, ConversationsService, DocumentsService, HealthService, RetrievalService];
+export const APIS = [
+  AuthService,
+  ChatService,
+  ConversationsService,
+  DocumentsService,
+  HealthService,
+  RetrievalService,
+];

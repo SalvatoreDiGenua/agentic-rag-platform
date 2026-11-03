@@ -32,7 +32,10 @@ export class Toolbar {
   }
 
   public async logout(): Promise<void> {
-    try { await this.auth.logout(); }
-    finally { await this.router.navigateByUrl('/login'); }
+    try {
+      await this.auth.logout();
+    } finally {
+      await this.router.navigateByUrl('/login');
+    }
   }
 }

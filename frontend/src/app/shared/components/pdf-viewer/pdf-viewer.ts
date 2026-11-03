@@ -173,9 +173,20 @@ export class PdfViewer {
     });
   }
 
-  private getPageView(pageNumber: number): { pdfPage?: { view?: number[] } } | null {
-    const pdfViewerApplication = (globalThis as { PDFViewerApplication?: { pdfViewer?: { getPageView: (index: number) => { pdfPage?: { view?: number[] } } | null } } })
-      .PDFViewerApplication;
+  private getPageView(
+    pageNumber: number,
+  ): { pdfPage?: { view?: number[] } } | null {
+    const pdfViewerApplication = (
+      globalThis as {
+        PDFViewerApplication?: {
+          pdfViewer?: {
+            getPageView: (
+              index: number,
+            ) => { pdfPage?: { view?: number[] } } | null;
+          };
+        };
+      }
+    ).PDFViewerApplication;
 
     return pdfViewerApplication?.pdfViewer?.getPageView(pageNumber - 1) ?? null;
   }

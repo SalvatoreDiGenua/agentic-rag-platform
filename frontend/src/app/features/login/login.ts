@@ -11,7 +11,13 @@ import { Auth } from '../../core/auth/auth';
   selector: 'app-login',
   templateUrl: './login.html',
   styleUrl: './login.scss',
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatProgressSpinnerModule],
+  imports: [
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatProgressSpinnerModule,
+  ],
 })
 export class Login {
   private readonly auth = inject(Auth);
@@ -30,7 +36,11 @@ export class Login {
   });
 
   async login(): Promise<void> {
-    if (this.loading() || this.usernameControl.invalid || this.passwordControl.invalid) {
+    if (
+      this.loading() ||
+      this.usernameControl.invalid ||
+      this.passwordControl.invalid
+    ) {
       this.usernameControl.markAsTouched();
       this.passwordControl.markAsTouched();
       return;
@@ -38,10 +48,17 @@ export class Login {
     this.loading.set(true);
     this.loginError.set('');
     try {
-      await this.auth.login(this.usernameControl.value, this.passwordControl.value);
+      await this.auth.login(
+        this.usernameControl.value,
+        this.passwordControl.value,
+      );
       const candidate = this.route.snapshot.queryParamMap.get('returnUrl');
-      const safeReturn = candidate?.startsWith('/') && !candidate.startsWith('//') && !candidate.startsWith('/\\')
-        ? candidate : '/shell/chat';
+      const safeReturn =
+        candidate?.startsWith('/') &&
+        !candidate.startsWith('//') &&
+        !candidate.startsWith('/\\')
+          ? candidate
+          : '/shell/chat';
       await this.router.navigateByUrl(safeReturn);
     } catch {
       this.loginError.set('Credenziali non valide o servizio non disponibile.');

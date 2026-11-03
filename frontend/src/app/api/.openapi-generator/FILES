@@ -3,6 +3,7 @@ README.md
 api.base.service.ts
 api.module.ts
 api/api.ts
+api/auth.service.ts
 api/chat.service.ts
 api/conversations.service.ts
 api/documents.service.ts
@@ -12,6 +13,7 @@ configuration.ts
 encoder.ts
 git_push.sh
 index.ts
+model/authUserResponse.ts
 model/chatResponse.ts
 model/claimEvidence.ts
 model/conversation.ts
@@ -19,12 +21,15 @@ model/conversationMessage.ts
 model/conversationMessageResponse.ts
 model/documentGetResponse.ts
 model/documentRetrievedChunk.ts
+model/documentSummary.ts
 model/documentUploadResult.ts
 model/hTTPValidationError.ts
+model/loginRequest.ts
 model/models.ts
 model/responseHealthCheckHealthGetValue.ts
 model/retrievalRequest.ts
 model/retrievalResponse.ts
+model/streamMessageRequest.ts
 model/validationError.ts
 param.ts
 provide-api.ts

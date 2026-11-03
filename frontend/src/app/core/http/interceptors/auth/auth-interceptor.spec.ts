@@ -8,7 +8,14 @@ describe('authInterceptor', () => {
     TestBed.runInInjectionContext(() => authInterceptor(req, next));
 
   beforeEach(() => {
-    TestBed.configureTestingModule({providers:[{provide: Configuration, useValue: {basePath:'http://localhost:8000'}}]});
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: Configuration,
+          useValue: { basePath: 'http://localhost:8000' },
+        },
+      ],
+    });
   });
 
   it('should be created', () => {

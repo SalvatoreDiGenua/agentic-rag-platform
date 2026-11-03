@@ -9,14 +9,21 @@ export class ChatStreamService {
   private readonly configuration = inject(Configuration);
   private readonly auth = inject(Auth);
 
-  async *streamChat(conversationId: string, query: string, signal: AbortSignal): AsyncGenerator<ChatStreamEvent> {
+  async *streamChat(
+    conversationId: string,
+    query: string,
+    signal: AbortSignal,
+  ): AsyncGenerator<ChatStreamEvent> {
     let response: Response;
     try {
       response = await fetch(
         `${this.configuration.basePath}/conversations/${encodeURIComponent(conversationId)}/messages/stream`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/x-ndjson',
+          },
           credentials: 'include',
           body: JSON.stringify({ query }),
           signal,
@@ -24,7 +31,10 @@ export class ChatStreamService {
       );
     } catch (error: unknown) {
       if (isAbortError(error)) throw error;
-      throw new ApiHttpError(0, error instanceof Error ? error.message : 'Errore di connessione.');
+      throw new ApiHttpError(
+        0,
+        error instanceof Error ? error.message : 'Errore di connessione.',
+      );
     }
     if (!response.ok) {
       if (response.status === 401) this.auth.expire();
@@ -39,7 +49,9 @@ export class ChatStreamService {
   }
 }
 
-export async function* readNdjsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+export async function* readNdjsonLines(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -62,16 +74,27 @@ export async function* readNdjsonLines(body: ReadableStream<Uint8Array>): AsyncG
 
 export function parseChatStreamEvent(line: string): ChatStreamEvent | null {
   let value: unknown;
-  try { value = JSON.parse(line); } catch { return null; }
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return null;
+  }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
   if (record['type'] === 'content' && typeof record['delta'] === 'string')
     return { type: 'content', delta: record['delta'] };
   if (record['type'] === 'error' && typeof record['message'] === 'string')
     return { type: 'error', message: record['message'] };
-  if (record['type'] === 'done' && typeof record['conversation_id'] === 'string'
-      && typeof record['verification_status'] === 'string')
-    return { type: 'done', conversation_id: record['conversation_id'], verification_status: record['verification_status'] };
+  if (
+    record['type'] === 'done' &&
+    typeof record['conversation_id'] === 'string' &&
+    typeof record['verification_status'] === 'string'
+  )
+    return {
+      type: 'done',
+      conversation_id: record['conversation_id'],
+      verification_status: record['verification_status'],
+    };
   if (record['type'] === 'citations' && Array.isArray(record['references'])) {
     const references = record['references'].filter(isChatCitation);
     return { type: 'citations', references };
@@ -82,9 +105,13 @@ export function parseChatStreamEvent(line: string): ChatStreamEvent | null {
 function isChatCitation(value: unknown): value is ChatCitation {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const r = value as Record<string, unknown>;
-  return typeof r['document_id'] === 'string' && typeof r['filename'] === 'string'
-    && typeof r['page_number'] === 'number' && typeof r['text_quote'] === 'string'
-    && Array.isArray(r['bounding_regions']);
+  return (
+    typeof r['document_id'] === 'string' &&
+    typeof r['filename'] === 'string' &&
+    typeof r['page_number'] === 'number' &&
+    typeof r['text_quote'] === 'string' &&
+    Array.isArray(r['bounding_regions'])
+  );
 }
 
 function isAbortError(error: unknown): boolean {

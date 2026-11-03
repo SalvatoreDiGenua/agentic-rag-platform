@@ -23,7 +23,9 @@ export class ChatMessageSender {
   readonly chatId = this.pendingChatId.asReadonly();
   readonly sending = signal(false);
 
-  cancel(): void { this.controller?.abort(); }
+  cancel(): void {
+    this.controller?.abort();
+  }
 
   async send(content: string, chatId: string | undefined): Promise<void> {
     if (!content.trim() || this.sending()) return;
@@ -40,20 +42,26 @@ export class ChatMessageSender {
           this.conversations.createConversationConversationsPost(),
         );
         id = conversation.id;
-        await this.router.navigate(['/shell/chat'], { queryParams: { chat_id: id } });
+        await this.router.navigate(['/shell/chat'], {
+          queryParams: { chat_id: id },
+        });
         this.history.refresh();
       }
       if (controller.signal.aborted) return;
 
       this.pendingChatId.set(id);
-      this.pendingMessages.update(items => [
+      this.pendingMessages.update((items) => [
         ...items,
         makeMessage('user', content, 'complete'),
         makeMessage('assistant', '', 'streaming'),
       ]);
       const assistantId = this.pendingMessages().at(-1)!.id;
 
-      for await (const event of this.stream.streamChat(id, content, controller.signal)) {
+      for await (const event of this.stream.streamChat(
+        id,
+        content,
+        controller.signal,
+      )) {
         if (event.type === 'content') {
           assistantText += event.delta;
           this.patch(assistantId, { content: assistantText });
@@ -67,17 +75,32 @@ export class ChatMessageSender {
         }
       }
       if (!completed) throw new Error('Stream terminato senza conferma.');
-      this.patch(assistantId, { content: assistantText, status: 'complete', citations });
+      this.patch(assistantId, {
+        content: assistantText,
+        status: 'complete',
+        citations,
+      });
       this.history.refresh();
     } catch (error: unknown) {
       if (controller.signal.aborted) {
-        this.pendingMessages.update(items => items.filter(m =>
-          !(m.role === 'assistant' && m.status === 'streaming'),
-        ));
+        this.pendingMessages.update((items) =>
+          items.filter(
+            (m) => !(m.role === 'assistant' && m.status === 'streaming'),
+          ),
+        );
       } else {
         const message = getApiErrorMessage(error);
-        const candidate = [...this.pendingMessages()].reverse().find((m: ChatMessage) => m.role === 'assistant' && m.status === 'streaming');
-        if (candidate) this.patch(candidate.id, { content: assistantText || message, status: 'error' });
+        const candidate = [...this.pendingMessages()]
+          .reverse()
+          .find(
+            (m: ChatMessage) =>
+              m.role === 'assistant' && m.status === 'streaming',
+          );
+        if (candidate)
+          this.patch(candidate.id, {
+            content: assistantText || message,
+            status: 'error',
+          });
         this.snackbar.error(message, 'Invio messaggio fallito');
       }
     } finally {
@@ -87,10 +110,22 @@ export class ChatMessageSender {
   }
 
   private patch(id: string, patch: Partial<ChatMessage>): void {
-    this.pendingMessages.update(items => items.map(item => item.id === id ? { ...item, ...patch } : item));
+    this.pendingMessages.update((items) =>
+      items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+    );
   }
 }
 
-function makeMessage(role: ChatMessage['role'], content: string, status: ChatMessage['status']): ChatMessage {
-  return { id: crypto.randomUUID(), role, content, status, time: new Date().toISOString() };
+function makeMessage(
+  role: ChatMessage['role'],
+  content: string,
+  status: ChatMessage['status'],
+): ChatMessage {
+  return {
+    id: crypto.randomUUID(),
+    role,
+    content,
+    status,
+    time: new Date().toISOString(),
+  };
 }

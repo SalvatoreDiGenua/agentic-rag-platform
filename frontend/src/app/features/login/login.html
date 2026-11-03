@@ -1,25 +1,58 @@
-<section class="login p-4 flex min-h-screen flex-col items-center justify-center bg-surface">
-  <div class="max-w-md space-y-8 rounded-3xl border-slate-200 p-8 shadow-xl dark:border-slate-800 w-full border bg-background">
+<section
+  class="login p-4 flex min-h-screen flex-col items-center justify-center bg-surface"
+>
+  <div
+    class="max-w-md space-y-8 rounded-3xl border-slate-200 p-8 shadow-xl dark:border-slate-800 w-full border bg-background"
+  >
     <div class="space-y-2 text-center">
       <h1 class="text-3xl font-extrabold text-primary">Accedi</h1>
-      <p class="text-sm text-slate-500 dark:text-slate-400">Accedi alla piattaforma RAG con le credenziali dell'operatore.</p>
+      <p class="text-sm text-slate-500 dark:text-slate-400">
+        Accedi alla piattaforma RAG con le credenziali dell'operatore.
+      </p>
     </div>
-    <form class="gap-2 flex flex-col" (submit)="$event.preventDefault(); login()">
+    <form
+      class="gap-2 flex flex-col"
+      (submit)="$event.preventDefault(); login()"
+    >
       <mat-form-field appearance="outline" class="w-full">
         <mat-label>Nome utente</mat-label>
-        <input matInput autocomplete="username" [formControl]="usernameControl" />
-        @if (usernameControl.invalid && usernameControl.touched) { <mat-error>Nome utente obbligatorio (max 100 caratteri).</mat-error> }
+        <input
+          matInput
+          autocomplete="username"
+          [formControl]="usernameControl"
+        />
+        @if (usernameControl.invalid && usernameControl.touched) {
+          <mat-error>Nome utente obbligatorio (max 100 caratteri).</mat-error>
+        }
       </mat-form-field>
       <mat-form-field appearance="outline" class="w-full">
         <mat-label>Password</mat-label>
-        <input matInput type="password" autocomplete="current-password" [formControl]="passwordControl" />
-        @if (passwordControl.invalid && passwordControl.touched) { <mat-error>Inserisci la password.</mat-error> }
+        <input
+          matInput
+          type="password"
+          autocomplete="current-password"
+          [formControl]="passwordControl"
+        />
+        @if (passwordControl.invalid && passwordControl.touched) {
+          <mat-error>Inserisci la password.</mat-error>
+        }
       </mat-form-field>
-      @if (loginError()) { <p role="alert" class="text-sm text-red-600">{{ loginError() }}</p> }
-      <button mat-flat-button type="submit" class="h-14 rounded-xl text-lg w-full"
-        [disabled]="usernameControl.invalid || passwordControl.invalid || loading()">
-        @if (loading()) { <mat-spinner diameter="24" aria-label="Accesso in corso" /> }
-        @else { Entra }
+      @if (loginError()) {
+        <p role="alert" class="text-sm text-red-600">{{ loginError() }}</p>
+      }
+      <button
+        mat-flat-button
+        type="submit"
+        class="h-14 rounded-xl text-lg w-full"
+        [disabled]="
+          usernameControl.invalid || passwordControl.invalid || loading()
+        "
+      >
+        @if (loading()) {
+          <mat-spinner diameter="24" aria-label="Accesso in corso" />
+        } @else {
+          Entra
+        }
       </button>
     </form>
   </div>

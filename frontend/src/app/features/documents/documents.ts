@@ -24,9 +24,13 @@ interface DocumentSummary {
   templateUrl: './documents.html',
   styleUrl: './documents.scss',
   imports: [
-    MatTableModule, MatButtonModule, MatIconModule,
-    MatProgressBarModule, MatProgressSpinnerModule,
-    MatPaginatorModule, DatePipe,
+    MatTableModule,
+    MatButtonModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MatProgressSpinnerModule,
+    MatPaginatorModule,
+    DatePipe,
   ],
 })
 export class Documents {
@@ -40,23 +44,37 @@ export class Documents {
   readonly pageIndex = signal(0);
 
   readonly documentsResource = rxResource({
-    stream: () => this.http.get<DocumentSummary[]>(
-      `${this.api.basePath}/documents`, { withCredentials: true },
-    ),
+    stream: () =>
+      this.http.get<DocumentSummary[]>(`${this.api.basePath}/documents`, {
+        withCredentials: true,
+      }),
   });
 
   readonly isLoading = this.documentsResource.isLoading;
-  readonly filteredDocuments = computed(() => this.documentsResource.value() ?? []);
-  readonly dataSource = computed(() => this.filteredDocuments().slice(
-    this.pageIndex() * this.pageSize(), (this.pageIndex() + 1) * this.pageSize(),
-  ));
+  readonly filteredDocuments = computed(
+    () => this.documentsResource.value() ?? [],
+  );
+  readonly dataSource = computed(() =>
+    this.filteredDocuments().slice(
+      this.pageIndex() * this.pageSize(),
+      (this.pageIndex() + 1) * this.pageSize(),
+    ),
+  );
   readonly paginationLength = computed(() => this.filteredDocuments().length);
-  readonly displayedColumns = ['filename', 'page_count', 'status', 'upload_date', 'actions'];
+  readonly displayedColumns = [
+    'filename',
+    'page_count',
+    'status',
+    'upload_date',
+    'actions',
+  ];
 
   async uploadFiles(files: FileList): Promise<void> {
     if (!files.length || this.isUploading()) return;
-    const pdfFiles = Array.from(files).filter(file =>
-      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'),
+    const pdfFiles = Array.from(files).filter(
+      (file) =>
+        file.type === 'application/pdf' ||
+        file.name.toLowerCase().endsWith('.pdf'),
     );
     if (pdfFiles.length !== files.length) {
       this.snackbar.warning('Sono ammessi solamente file PDF.');
@@ -67,12 +85,16 @@ export class Documents {
     let uploaded = 0;
     try {
       for (const file of pdfFiles) {
-        await firstValueFrom(this.documentsService.uploadDocumentDocumentsPost(file));
+        await firstValueFrom(
+          this.documentsService.uploadDocumentDocumentsPost(file),
+        );
         uploaded++;
-        this.uploadProgress.set(Math.round(uploaded / pdfFiles.length * 100));
+        this.uploadProgress.set(Math.round((uploaded / pdfFiles.length) * 100));
       }
       this.snackbar.success(
-        uploaded === 1 ? 'Documento caricato correttamente.' : `${uploaded} documenti caricati.`,
+        uploaded === 1
+          ? 'Documento caricato correttamente.'
+          : `${uploaded} documenti caricati.`,
         'Upload completato',
       );
     } catch {
@@ -87,7 +109,11 @@ export class Documents {
   async removeDocument(document: DocumentSummary): Promise<void> {
     if (!confirm(`Eliminare definitivamente "${document.name}"?`)) return;
     try {
-      await firstValueFrom(this.documentsService.deleteDocumentDocumentsDocumentIdDelete(document.id));
+      await firstValueFrom(
+        this.documentsService.deleteDocumentDocumentsDocumentIdDelete(
+          document.id,
+        ),
+      );
       this.snackbar.success('Documento eliminato.');
       this.documentsResource.reload();
     } catch {

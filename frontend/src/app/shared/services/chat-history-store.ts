@@ -18,8 +18,14 @@ export class ChatHistoryStore {
     return (value ?? [])
       .map((v) => ({
         id: v.id,
-        title: v.messages?.find((m) => m.role === 'user')?.content.trim().slice(0, 80) || 'Nuova conversazione',
-        preview: [...(v.messages ?? [])].reverse().find((m) => m.role === 'assistant')?.content ?? '',
+        title:
+          v.messages
+            ?.find((m) => m.role === 'user')
+            ?.content.trim()
+            .slice(0, 80) || 'Nuova conversazione',
+        preview:
+          [...(v.messages ?? [])].reverse().find((m) => m.role === 'assistant')
+            ?.content ?? '',
         createdAt: v.created_at,
       }))
       .sort(

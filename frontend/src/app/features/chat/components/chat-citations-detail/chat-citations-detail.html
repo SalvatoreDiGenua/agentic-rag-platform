@@ -2,9 +2,7 @@
   <header
     class="gap-4 p-3 flex shrink-0 items-center justify-between border-b border-[var(--sys-outline)]"
   >
-    <p class="m-0 font-semibold tracking-wider">
-      Documenti citati
-    </p>
+    <p class="m-0 font-semibold tracking-wider">Documenti citati</p>
 
     <button mat-icon-button type="button" aria-label="Chiudi" (click)="close()">
       <mat-icon fontIcon="close" aria-hidden="true" />
@@ -87,7 +85,7 @@
             {{ file.filename }}
           </p>
 
-          <div class="citation-selector w-full gap-2 flex overflow-x-auto">
+          <div class="citation-selector gap-2 flex w-full overflow-x-auto">
             @for (page of citationPages(); track page.pageNumber) {
               @let citationsCount = page.citations.length;
               <button

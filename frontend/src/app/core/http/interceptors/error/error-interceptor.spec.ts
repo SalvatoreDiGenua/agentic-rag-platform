@@ -16,10 +16,13 @@ describe('errorInterceptor', () => {
     TestBed.runInInjectionContext(() => errorInterceptor(req, next));
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]),
-      { provide: Auth, useValue: { expire: () => undefined } },
-      { provide: SnackbarService, useValue: { error: () => undefined } },
-    ] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: Auth, useValue: { expire: () => undefined } },
+        { provide: SnackbarService, useValue: { error: () => undefined } },
+      ],
+    });
   });
 
   it('normalizes HTTP errors and rethrows them as ApiHttpError', async () => {

@@ -15,7 +15,6 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
-
 import { ChatCitation } from '../../../../core/models/chat';
 import {
   PdfViewer,
@@ -180,10 +179,14 @@ export class ChatCitationsDetail {
     this.fileError.set(false);
     this.loadingFile.set(true);
 
-    this.http.get(`${this.api.basePath}/documents/${encodeURIComponent(documentId)}/file`, {
-        responseType: 'blob',
-        withCredentials: true,
-      })
+    this.http
+      .get(
+        `${this.api.basePath}/documents/${encodeURIComponent(documentId)}/file`,
+        {
+          responseType: 'blob',
+          withCredentials: true,
+        },
+      )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (blob) => {

@@ -25,7 +25,8 @@ describe('authGuard', () => {
     const result = await TestBed.runInInjectionContext(() =>
       authGuard({} as never, { url: '/shell/chat?chat_id=123' } as never),
     );
-    expect(router.serializeUrl(result as ReturnType<Router['createUrlTree']>))
-      .toBe('/login?returnUrl=%2Fshell%2Fchat%3Fchat_id%3D123');
+    expect(
+      router.serializeUrl(result as ReturnType<Router['createUrlTree']>),
+    ).toBe('/login?returnUrl=%2Fshell%2Fchat%3Fchat_id%3D123');
   });
 });

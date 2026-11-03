@@ -30,11 +30,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       if (error.status === 401 && !req.url.endsWith('/auth/login')) {
         auth.expire();
         if (!req.url.endsWith('/auth/me')) {
-          const returnUrl = router.url.startsWith('/shell') ? router.url : '/shell/chat';
+          const returnUrl = router.url.startsWith('/shell')
+            ? router.url
+            : '/shell/chat';
           void router.navigate(['/login'], { queryParams: { returnUrl } });
         }
       }
-      if (!req.url.endsWith('/auth/me')) snackbar.error(getApiErrorMessage(apiError));
+      if (!req.url.endsWith('/auth/me'))
+        snackbar.error(getApiErrorMessage(apiError));
 
       return throwError(() => apiError);
     }),

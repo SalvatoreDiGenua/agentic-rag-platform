@@ -1,5 +1,5 @@
 /**
- * Mock Backend
+ * FastAPI
  *
  *
  *
@@ -21,6 +21,8 @@ import {
 import { Observable } from 'rxjs';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
+// @ts-ignore
+import { AuthUserResponse } from '../model/authUserResponse';
 // @ts-ignore
 import { HTTPValidationError } from '../model/hTTPValidationError';
 // @ts-ignore
@@ -45,14 +47,13 @@ export class AuthService extends BaseService {
 
   /**
    * Login
-   * Very simple mock login endpoint.  It just sets a &#x60;user_id&#x60; cookie that the rest of the API will use to authenticate the user. There is no password or registration logic by design for this test.  Returns 422 if user_id is invalid (empty, too long, or contains invalid characters).
-   * @endpoint post /api/auth/login
+   * @endpoint post /auth/login
    * @param loginRequest
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
-  public loginApiAuthLoginPost(
+  public loginAuthLoginPost(
     loginRequest: LoginRequest,
     observe?: 'body',
     reportProgress?: boolean,
@@ -61,8 +62,8 @@ export class AuthService extends BaseService {
       context?: HttpContext;
       transferCache?: boolean;
     },
-  ): Observable<any>;
-  public loginApiAuthLoginPost(
+  ): Observable<AuthUserResponse>;
+  public loginAuthLoginPost(
     loginRequest: LoginRequest,
     observe?: 'response',
     reportProgress?: boolean,
@@ -71,8 +72,8 @@ export class AuthService extends BaseService {
       context?: HttpContext;
       transferCache?: boolean;
     },
-  ): Observable<HttpResponse<any>>;
-  public loginApiAuthLoginPost(
+  ): Observable<HttpResponse<AuthUserResponse>>;
+  public loginAuthLoginPost(
     loginRequest: LoginRequest,
     observe?: 'events',
     reportProgress?: boolean,
@@ -81,8 +82,8 @@ export class AuthService extends BaseService {
       context?: HttpContext;
       transferCache?: boolean;
     },
-  ): Observable<HttpEvent<any>>;
-  public loginApiAuthLoginPost(
+  ): Observable<HttpEvent<AuthUserResponse>>;
+  public loginAuthLoginPost(
     loginRequest: LoginRequest,
     observe: any = 'body',
     reportProgress: boolean = false,
@@ -94,7 +95,7 @@ export class AuthService extends BaseService {
   ): Observable<any> {
     if (loginRequest === null || loginRequest === undefined) {
       throw new Error(
-        'Required parameter loginRequest was null or undefined when calling loginApiAuthLoginPost.',
+        'Required parameter loginRequest was null or undefined when calling loginAuthLoginPost.',
       );
     }
 
@@ -139,11 +140,102 @@ export class AuthService extends BaseService {
       }
     }
 
-    let localVarPath = `/api/auth/login`;
+    let localVarPath = `/auth/login`;
+    const { basePath, withCredentials } = this.configuration;
+    return this.httpClient.request<AuthUserResponse>(
+      'post',
+      `${basePath}${localVarPath}`,
+      {
+        context: localVarHttpContext,
+        body: loginRequest,
+        responseType: <any>responseType_,
+        ...(withCredentials ? { withCredentials } : {}),
+        headers: localVarHeaders,
+        observe: observe,
+        ...(localVarTransferCache !== undefined
+          ? { transferCache: localVarTransferCache }
+          : {}),
+        reportProgress: reportProgress,
+      },
+    );
+  }
+
+  /**
+   * Logout
+   * @endpoint post /auth/logout
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   */
+  public logoutAuthLogoutPost(
+    observe?: 'body',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: undefined;
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<any>;
+  public logoutAuthLogoutPost(
+    observe?: 'response',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: undefined;
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpResponse<any>>;
+  public logoutAuthLogoutPost(
+    observe?: 'events',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: undefined;
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpEvent<any>>;
+  public logoutAuthLogoutPost(
+    observe: any = 'body',
+    reportProgress: boolean = false,
+    options?: {
+      httpHeaderAccept?: undefined;
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<any> {
+    let localVarHeaders = this.defaultHeaders;
+
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([]);
+    if (localVarHttpHeaderAcceptSelected !== undefined) {
+      localVarHeaders = localVarHeaders.set(
+        'Accept',
+        localVarHttpHeaderAcceptSelected,
+      );
+    }
+
+    const localVarHttpContext: HttpContext =
+      options?.context ?? new HttpContext();
+
+    const localVarTransferCache: boolean = options?.transferCache ?? true;
+
+    let responseType_: 'text' | 'json' | 'blob' = 'json';
+    if (localVarHttpHeaderAcceptSelected) {
+      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+        responseType_ = 'text';
+      } else if (
+        this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)
+      ) {
+        responseType_ = 'json';
+      } else {
+        responseType_ = 'blob';
+      }
+    }
+
+    let localVarPath = `/auth/logout`;
     const { basePath, withCredentials } = this.configuration;
     return this.httpClient.request<any>('post', `${basePath}${localVarPath}`, {
       context: localVarHttpContext,
-      body: loginRequest,
       responseType: <any>responseType_,
       ...(withCredentials ? { withCredentials } : {}),
       headers: localVarHeaders,
@@ -153,5 +245,97 @@ export class AuthService extends BaseService {
         : {}),
       reportProgress: reportProgress,
     });
+  }
+
+  /**
+   * Me
+   * @endpoint get /auth/me
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   */
+  public meAuthMeGet(
+    observe?: 'body',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<AuthUserResponse>;
+  public meAuthMeGet(
+    observe?: 'response',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpResponse<AuthUserResponse>>;
+  public meAuthMeGet(
+    observe?: 'events',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpEvent<AuthUserResponse>>;
+  public meAuthMeGet(
+    observe: any = 'body',
+    reportProgress: boolean = false,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<any> {
+    let localVarHeaders = this.defaultHeaders;
+
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ??
+      this.configuration.selectHeaderAccept(['application/json']);
+    if (localVarHttpHeaderAcceptSelected !== undefined) {
+      localVarHeaders = localVarHeaders.set(
+        'Accept',
+        localVarHttpHeaderAcceptSelected,
+      );
+    }
+
+    const localVarHttpContext: HttpContext =
+      options?.context ?? new HttpContext();
+
+    const localVarTransferCache: boolean = options?.transferCache ?? true;
+
+    let responseType_: 'text' | 'json' | 'blob' = 'json';
+    if (localVarHttpHeaderAcceptSelected) {
+      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+        responseType_ = 'text';
+      } else if (
+        this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)
+      ) {
+        responseType_ = 'json';
+      } else {
+        responseType_ = 'blob';
+      }
+    }
+
+    let localVarPath = `/auth/me`;
+    const { basePath, withCredentials } = this.configuration;
+    return this.httpClient.request<AuthUserResponse>(
+      'get',
+      `${basePath}${localVarPath}`,
+      {
+        context: localVarHttpContext,
+        responseType: <any>responseType_,
+        ...(withCredentials ? { withCredentials } : {}),
+        headers: localVarHeaders,
+        observe: observe,
+        ...(localVarTransferCache !== undefined
+          ? { transferCache: localVarTransferCache }
+          : {}),
+        reportProgress: reportProgress,
+      },
+    );
   }
 }
