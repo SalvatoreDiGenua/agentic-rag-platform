@@ -111,7 +111,6 @@ export class PdfViewer {
     const applied = this.pdfViewerService.find(terms.join('\n'), {
       highlightAll: true,
       matchCase: false,
-      ignoreAccents: true,
       currentPage: true,
       pageRange: String(page),
     });
