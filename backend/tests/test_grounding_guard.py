@@ -173,7 +173,8 @@ def test_no_retry_when_the_automatic_check_is_unavailable():
         _context(validation=broken),
     )
     assert _guards(result) == []
-    assert len(model.seen_calls) == 3
+    assert len(model.seen_calls) == 2
+    assert "Il verificatore non è disponibile" in result["messages"][-1].content
 
 
 def test_language_reminder_ignores_the_guard_message():
