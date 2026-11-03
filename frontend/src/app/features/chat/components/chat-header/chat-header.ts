@@ -9,4 +9,5 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 })
 export class ChatHeader {
   readonly sending = input(false);
+  readonly queuedCount = input(0);
 }

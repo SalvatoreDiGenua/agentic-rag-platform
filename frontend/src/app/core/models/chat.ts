@@ -11,7 +11,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   time: string;
-  status: 'complete' | 'streaming' | 'error';
+  status: 'complete' | 'streaming' | 'queued' | 'error';
   citations?: ChatCitation[];
 }
 

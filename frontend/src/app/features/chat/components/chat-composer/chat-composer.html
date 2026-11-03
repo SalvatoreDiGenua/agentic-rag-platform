@@ -1,10 +1,10 @@
-<form class="max-w-4xl gap-2 mx-auto flex w-full">
+<form class="max-w-4xl gap-2 mx-auto flex w-full" (submit)="$event.preventDefault(); submit()">
   <mat-form-field class="chat__field flex-1" appearance="outline">
     <textarea
       matInput
       rows="3"
       [value]="draft()"
-      [disabled]="!canCompose() || disabled()"
+      [disabled]="!canCompose()"
       placeholder="Scrivi un messaggio..."
       aria-label="Messaggio"
       (input)="updateDraft($event)"
@@ -12,29 +12,35 @@
     ></textarea>
 
     <mat-hint class="sm:block hidden">
-      Invio per inviare · Shift + Invio per andare a capo
+      @if (processing()) {
+        Puoi inviare un altro messaggio: verrà elaborato in ordine.
+        @if (queuedCount()) { {{ queuedCount() }} in coda. }
+      } @else {
+        Invio per inviare · Shift + Invio per andare a capo
+      }
     </mat-hint>
   </mat-form-field>
 
   <button
     mat-fab
     color="primary"
-    type="button"
+    type="submit"
     class="chat__send"
-    [disabled]="!canCompose() || (!disabled() && !canSend())"
-    [attr.aria-label]="
-      !canCompose()
-        ? 'Invio messaggi non disponibile'
-        : disabled()
-          ? 'Annulla invio'
-          : 'Invia messaggio'
-    "
-    (click)="disabled() ? cancel() : submit()"
+    [disabled]="!canSend()"
+    aria-label="Invia messaggio"
   >
-    @if (disabled()) {
-      <mat-icon>stop</mat-icon>
-    } @else {
-      <mat-icon>send</mat-icon>
-    }
+    <mat-icon>send</mat-icon>
   </button>
+
+  @if (processing()) {
+    <button
+      mat-icon-button
+      type="button"
+      aria-label="Interrompi risposta e annulla i messaggi in coda"
+      title="Interrompi risposta e annulla i messaggi in coda"
+      (click)="cancel()"
+    >
+      <mat-icon>stop</mat-icon>
+    </button>
+  }
 </form>

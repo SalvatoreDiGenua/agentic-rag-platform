@@ -12,6 +12,8 @@ export class ChatSession {
   private readonly conversations = inject(ConversationsService);
   private readonly sender = inject(ChatMessageSender);
   readonly sending = this.sender.sending;
+  readonly queuedCount = this.sender.queuedCount;
+  readonly chatId = this.sender.chatId;
 
   createResource(chatId: Signal<string | undefined>) {
     const resource = rxResource({

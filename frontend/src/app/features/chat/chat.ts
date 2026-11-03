@@ -34,8 +34,18 @@ export class Chat {
   readonly loading = this.chatResource.isLoading;
   readonly loadError = this.chatResource.error;
   readonly sending = this.session.sending;
+  readonly queuedCount = this.session.queuedCount;
 
-  readonly canCompose = computed(() => !this.loading() && !this.loadError());
+  readonly canCompose = computed(() => {
+    if (this.loadError()) return false;
+
+    // Do not mix two different conversations in one in-flight queue.
+    if (this.sending()) {
+      return this.chat_id() === this.session.chatId();
+    }
+
+    return !this.loading();
+  });
 
   readonly loadErrorMessage = computed(() => {
     const error = this.loadError();

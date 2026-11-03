@@ -2,7 +2,7 @@
   class="chat min-h-0 flex h-full flex-col overflow-hidden bg-background"
   aria-label="Assistente chat"
 >
-  <app-chat-header [sending]="sending()" />
+  <app-chat-header [sending]="sending()" [queuedCount]="queuedCount()" />
 
   <div
     class="chat__body flex-1 overflow-y-auto"
@@ -82,7 +82,8 @@
   >
     <app-chat-composer
       [canCompose]="canCompose()"
-      [disabled]="sending()"
+      [processing]="sending()"
+      [queuedCount]="queuedCount()"
       (sendMessage)="sendMessage($event)"
       (cancelMessage)="cancelMessage()"
     />

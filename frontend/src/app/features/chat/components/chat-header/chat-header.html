@@ -37,7 +37,12 @@
         strokeWidth="2"
       />
 
-      <span class="sm:inline hidden">Elaborazione</span>
+      <span class="sm:inline hidden">
+        Elaborazione
+        @if (queuedCount() > 0) {
+          · {{ queuedCount() }} in coda
+        }
+      </span>
     </div>
   }
 </header>

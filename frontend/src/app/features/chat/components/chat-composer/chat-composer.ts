@@ -11,7 +11,8 @@ import { MatInputModule } from '@angular/material/input';
   imports: [MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule],
 })
 export class ChatComposer {
-  readonly disabled = input(false);
+  readonly processing = input(false);
+  readonly queuedCount = input(0);
   readonly canCompose = input(true);
   readonly sendMessage = output<string>();
   readonly cancelMessage = output<void>();
@@ -19,8 +20,7 @@ export class ChatComposer {
   readonly draft = signal('');
 
   readonly canSend = computed(
-    () =>
-      this.canCompose() && !this.disabled() && this.draft().trim().length > 0,
+    () => this.canCompose() && this.draft().trim().length > 0,
   );
 
   updateDraft(event: Event): void {
@@ -29,7 +29,7 @@ export class ChatComposer {
   }
 
   handleKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Enter' || event.shiftKey) {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) {
       return;
     }
 
@@ -40,19 +40,15 @@ export class ChatComposer {
   submit(): void {
     const content = this.draft().trim();
 
-    if (!content || !this.canCompose() || this.disabled()) {
-      return;
-    }
+    if (!content || !this.canCompose()) return;
 
+    // Sending another message while the assistant is busy queues a turn.
+    // Do not block editing or replace the send button with a stop button.
     this.sendMessage.emit(content);
     this.draft.set('');
   }
 
   cancel(): void {
-    if (!this.disabled()) {
-      return;
-    }
-
-    this.cancelMessage.emit();
+    if (this.processing()) this.cancelMessage.emit();
   }
 }
