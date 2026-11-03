@@ -302,7 +302,12 @@ def test_after_failed_check_search_is_blocked_and_final_attempt_remains():
 
     context = make_context(
         FakeRetrievalService([chunk]),
-        ValidationService(RunnableLambda(lambda _: None), RunnableLambda(check)),
+        ValidationService(
+            RunnableLambda(lambda _: RelevanceGrade(
+                relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
+            )),
+            RunnableLambda(check),
+        ),
     )
     script = [
         tool_call_message("search_knowledge_base", {"query": "filesystem", "depth_search": "normal"}, "s1"),
@@ -481,7 +486,12 @@ def test_negative_reserved_third_verification_cannot_return_proposed_answer():
     chunk = make_chunk("UNIX has directories and special files.", 0.8)
     context = make_context(
         FakeRetrievalService([chunk]),
-        ValidationService(RunnableLambda(lambda _: None), RunnableLambda(judge)),
+        ValidationService(
+            RunnableLambda(lambda _: RelevanceGrade(
+                relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
+            )),
+            RunnableLambda(judge),
+        ),
     )
     model = ScriptedChatModel(responses=[
         tool_call_message("search_knowledge_base", {"query": "unix", "depth_search": "normal"}, "s1"),
