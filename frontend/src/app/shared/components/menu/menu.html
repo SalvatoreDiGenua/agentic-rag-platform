@@ -1,0 +1,49 @@
+<nav class="menu" aria-label="Navigazione principale">
+  <div class="gap-2 flex items-center">
+    <mat-icon class="!h-4 !w-4 text-gray-400 dark:text-gray-500 !text-[18px]">
+      device_hub
+    </mat-icon>
+
+    <h2
+      class="text-xs font-semibold tracking-wider text-gray-500 dark:text-gray-400 uppercase"
+    >
+      Workspace
+    </h2>
+  </div>
+
+  <div class="menu__items">
+    <a
+      class="menu__item"
+      [routerLink]="['chat']"
+      [relativeTo]="route"
+      routerLinkActive="menu__item--active"
+      [routerLinkActiveOptions]="{ exact: true }"
+    >
+      <span class="menu__icon" aria-hidden="true">
+        <mat-icon>add_comment</mat-icon>
+      </span>
+
+      <span class="menu__content">
+        <span class="menu__title">Nuova chat</span>
+        <span class="menu__description">Inizia una conversazione</span>
+      </span>
+    </a>
+
+    <a
+      class="menu__item"
+      [routerLink]="['documents']"
+      [relativeTo]="route"
+      routerLinkActive="menu__item--active"
+      [routerLinkActiveOptions]="{ exact: true }"
+    >
+      <span class="menu__icon" aria-hidden="true">
+        <mat-icon>description</mat-icon>
+      </span>
+
+      <span class="menu__content">
+        <span class="menu__title">Documenti</span>
+        <span class="menu__description">Gestisci i PDF disponibili</span>
+      </span>
+    </a>
+  </div>
+</nav>

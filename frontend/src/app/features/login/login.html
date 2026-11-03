@@ -1,0 +1,62 @@
+<section
+  class="login p-4 flex min-h-screen flex-col items-center justify-center bg-surface"
+>
+  <div
+    class="max-w-md space-y-8 rounded-3xl border-slate-200 p-8 shadow-xl dark:border-slate-800 w-full border bg-background"
+  >
+    <div class="space-y-2 text-center">
+      <h1 class="text-3xl font-extrabold text-primary">Login</h1>
+      <p class="text-sm text-slate-500 dark:text-slate-400">
+        Inserisci il tuo User ID per accedere alla chat e ai documenti
+      </p>
+    </div>
+
+    <div class="gap-2 flex flex-col">
+      <mat-form-field appearance="outline" class="w-full">
+        <mat-label>User ID</mat-label>
+        <input
+          matInput
+          [formControl]="userIdControl"
+          placeholder="Es. salvatore123"
+          (keydown.enter)="login()"
+        />
+
+        @if (userIdControl.hasError('required')) {
+          <mat-error>
+            L'User ID è
+            <strong>obbligatorio</strong>
+          </mat-error>
+        }
+        @if (userIdControl.hasError('pattern')) {
+          <mat-error>
+            Sono ammessi solo caratteri
+            <strong>alfanumerici</strong>
+          </mat-error>
+        }
+        @if (userIdControl.hasError('maxlength')) {
+          <mat-error>
+            L'User ID è
+            <strong>troppo lungo</strong>
+            (max 30 caratteri)
+          </mat-error>
+        }
+      </mat-form-field>
+
+      <button
+        #loginBtn
+        mat-flat-button
+        color="primary"
+        class="h-14 rounded-xl text-lg w-full"
+        ngxRequestLock
+        (click)="login()"
+        [disabled]="userIdControl.invalid || loading()"
+      >
+        @if (loading()) {
+          <mat-spinner diameter="24" aria-label="Accesso in corso" />
+        } @else {
+          Entra
+        }
+      </button>
+    </div>
+  </div>
+</section>

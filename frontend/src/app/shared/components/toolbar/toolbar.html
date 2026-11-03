@@ -1,0 +1,36 @@
+<mat-toolbar class="toolbar">
+  <button
+    matIconButton
+    type="button"
+    aria-label="Apri o chiudi il menu di navigazione"
+    (click)="toggleShellDrawer()"
+  >
+    <mat-icon>menu</mat-icon>
+  </button>
+
+  <div class="toolbar__brand">
+    <span class="toolbar__title">Datapizza test</span>
+    <span class="toolbar__context">Workspace</span>
+  </div>
+
+  <span class="toolbar__spacer"></span>
+
+  <div class="toolbar__user">
+    <app-avatar
+      [username]="auth.user()?.id ?? ''"
+      [matMenuTriggerFor]="userMenu"
+    />
+  </div>
+
+  <mat-menu #userMenu="matMenu" xPosition="before">
+    <button mat-menu-item disabled>
+      <mat-icon>person</mat-icon>
+      <span>{{ auth.user()?.id }}</span>
+    </button>
+
+    <button mat-menu-item type="button" (click)="logout()">
+      <mat-icon>logout</mat-icon>
+      <span>Logout</span>
+    </button>
+  </mat-menu>
+</mat-toolbar>

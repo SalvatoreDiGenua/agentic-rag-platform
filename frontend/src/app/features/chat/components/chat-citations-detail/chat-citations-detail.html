@@ -1,0 +1,157 @@
+<section class="min-h-0 flex h-full flex-col">
+  <header
+    class="gap-4 p-3 flex shrink-0 items-center justify-between border-b border-[var(--sys-outline)]"
+  >
+    <p class="m-0 font-semibold tracking-wider">
+      Documenti citati
+    </p>
+
+    <button mat-icon-button type="button" aria-label="Chiudi" (click)="close()">
+      <mat-icon fontIcon="close" aria-hidden="true" />
+    </button>
+  </header>
+
+  <div class="citations-layout min-h-0 gap-3 p-3 overflow flex flex-1">
+    <aside class="documents-sidebar min-h-0 gap-2 flex flex-col">
+      <div class="gap-3 flex flex-[1_1_10px] flex-col overflow-auto">
+        @for (file of files(); track file.documentId) {
+          <button
+            matButton
+            type="button"
+            class="!min-h-0 !rounded-xl !border-slate-200 !p-3 dark:!border-slate-700 !h-auto !w-full !justify-start !border !text-left"
+            [class.border-primary!]="selectedFileId() === file.documentId"
+            [attr.aria-pressed]="selectedFileId() === file.documentId"
+            (click)="selectFile(file.documentId)"
+          >
+            <div class="gap-2 align-center flex">
+              <span
+                class="size-10 rounded-lg text-xs font-bold flex shrink-0 items-center justify-center bg-primary/10 text-primary uppercase"
+                aria-hidden="true"
+              >
+                {{ file.filename | getFileExtension }}
+              </span>
+
+              <span class="min-w-0 grid">
+                <span
+                  class="text-sm font-semibold block truncate text-[var(--sys-on-surface)]"
+                  [title]="file.filename"
+                >
+                  {{ file.filename }}
+                </span>
+                <span
+                  class="text-xs text-slate-500 dark:text-slate-400 block truncate"
+                >
+                  {{ file.citations.length }}
+                  {{ file.citations.length > 1 ? 'citazioni' : 'citazione' }}
+                </span>
+              </span>
+            </div>
+          </button>
+        } @empty {
+          <p
+            class="py-8 text-sm text-slate-500 dark:text-slate-400 text-center"
+          >
+            Nessuna citazione disponibile.
+          </p>
+        }
+      </div>
+    </aside>
+
+    <section
+      class="min-h-0 rounded-xl flex grow flex-col overflow-hidden border border-[var(--sys-outline)]"
+    >
+      @if (selectedFile(); as file) {
+        <header
+          class="document-toolbar px-4 py-3 gap-3 flex shrink-0 items-center border-b border-[var(--sys-outline)]"
+        >
+          <div class="mobile-document-select">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-select
+                [value]="selectedFileId()"
+                (selectionChange)="selectFile($event.value)"
+                aria-label="Seleziona documento"
+              >
+                @for (option of files(); track option.documentId) {
+                  <mat-option [value]="option.documentId">
+                    {{ option.filename }}
+                  </mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </div>
+
+          <p
+            class="document-title m-0 text-sm font-semibold min-w-min truncate text-[var(--sys-on-surface)]"
+            [title]="file.filename"
+          >
+            {{ file.filename }}
+          </p>
+
+          <div class="citation-selector w-full gap-2 flex overflow-x-auto">
+            @for (page of citationPages(); track page.pageNumber) {
+              @let citationsCount = page.citations.length;
+              <button
+                type="button"
+                class="border-slate-200 px-3 py-1.5 text-xs font-medium dark:border-slate-700 shrink-0 cursor-pointer rounded-full border transition-colors"
+                [matBadge]="citationsCount"
+                [matBadgeHidden]="citationsCount <= 1"
+                (click)="selectCitation($index)"
+              >
+                Pagina {{ page.pageNumber }}
+              </button>
+            }
+          </div>
+        </header>
+
+        @if (isSelectedFilePdf() && pdfBlob()) {
+          <div class="min-h-0 flex-1">
+            <app-pdf-viewer
+              [src]="$any(pdfBlob())"
+              [page]="selectedCitation()?.page_number ?? 1"
+              [highlights]="citationHighlights()"
+              [highlightText]="
+                citationHighlights().length
+                  ? null
+                  : (selectedCitation()?.text_quote ?? null)
+              "
+              height="100%"
+            />
+          </div>
+        } @else if (loadingFile()) {
+          <div class="min-h-0 flex flex-1 items-center justify-center">
+            <mat-spinner diameter="36" aria-label="Caricamento documento" />
+          </div>
+        } @else if (fileError()) {
+          <div
+            class="min-h-0 px-6 flex flex-1 items-center justify-center text-center"
+          >
+            <p class="m-0 text-sm text-slate-500 dark:text-slate-400">
+              Non è stato possibile caricare il documento.
+            </p>
+          </div>
+        } @else if (!isSelectedFilePdf()) {
+          <div
+            class="min-h-0 gap-2 px-6 flex flex-1 flex-col items-center justify-center text-center"
+          >
+            <mat-icon
+              fontIcon="description"
+              class="text-4xl text-slate-400"
+              aria-hidden="true"
+            />
+            <p class="m-0 text-sm text-slate-500 dark:text-slate-400">
+              L'anteprima è disponibile per i file PDF.
+            </p>
+          </div>
+        }
+      } @else {
+        <div
+          class="min-h-0 px-6 flex flex-1 items-center justify-center text-center"
+        >
+          <p class="m-0 text-sm text-slate-500 dark:text-slate-400">
+            Nessuna citazione disponibile.
+          </p>
+        </div>
+      }
+    </section>
+  </div>
+</section>

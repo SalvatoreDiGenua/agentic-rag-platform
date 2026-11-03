@@ -1,0 +1,16 @@
+:host {
+  display: block;
+}
+
+button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--sys-primary);
+    outline-offset: 3px;
+    border-radius: 0.5rem;
+  }
+}

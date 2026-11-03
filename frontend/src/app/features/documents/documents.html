@@ -1,0 +1,165 @@
+<section class="documents">
+  <header class="documents__header">
+    <div>
+      <div class="gap-2 flex items-center">
+        <mat-icon class="text-[var(--mat-sys-primary)]">description</mat-icon>
+
+        <h1 class="text-xl font-semibold">Documenti</h1>
+      </div>
+
+      <p class="mt-1 text-sm opacity-70">
+        Gestisci i documenti PDF disponibili nel sistema.
+      </p>
+    </div>
+
+    <button
+      mat-flat-button
+      type="button"
+      ngxRequestLock
+      [requestId]="uploadRequestId"
+      [disabled]="isLoading()"
+      (click)="inputFile.click()"
+    >
+      <div class="gap-2 flex items-center">
+        @if (isUploading()) {
+          <mat-spinner diameter="18" />
+          <span>Caricamento...</span>
+        } @else {
+          <mat-icon>upload_file</mat-icon>
+        }
+
+        @if (!isUploading()) {
+          <span>Carica PDF</span>
+        }
+      </div>
+    </button>
+  </header>
+
+  @if (isUploading()) {
+    <mat-progress-bar
+      mode="determinate"
+      [value]="uploadProgress()"
+      class="documents__upload-progress"
+    />
+
+    <div class="documents__upload-status" role="status" aria-live="polite">
+      <mat-icon>cloud_upload</mat-icon>
+
+      <div>
+        <strong>Caricamento documenti</strong>
+        @if (uploadProgress() < 100) {
+          <span>Upload dei file in corso... {{ uploadProgress() }}%</span>
+        } @else {
+          <span>Il server sta elaborando i file selezionati...</span>
+        }
+      </div>
+    </div>
+  }
+
+  <div class="documents__content">
+    @if (isLoading()) {
+      <div class="documents__loading" role="status" aria-live="polite">
+        <mat-spinner diameter="40" />
+
+        <div>
+          <strong>Caricamento documenti</strong>
+          <span>Recupero dei documenti disponibili...</span>
+        </div>
+      </div>
+    } @else if (dataSource().length > 0) {
+      <div class="documents__table-wrapper">
+        <table mat-table [dataSource]="dataSource()">
+          <ng-container matColumnDef="filename">
+            <th mat-header-cell *matHeaderCellDef>Documento</th>
+            <td mat-cell *matCellDef="let document">
+              <div class="gap-3 flex items-center">
+                <div class="documents__file-icon">
+                  @switch (document.filename | getFileExtension) {
+                    @case ('pdf') {
+                      <mat-icon>picture_as_pdf</mat-icon>
+                    }
+                    @default {
+                      <mat-icon>insert_drive_file</mat-icon>
+                    }
+                  }
+                </div>
+                <div class="min-w-0">
+                  <div class="font-medium truncate" [title]="document.filename">
+                    {{ document.filename }}
+                  </div>
+                  <div class="text-xs opacity-60">PDF</div>
+                </div>
+              </div>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="page_count">
+            <th mat-header-cell *matHeaderCellDef>Pagine</th>
+            <td mat-cell *matCellDef="let document">
+              <span class="documents__value">{{ document.page_count }}</span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef>Stato</th>
+            <td mat-cell *matCellDef="let document">
+              <span class="documents__status">
+                <span class="documents__status-dot"></span>
+                {{ document.status }}
+              </span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="upload_date">
+            <th mat-header-cell *matHeaderCellDef>Caricato il</th>
+            <td mat-cell *matCellDef="let document">
+              {{ document.upload_date | date: 'dd/MM/yyyy HH:mm' }}
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+        </table>
+      </div>
+
+      <mat-paginator
+        [length]="paginationLength()"
+        [pageIndex]="pageIndex()"
+        [pageSize]="pageSize()"
+        [pageSizeOptions]="[5, 10, 20, 50]"
+        [disabled]="isLoading()"
+        aria-label="Paginazione documenti"
+        showFirstLastButtons
+        (page)="onPageChange($event)"
+      />
+    } @else {
+      <div class="documents__empty">
+        <div class="documents__empty-icon">
+          <mat-icon>folder_open</mat-icon>
+        </div>
+        <h2>Nessun documento</h2>
+        <p>Non hai ancora caricato alcun documento PDF.</p>
+        <button
+          mat-stroked-button
+          type="button"
+          ngxRequestLock
+          [requestId]="uploadRequestId"
+          [disabled]="isLoading()"
+          (click)="inputFile.click()"
+        >
+          <mat-icon>upload_file</mat-icon>
+          Carica il primo documento
+        </button>
+      </div>
+    }
+  </div>
+</section>
+
+<input
+  #inputFile
+  type="file"
+  accept="application/pdf,.pdf"
+  multiple
+  hidden
+  (change)="onFileSelected($event)"
+/>
