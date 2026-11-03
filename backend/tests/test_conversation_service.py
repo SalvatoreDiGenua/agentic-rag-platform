@@ -200,3 +200,34 @@ def test_service_never_persists_an_empty_agent_response():
 
     assert assistant.content.strip()
     assert context.verification_status == "empty_response"
+
+
+def test_service_uses_verified_draft_when_final_answer_changes():
+    conversation_id = uuid4()
+    context = make_context()
+    chunk = make_chunk("Unix is a multi-user operating system.", 0.9)
+    context.register([chunk])
+    draft = "Unix e multiutente."
+    context.mark_verified(draft, [chunk])
+    agent = FakeAgent([
+        AIMessage(content="", tool_calls=[{
+            "name": "check_answer_grounding",
+            "args": {"draft_answer": draft},
+            "id": "g1", "type": "tool_call",
+        }]),
+        ToolMessage(
+            content="Bozza VERIFICATA: ogni affermazione e supportata.",
+            name="check_answer_grounding", tool_call_id="g1",
+        ),
+        AIMessage(content="Unix e multiutente e include funzionalita non documentate."),
+    ])
+    service = ConversationService(
+        repository=FakeConversationRepository(),
+        agent=AgentRuntime(agent=agent, context=context),
+    )
+
+    _, assistant = service.add_message_with_agent(conversation_id, "Parlami di Unix")
+
+    assert assistant.content == draft
+    assert context.verification_status == "verified"
+    assert [r.chunk_id for r in assistant.resources] == [chunk.chunk_id]
