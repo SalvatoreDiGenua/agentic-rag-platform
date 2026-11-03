@@ -1,19 +1,10 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Auth } from '../../../auth/auth';
+import { Configuration } from '../../../../api';
 
+// Authenticate via an HttpOnly cookie, never a JavaScript bearer token.
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  const token = inject(Auth).accessToken();
-
-  if (!token || req.url.startsWith('/')) {
-    return next(req);
-  }
-
-  return next(
-    req.clone({
-      setHeaders: {
-        Authorization: `Bearer ${token}`,
-      },
-    }),
-  );
+  const base = inject(Configuration).basePath ?? '';
+  const matches = base.length > 0 && req.url.startsWith(base + '/');
+  return next(matches ? req.clone({ withCredentials: true }) : req);
 };

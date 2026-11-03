@@ -1,5 +1,7 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { Auth } from '../../../auth/auth';
 import { catchError, throwError } from 'rxjs';
 import { ApiHttpError } from '../../../services/api-error/api-http-error';
 import {
@@ -10,6 +12,8 @@ import { SnackbarService } from '../../../../shared/services/snackbar';
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const snackbar = inject(SnackbarService);
+  const router = inject(Router);
+  const auth = inject(Auth);
 
   return next(req).pipe(
     catchError((error: unknown) => {
@@ -23,7 +27,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         error.url ?? req.url,
       );
 
-      snackbar.error(getApiErrorMessage(apiError));
+      if (error.status === 401 && !req.url.endsWith('/auth/login')) {
+        auth.expire();
+        if (!req.url.endsWith('/auth/me')) {
+          const returnUrl = router.url.startsWith('/shell') ? router.url : '/shell/chat';
+          void router.navigate(['/login'], { queryParams: { returnUrl } });
+        }
+      }
+      if (!req.url.endsWith('/auth/me')) snackbar.error(getApiErrorMessage(apiError));
 
       return throwError(() => apiError);
     }),

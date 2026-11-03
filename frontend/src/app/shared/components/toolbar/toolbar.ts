@@ -31,8 +31,8 @@ export class Toolbar {
     this.shellService.isDrawerOpen.update((x) => !x);
   }
 
-  public logout(): void {
-    this.auth.logout();
-    void this.router.navigateByUrl('/login');
+  public async logout(): Promise<void> {
+    try { await this.auth.logout(); }
+    finally { await this.router.navigateByUrl('/login'); }
   }
 }

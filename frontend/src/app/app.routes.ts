@@ -5,11 +5,12 @@ export const routes: Routes = [
   {
     path: 'login',
     loadComponent: () => import('./features/login/login').then((m) => m.Login),
-    title: '🍕 Login Datapizza Angular',
+    title: 'Accesso | Agentic RAG',
   },
   {
     path: 'shell',
     loadComponent: () => import('./features/shell/shell').then((m) => m.Shell),
+    canActivate: [authGuard],
     children: [
       {
         path: '',
@@ -19,14 +20,14 @@ export const routes: Routes = [
       {
         path: 'chat',
         loadComponent: () => import('./features/chat/chat').then((m) => m.Chat),
-        title: '🍕 Chat Datapizza Angular',
+        title: 'Chat | Agentic RAG',
         canActivate: [authGuard],
       },
       {
         path: 'documents',
         loadComponent: () =>
           import('./features/documents/documents').then((m) => m.Documents),
-        title: '🍕 Documents Datapizza Angular',
+        title: 'Documenti | Agentic RAG',
         canActivate: [authGuard],
       },
     ],

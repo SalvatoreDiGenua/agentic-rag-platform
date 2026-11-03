@@ -22,7 +22,7 @@ import { errorInterceptor } from './core/http/interceptors/error/error-intercept
 import { Language } from './core/i18n/language';
 import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
 import { provideApi } from './api';
-import { environment } from '../environments/environment.development';
+import { environment } from '../environments/environment';
 import { requestLockInterceptor } from 'ngx-request-lock';
 
 class NoopStorage implements Storage {
