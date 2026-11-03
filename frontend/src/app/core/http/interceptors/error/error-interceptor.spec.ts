@@ -5,6 +5,8 @@ import {
 } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { Auth } from '../../../auth/auth';
+import { SnackbarService } from '../../../../shared/services/snackbar';
 import { firstValueFrom, throwError } from 'rxjs';
 import { ApiHttpError } from '../../../services/api-error/api-http-error';
 import { errorInterceptor } from './error-interceptor';
@@ -14,7 +16,10 @@ describe('errorInterceptor', () => {
     TestBed.runInInjectionContext(() => errorInterceptor(req, next));
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]),
+      { provide: Auth, useValue: { expire: () => undefined } },
+      { provide: SnackbarService, useValue: { error: () => undefined } },
+    ] });
   });
 
   it('normalizes HTTP errors and rethrows them as ApiHttpError', async () => {
