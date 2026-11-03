@@ -75,20 +75,19 @@ def test_rewrite_after_failed_check_must_be_rechecked():
     assert "non è stata riverificata" in _guards(result)[0].text
 
 
-def test_final_answer_that_differs_from_verified_draft_is_sent_back():
-    result, _ = _run(
+def test_final_answer_that_differs_from_verified_draft_is_restored_without_new_model_call():
+    result, model = _run(
         [
             SEARCH,
             _check("Trenta giorni."),
-            AIMessage(content="Trenta giorni, più una penale del dieci per cento e il foro di Napoli."),
-            _check("Trenta giorni, più una penale del dieci per cento e il foro di Napoli.", "g2"),
             AIMessage(content="Trenta giorni, più una penale del dieci per cento e il foro di Napoli."),
         ],
         _context(),
     )
 
-    assert len(_guards(result)) == 1
-    assert "diversa dalla bozza verificata" in _guards(result)[0].text
+    assert _guards(result) == []
+    assert _final(result) == "Trenta giorni."
+    assert len(model.seen_calls) == 3
 
 
 def test_guard_retries_only_once_when_the_model_insists():
@@ -114,16 +113,35 @@ def test_verified_answer_passes_without_interruptions():
     assert len(model.seen_calls) == 3
 
 
-def test_even_small_additions_to_verified_draft_are_rechecked():
+def test_even_small_additions_are_not_returned_unverified():
     draft = "Il preavviso è di trenta giorni lavorativi come previsto dal contratto sottoscritto dalle parti."
-    final = draft + " Fonte: manuale.pdf"
-    result, _ = _run(
-        [SEARCH, _check(draft), AIMessage(content=final),
-         _check(final, "g2"), AIMessage(content=final)],
+    result, model = _run(
+        [SEARCH, _check(draft), AIMessage(content=draft + " Fonte: manuale.pdf")],
         _context(),
     )
+    assert _guards(result) == []
+    assert _final(result) == draft
+    assert len(model.seen_calls) == 3
+
+
+def test_negative_grounding_never_restores_unverified_draft():
+    from app.models.validation import GroundingVerdict
+    bad_judge = make_validation_service(
+        verdict=GroundingVerdict(grounded=False, unsupported_claims=["una penale inesistente"])
+    )
+    result, model = _run(
+        [
+            SEARCH,
+            _check("Il preavviso è trenta giorni, con penale inesistente."),
+            AIMessage(content="Il preavviso è di trenta giorni."),
+            _check("Il preavviso è di trenta giorni.", "g2"),
+            AIMessage(content="Il preavviso è di trenta giorni."),
+        ],
+        _context(validation=bad_judge),
+    )
     assert len(_guards(result)) == 1
-    assert _final(result) == final
+    assert model.seen_calls
+    assert result["messages"][-1].content == "Il preavviso è di trenta giorni."
 
 
 def test_no_guard_when_nothing_was_retrieved():
