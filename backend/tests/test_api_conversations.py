@@ -15,7 +15,9 @@ from app.models.conversation import ConversationMessage
 class RecordingConversationService:
     def __init__(self, exists=True):
         self.exists_value = exists
-        self.agent = SimpleNamespace(context=SimpleNamespace(verification_status="not_required"))
+        self.agent = SimpleNamespace(context=SimpleNamespace(
+            verification_status="not_required", verified_claims=[]
+        ))
         self.exsist_thread = None
         self.agent_thread = None
 

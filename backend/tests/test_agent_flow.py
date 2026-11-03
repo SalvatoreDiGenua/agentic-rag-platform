@@ -72,6 +72,7 @@ def test_insufficient_coverage_leads_to_second_search_and_rejections_are_kept():
         tool_call_message("search_knowledge_base", {"query": "preavviso", "depth_search": "normal"}, "c1"),
         tool_call_message("grade_retrieved_chunks", {"question": "preavviso e penali?"}, "c2"),
         tool_call_message("search_knowledge_base", {"query": "penali contratto", "depth_search": "relaxed"}, "c3"),
+        tool_call_message("grade_retrieved_chunks", {"question": "preavviso e penali?"}, "c3g"),
         tool_call_message("check_answer_grounding", {"draft_answer": "Risposta parziale."}, "c4"),
         AIMessage(content="Risposta parziale."),
     ]
@@ -95,11 +96,12 @@ def test_search_tool_call_limit_blocks_extra_searches_but_run_continues():
         tool_call_message("search_knowledge_base", {"query": f"q{i}", "depth_search": "normal"}, f"c{i}")
         for i in range(5)
     ]
+    graded = tool_call_message("grade_retrieved_chunks", {"question": "testo?"}, "gg")
     checked = tool_call_message("check_answer_grounding", {"draft_answer": "fine"}, "cg")
-    result = _run([*searches, checked, AIMessage(content="fine")], context)
+    result = _run([*searches, graded, checked, AIMessage(content="fine")], context)
 
     outputs = [m.content for m in result["messages"] if isinstance(m, ToolMessage)]
-    assert len(outputs) == 6
+    assert len(outputs) == 7
     # le prime 3 chiamate vengono eseguite, le successive respinte dal middleware
     assert "chunk_id" in outputs[0]
     assert all("chunk_id" not in out for out in outputs[3:5])
@@ -206,7 +208,7 @@ def test_unix_filesystem_log_auto_recovers_supported_partial_answer():
     """
     from langchain_core.runnables import RunnableLambda
     from app.services.validation import ValidationService
-    from app.models.validation import GroundingVerdict
+    from app.models.validation import GroundingVerdict, SupportedClaim
 
     chunks = [
         make_chunk(
@@ -237,7 +239,16 @@ def test_unix_filesystem_log_auto_recovers_supported_partial_answer():
                 unsupported_claims=["Le directory sono file speciali."],
                 supported_answer=partial,
             )
-        return GroundingVerdict(grounded=answer == partial, unsupported_claims=[])
+        return GroundingVerdict(
+            grounded=answer == partial,
+            unsupported_claims=[],
+            supported_claims=[
+                SupportedClaim(
+                    claim="Unix usa directory e mount.",
+                    evidence_numbers=[1, 2],
+                )
+            ] if answer == partial else [],
+        )
 
     validation = ValidationService(
         RunnableLambda(lambda _: RelevanceGrade(
@@ -295,6 +306,7 @@ def test_after_failed_check_search_is_blocked_and_final_attempt_remains():
     )
     script = [
         tool_call_message("search_knowledge_base", {"query": "filesystem", "depth_search": "normal"}, "s1"),
+        tool_call_message("grade_retrieved_chunks", {"question": "Come funziona il filesystem?"}, "g1"),
         tool_call_message("check_answer_grounding", {"draft_answer": initial}, "c1"),
         tool_call_message("search_knowledge_base", {"query": "another query", "depth_search": "relaxed"}, "s2"),
         tool_call_message("check_answer_grounding", {"draft_answer": corrected}, "c2"),
@@ -322,6 +334,7 @@ def test_two_failed_grounding_checks_end_agent_without_more_model_calls():
     )
     scripted = ScriptedChatModel(responses=[
         tool_call_message("search_knowledge_base", {"query": "x", "depth_search": "normal"}, "s1"),
+        tool_call_message("grade_retrieved_chunks", {"question": "domanda"}, "g1"),
         tool_call_message("check_answer_grounding", {"draft_answer": "bozza scorretta 1"}, "c1"),
         tool_call_message("check_answer_grounding", {"draft_answer": "bozza scorretta 2"}, "c2"),
     ])
@@ -333,7 +346,7 @@ def test_two_failed_grounding_checks_end_agent_without_more_model_calls():
     assert context.verification_status == "grounding_failed"
     assert context.grounding_checks == 2
     assert context.verified_draft is None
-    assert len(scripted.seen_calls) == 3
+    assert len(scripted.seen_calls) == 4
     assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
 
 
@@ -360,6 +373,7 @@ def test_grounding_verifier_unavailable_stops_without_false_success():
     )
     scripted = ScriptedChatModel(responses=[
         tool_call_message("search_knowledge_base", {"query": "testo", "depth_search": "normal"}, "s1"),
+        tool_call_message("grade_retrieved_chunks", {"question": "Cosa dice il testo?"}, "g1"),
         tool_call_message("check_answer_grounding", {"draft_answer": "Il testo è documentato."}, "c1"),
     ])
     result = build_conversation_agent(scripted).invoke(
@@ -368,7 +382,7 @@ def test_grounding_verifier_unavailable_stops_without_false_success():
 
     assert context.verification_status == "unavailable"
     assert context.verified_draft is None
-    assert len(scripted.seen_calls) == 2
+    assert len(scripted.seen_calls) == 3
     assert "Il verificatore non è disponibile" in result["messages"][-1].content
 
 
@@ -379,7 +393,7 @@ def test_last_negative_draft_supported_answer_uses_reserved_third_verification()
     """
     from langchain_core.runnables import RunnableLambda
     from app.services.validation import ValidationService
-    from app.models.validation import GroundingVerdict
+    from app.models.validation import GroundingVerdict, SupportedClaim
 
     page_id = make_chunk("Unix directory contains file names and i-numbers.", 0.91).page_id
     chunk = make_chunk(
@@ -411,6 +425,9 @@ def test_last_negative_draft_supported_answer_uses_reserved_third_verification()
         return GroundingVerdict(
             grounded=draft == proposed,
             unsupported_claims=[] if draft == proposed else ["unexpected draft"],
+            supported_claims=[
+                SupportedClaim(claim="Unix usa directory e mount.", evidence_numbers=[1])
+            ] if draft == proposed else [],
         )
 
     validation = ValidationService(
@@ -468,6 +485,7 @@ def test_negative_reserved_third_verification_cannot_return_proposed_answer():
     )
     model = ScriptedChatModel(responses=[
         tool_call_message("search_knowledge_base", {"query": "unix", "depth_search": "normal"}, "s1"),
+        tool_call_message("grade_retrieved_chunks", {"question": "Come funziona Unix?"}, "g1"),
         tool_call_message("check_answer_grounding", {"draft_answer": "prima bozza"}, "c1"),
         tool_call_message("check_answer_grounding", {"draft_answer": "seconda bozza"}, "c2"),
     ])
@@ -480,6 +498,6 @@ def test_negative_reserved_third_verification_cannot_return_proposed_answer():
     assert context.grounding_checks == 3
     assert context.verified_draft is None
     assert context.verification_status == "grounding_failed"
-    assert len(model.seen_calls) == 3
+    assert len(model.seen_calls) == 4
     assert result["messages"][-1].content != proposed
     assert "Non posso fornire una risposta verificata" in result["messages"][-1].content

@@ -17,6 +17,10 @@ from tests.helpers import (
 )
 
 SEARCH = tool_call_message("search_knowledge_base", {"query": "preavviso", "depth_search": "normal"}, "s1")
+GRADED_SEARCH = [
+    SEARCH,
+    tool_call_message("grade_retrieved_chunks", {"question": "Qual è il preavviso?"}, "grade1"),
+]
 
 
 def _check(draft: str, call_id: str = "g1") -> AIMessage:
@@ -47,7 +51,7 @@ def _final(result) -> str:
 
 def test_answer_without_any_check_is_sent_back_and_then_verified():
     result, model = _run(
-        [SEARCH, AIMessage(content="Trenta giorni."), _check("Trenta giorni."), AIMessage(content="Trenta giorni.")],
+        [*GRADED_SEARCH, AIMessage(content="Trenta giorni."), _check("Trenta giorni."), AIMessage(content="Trenta giorni.")],
         _context(),
     )
 
@@ -55,14 +59,14 @@ def test_answer_without_any_check_is_sent_back_and_then_verified():
     assert len(guards) == 1 and "verificare la bozza" in guards[0].text
     assert guards[0].additional_kwargs["source"] == GUARD_SOURCE
     assert _final(result) == "Trenta giorni."
-    assert len(model.seen_calls) == 3
+    assert len(model.seen_calls) == 4
 
 
 def test_rewrite_after_failed_check_must_be_rechecked():
     failing = make_validation_service(verdict=GroundingVerdict(grounded=False, unsupported_claims=["(2008)"]))
     result, _ = _run(
         [
-            SEARCH,
+            *GRADED_SEARCH,
             _check("Trenta giorni (2008).", "g1"),
             AIMessage(content="Trenta giorni."),  # riscritta ma non riverificata
             _check("Trenta giorni.", "g2"),
@@ -78,7 +82,7 @@ def test_rewrite_after_failed_check_must_be_rechecked():
 def test_final_answer_that_differs_from_verified_draft_is_restored_without_new_model_call():
     result, model = _run(
         [
-            SEARCH,
+            *GRADED_SEARCH,
             _check("Trenta giorni."),
             AIMessage(content="Trenta giorni, più una penale del dieci per cento e il foro di Napoli."),
         ],
@@ -87,18 +91,18 @@ def test_final_answer_that_differs_from_verified_draft_is_restored_without_new_m
 
     assert _guards(result) == []
     assert _final(result) == "Trenta giorni."
-    assert len(model.seen_calls) == 2
+    assert len(model.seen_calls) == 3
 
 
 def test_guard_retries_only_once_when_the_model_insists():
     result, model = _run(
-        [SEARCH, AIMessage(content="Prima risposta."), AIMessage(content="Seconda risposta.")],
+        [*GRADED_SEARCH, AIMessage(content="Prima risposta."), AIMessage(content="Seconda risposta.")],
         _context(),
     )
 
     assert len(_guards(result)) == 1
     assert _final(result) == "Seconda risposta."
-    assert len(model.seen_calls) == 3
+    assert len(model.seen_calls) == 4
 
 
 # ---------- il guard non scatta ----------
@@ -106,22 +110,22 @@ def test_guard_retries_only_once_when_the_model_insists():
 
 def test_verified_answer_passes_without_interruptions():
     result, model = _run(
-        [SEARCH, _check("Trenta giorni."), AIMessage(content="Trenta giorni.")],
+        [*GRADED_SEARCH, _check("Trenta giorni."), AIMessage(content="Trenta giorni.")],
         _context(),
     )
     assert _guards(result) == []
-    assert len(model.seen_calls) == 2
+    assert len(model.seen_calls) == 3
 
 
 def test_even_small_additions_are_not_returned_unverified():
     draft = "Il preavviso è di trenta giorni lavorativi come previsto dal contratto sottoscritto dalle parti."
     result, model = _run(
-        [SEARCH, _check(draft), AIMessage(content=draft + " Fonte: manuale.pdf")],
+        [*GRADED_SEARCH, _check(draft), AIMessage(content=draft + " Fonte: manuale.pdf")],
         _context(),
     )
     assert _guards(result) == []
     assert _final(result) == draft
-    assert len(model.seen_calls) == 2
+    assert len(model.seen_calls) == 3
 
 
 def test_negative_grounding_never_restores_unverified_draft():
@@ -131,7 +135,7 @@ def test_negative_grounding_never_restores_unverified_draft():
     )
     result, model = _run(
         [
-            SEARCH,
+            *GRADED_SEARCH,
             _check("Il preavviso è trenta giorni, con penale inesistente."),
             AIMessage(content="Il preavviso è di trenta giorni."),
             _check("Il preavviso è di trenta giorni.", "g2"),
@@ -169,23 +173,23 @@ def test_no_guard_when_every_chunk_was_rejected_by_the_grader():
 def test_no_retry_when_the_automatic_check_is_unavailable():
     broken = make_validation_service(verdict=RuntimeError("provider down"))
     result, model = _run(
-        [SEARCH, _check("Trenta giorni."), AIMessage(content="Trenta giorni.")],
+        [*GRADED_SEARCH, _check("Trenta giorni."), AIMessage(content="Trenta giorni.")],
         _context(validation=broken),
     )
     assert _guards(result) == []
-    assert len(model.seen_calls) == 2
+    assert len(model.seen_calls) == 3
     assert "Il verificatore non è disponibile" in result["messages"][-1].content
 
 
 def test_language_reminder_ignores_the_guard_message():
     result, model = _run(
-        [SEARCH, AIMessage(content="Thirty days."), _check("Thirty days."), AIMessage(content="Thirty days.")],
+        [*GRADED_SEARCH, AIMessage(content="Thirty days."), _check("Thirty days."), AIMessage(content="Thirty days.")],
         _context(),
         question="What is the notice period?",
     )
     assert len(_guards(result)) == 1
     # anche nella chiamata successiva al guard la lingua resta ancorata alla domanda vera
-    after_guard_system = model.seen_calls[2][0].text
+    after_guard_system = model.seen_calls[3][0].text
     assert "«What is the notice period?»" in after_guard_system
     assert "Prima di rispondere devi verificare" not in after_guard_system
 
@@ -232,12 +236,18 @@ def test_real_log_scenario_page_read_is_visible_to_the_verifier():
         ok = "minimal structure" in messages[1][1]
         return GroundingVerdict(grounded=ok, unsupported_claims=[] if ok else ["struttura della rete"])
 
-    validation = ValidationService(RunnableLambda(lambda m: None), RunnableLambda(checker))
+    from app.models.validation import RelevanceGrade
+    validation = ValidationService(
+        RunnableLambda(lambda _: RelevanceGrade(
+            relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
+        )),
+        RunnableLambda(checker),
+    )
     context = make_context(retrieval, validation)
     draft = "La rete ha una struttura minima e i messaggi viaggiano best effort."
     result, _ = _run(
         [
-            SEARCH,
+            *GRADED_SEARCH,
             tool_call_message("read_page", {"page_id": str(page_id)}, "r1"),
             tool_call_message("check_answer_grounding", {"draft_answer": draft, "chunk_ids": [str(truncated_chunk.chunk_id)]}, "g1"),
             AIMessage(content=draft),
@@ -255,13 +265,13 @@ def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
     context = _context(validation=failing)
     checks = [_check(f"bozza {i}", f"g{i}") for i in range(4)]  # il limite è 3: la quarta è bloccata
 
-    result, model = _run([SEARCH, *checks, AIMessage(content="risposta")], context)
+    result, model = _run([*GRADED_SEARCH, *checks, AIMessage(content="risposta")], context)
 
     outputs = [m.content for m in result["messages"] if isinstance(m, ToolMessage)]
     assert len([m for m in result["messages"] if isinstance(m, ToolMessage) and m.name == "check_answer_grounding"]) == 2
     assert outputs[-1].startswith("Bozza NON verificata")
     assert context.verification_status == "grounding_failed"
-    assert len(model.seen_calls) == 3  # stop dopo la seconda verifica negativa
+    assert len(model.seen_calls) == 4  # includes mandatory relevance grade
     assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
 
 
