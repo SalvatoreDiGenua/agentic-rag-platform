@@ -8,7 +8,9 @@ describe('ChatComposer', () => {
     fixture.componentRef.setInput('processing', true);
     fixture.detectChanges();
 
-    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    const textarea = fixture.nativeElement.querySelector(
+      'textarea',
+    ) as HTMLTextAreaElement;
     const sendButton = fixture.nativeElement.querySelector(
       'button[aria-label="Invia messaggio"]',
     ) as HTMLButtonElement;

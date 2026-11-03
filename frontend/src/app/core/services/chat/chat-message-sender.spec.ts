@@ -16,7 +16,9 @@ describe('ChatMessageSender: independent conversations', () => {
     url: '/shell/chat?chat_id=chat-1',
     navigate: vi.fn(async () => true),
     parseUrl: vi.fn((url: string) => ({
-      queryParams: { chat_id: new URL(url, 'http://localhost').searchParams.get('chat_id') },
+      queryParams: {
+        chat_id: new URL(url, 'http://localhost').searchParams.get('chat_id'),
+      },
     })),
   };
   const createConversation = vi.fn();
@@ -29,7 +31,9 @@ describe('ChatMessageSender: independent conversations', () => {
     streams.length = 0;
     vi.clearAllMocks();
     router.url = '/shell/chat?chat_id=chat-1';
-    firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
     createConversation.mockReturnValue(of({ id: 'chat-new' }));
 
     const streamChat = vi.fn(async function* (
@@ -43,16 +47,23 @@ describe('ChatMessageSender: independent conversations', () => {
         if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
       }
       yield { type: 'content', delta: 'Risposta: ' + content };
-      yield { type: 'done', conversation_id: chatId, verification_status: 'verified' };
+      yield {
+        type: 'done',
+        conversation_id: chatId,
+        verification_status: 'verified',
+      };
     });
 
     TestBed.configureTestingModule({
       providers: [
         ChatMessageSender,
         { provide: ChatStreamService, useValue: { streamChat } },
-        { provide: ConversationsService, useValue: {
-          createConversationConversationsPost: createConversation,
-        } },
+        {
+          provide: ConversationsService,
+          useValue: {
+            createConversationConversationsPost: createConversation,
+          },
+        },
         { provide: ChatHistoryStore, useValue: history },
         { provide: SnackbarService, useValue: snackbar },
         { provide: Router, useValue: router },
@@ -72,18 +83,23 @@ describe('ChatMessageSender: independent conversations', () => {
     expect(sender.isSending('chat-1')).toBe(true);
     expect(sender.queuedCountFor('chat-1')).toBe(1);
     expect(streams).toEqual(['chat-1:prima']);
-    expect(sender.messagesFor('chat-1').map((message) => message.content))
-      .toEqual(['prima', '', 'seconda', '']);
+    expect(
+      sender.messagesFor('chat-1').map((message) => message.content),
+    ).toEqual(['prima', '', 'seconda', '']);
     expect(sender.messagesFor('chat-1')[3].status).toBe('queued');
 
     releaseFirst?.();
     await Promise.all([first, second]);
 
     expect(streams).toEqual(['chat-1:prima', 'chat-1:seconda']);
-    expect(sender.messagesFor('chat-1').map((message) => message.content))
-      .toEqual(['prima', 'Risposta: prima', 'seconda', 'Risposta: seconda']);
-    expect(sender.messagesFor('chat-1').filter((message) => message.status === 'complete'))
-      .toHaveLength(4);
+    expect(
+      sender.messagesFor('chat-1').map((message) => message.content),
+    ).toEqual(['prima', 'Risposta: prima', 'seconda', 'Risposta: seconda']);
+    expect(
+      sender
+        .messagesFor('chat-1')
+        .filter((message) => message.status === 'complete'),
+    ).toHaveLength(4);
     expect(sender.queuedCountFor('chat-1')).toBe(0);
     expect(sender.isSending('chat-1')).toBe(false);
     expect(history.refresh).toHaveBeenCalledTimes(2);
@@ -113,8 +129,9 @@ describe('ChatMessageSender: independent conversations', () => {
     expect(streams).toContain('chat-new:seconda');
     expect(sender.isSending('chat-1')).toBe(true);
     expect(sender.messagesFor('chat-1')[1].status).toBe('streaming');
-    expect(sender.messagesFor('chat-new').map((message) => message.content))
-      .toEqual(['seconda', 'Risposta: seconda']);
+    expect(
+      sender.messagesFor('chat-new').map((message) => message.content),
+    ).toEqual(['seconda', 'Risposta: seconda']);
     expect(sender.messagesFor(undefined)).toEqual([]);
 
     releaseFirst?.();

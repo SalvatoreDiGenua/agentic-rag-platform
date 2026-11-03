@@ -16,9 +16,7 @@ export class Auth {
     if (this.verification) return this.verification;
     this.verification = (async () => {
       try {
-        const user = await firstValueFrom(
-          this.api.meAuthMeGet(),
-        );
+        const user = await firstValueFrom(this.api.meAuthMeGet());
         this.currentUser.set(user);
         return true;
       } catch {
@@ -35,7 +33,10 @@ export class Auth {
 
   async login(username: string, password: string): Promise<void> {
     const user = await firstValueFrom(
-      this.api.loginAuthLoginPost({ username, password } satisfies LoginRequest),
+      this.api.loginAuthLoginPost({
+        username,
+        password,
+      } satisfies LoginRequest),
     );
     this.currentUser.set(user);
   }
@@ -46,9 +47,7 @@ export class Auth {
 
   async logout(): Promise<void> {
     try {
-      await firstValueFrom(
-        this.api.logoutAuthLogoutPost(),
-      );
+      await firstValueFrom(this.api.logoutAuthLogoutPost());
     } finally {
       this.expire();
     }

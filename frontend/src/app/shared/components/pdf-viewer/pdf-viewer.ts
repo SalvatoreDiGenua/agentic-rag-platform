@@ -1,4 +1,11 @@
-import { Component, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { findCitationPassages, CitationSearchResult } from './citation-search';
 import {
   NgxExtendedPdfViewerModule,
@@ -84,7 +91,10 @@ export class PdfViewer {
     void this.highlightCitationText(this.page(), quotes);
   }
 
-  private async highlightCitationText(page: number, quotes: string[]): Promise<void> {
+  private async highlightCitationText(
+    page: number,
+    quotes: string[],
+  ): Promise<void> {
     const generation = ++this.searchGeneration;
     const requestKey = JSON.stringify([page, quotes]);
     if (requestKey !== this.lastRequestKey) {
@@ -108,7 +118,11 @@ export class PdfViewer {
       return; // the text layer may not yet be ready; its event retries
     }
 
-    if (generation !== this.searchGeneration || !this.pdfLoaded() || this.page() !== page) {
+    if (
+      generation !== this.searchGeneration ||
+      !this.pdfLoaded() ||
+      this.page() !== page
+    ) {
       return;
     }
 

@@ -43,9 +43,18 @@
       }
 
       @if (message().status === 'queued') {
-        <div class="mt-1 gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center" role="status">
-          <mat-icon class="!h-4 !w-4 !text-[16px]" fontIcon="schedule" aria-hidden="true" />
-          <span>Messaggio in coda: verrà elaborato dopo la risposta precedente.</span>
+        <div
+          class="mt-1 gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center"
+          role="status"
+        >
+          <mat-icon
+            class="!h-4 !w-4 !text-[16px]"
+            fontIcon="schedule"
+            aria-hidden="true"
+          />
+          <span>
+            Messaggio in coda: verrà elaborato dopo la risposta precedente.
+          </span>
         </div>
       }
 

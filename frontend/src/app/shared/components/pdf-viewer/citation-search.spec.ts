@@ -1,4 +1,7 @@
-import { buildCitationSearchTerms, findCitationPassages } from './citation-search';
+import {
+  buildCitationSearchTerms,
+  findCitationPassages,
+} from './citation-search';
 
 describe('PDF citation passage matching', () => {
   it('matches the entire backend passage, not just its first nine words', () => {
@@ -14,8 +17,12 @@ describe('PDF citation passage matching', () => {
     expect(result.totalWords).toBeGreaterThan(40);
     expect(result.matchedWords / result.totalWords).toBeGreaterThan(0.8);
     expect(result.terms.length).toBeGreaterThan(2);
-    expect(result.terms.some((term) => term.includes('MODELLO MCDONOUGH'))).toBe(true);
-    expect(result.terms.some((term) => term.includes('termina coi risultati'))).toBe(true);
+    expect(
+      result.terms.some((term) => term.includes('MODELLO MCDONOUGH')),
+    ).toBe(true);
+    expect(
+      result.terms.some((term) => term.includes('termina coi risultati')),
+    ).toBe(true);
     expect(result.terms.every((term) => pdf.includes(term))).toBe(true);
   });
 
@@ -23,12 +30,16 @@ describe('PDF citation passage matching', () => {
     const body = Array.from(
       { length: 9 },
       (_, index) =>
-        'Il paragrafo ' + index + ' descrive la procedura di verifica e i risultati delle analisi finali.',
+        'Il paragrafo ' +
+        index +
+        ' descrive la procedura di verifica e i risultati delle analisi finali.',
     ).join(' ');
     const result = findCitationPassages(body, body);
     expect(result.matchedWords).toBe(result.totalWords);
     expect(result.terms.length).toBeGreaterThan(4);
-    expect(result.terms.some((term) => term.includes('paragrafo 8'))).toBe(true);
+    expect(result.terms.some((term) => term.includes('paragrafo 8'))).toBe(
+      true,
+    );
   });
 
   it('recovers text across punctuation, line breaks, apostrophes and accents', () => {
@@ -64,11 +75,14 @@ describe('PDF citation passage matching', () => {
         'La pagina del server illustra le impostazioni di sicurezza del progetto.',
       ).terms,
     ).toEqual([]);
-    expect(buildCitationSearchTerms(['il e per la'], 'il e per la')).toEqual([]);
+    expect(buildCitationSearchTerms(['il e per la'], 'il e per la')).toEqual(
+      [],
+    );
   });
 
   it('deduplicates repeated search text from the same passage', () => {
-    const quote = 'La terapia viene definita attraverso una valutazione di tutte le esigenze.';
+    const quote =
+      'La terapia viene definita attraverso una valutazione di tutte le esigenze.';
     const terms = buildCitationSearchTerms([quote, quote], quote);
     expect(terms).toHaveLength(2); // independent citations, same search
     expect(terms[0]).toBe(terms[1]);

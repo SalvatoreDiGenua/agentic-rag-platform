@@ -67,7 +67,9 @@ export class ChatCitationsDetail {
   readonly fileError = signal(false);
 
   readonly selectedFile = computed(
-    () => this.files().find((file) => file.documentId === this.selectedFileId()) ?? null,
+    () =>
+      this.files().find((file) => file.documentId === this.selectedFileId()) ??
+      null,
   );
 
   readonly citationPages = computed(() => {
@@ -89,7 +91,9 @@ export class ChatCitationsDetail {
   );
 
   readonly selectedCitation = computed(
-    () => this.selectedCitationPage()?.citations[this.selectedCitationIndex()] ?? null,
+    () =>
+      this.selectedCitationPage()?.citations[this.selectedCitationIndex()] ??
+      null,
   );
 
   readonly isSelectedFilePdf = computed(
@@ -98,7 +102,9 @@ export class ChatCitationsDetail {
 
   readonly citationSearchTexts = computed(() => {
     const citation = this.selectedCitation();
-    return citation && citation.bounding_regions.length === 0 && citation.text_quote.trim()
+    return citation &&
+      citation.bounding_regions.length === 0 &&
+      citation.text_quote.trim()
       ? [citation.text_quote]
       : [];
   });
@@ -116,21 +122,26 @@ export class ChatCitationsDetail {
 
     return citation.bounding_regions.flatMap((region) =>
       region.rects_in.flatMap((rect) => {
-        if (rect.length !== 4 || rect.some((value) => !Number.isFinite(value))) {
+        if (
+          rect.length !== 4 ||
+          rect.some((value) => !Number.isFinite(value))
+        ) {
           return [];
         }
         const [x, y, width, height] = rect;
-        return [{
-          page: region.page_number,
-          x,
-          y,
-          width,
-          height,
-          unit: 'inches' as const,
-          color: [255, 220, 0] as [number, number, number],
-          opacity: 0.45,
-          thickness: 10,
-        }];
+        return [
+          {
+            page: region.page_number,
+            x,
+            y,
+            width,
+            height,
+            unit: 'inches' as const,
+            color: [255, 220, 0] as [number, number, number],
+            opacity: 0.45,
+            thickness: 10,
+          },
+        ];
       }),
     );
   });

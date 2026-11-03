@@ -81,7 +81,10 @@ export function findCitationPassages(
   const anchorLength = Math.min(5, totalWords);
   const pageIndex = new Map<string, number[]>();
   const anchorKey = (items: WordSpan[], start: number) =>
-    items.slice(start, start + anchorLength).map((item) => item.key).join('\u0001');
+    items
+      .slice(start, start + anchorLength)
+      .map((item) => item.key)
+      .join('\u0001');
 
   for (let p = 0; p <= pageWords.length - anchorLength; p++) {
     const key = anchorKey(pageWords, p);
@@ -103,15 +106,18 @@ export function findCitationPassages(
         length++;
       }
 
-      const characters =
-        quoteWords[q + length - 1].to - quoteWords[q].from;
-      if (characters >= 20) candidates.push({ quoteStart: q, pageStart: p, length });
+      const characters = quoteWords[q + length - 1].to - quoteWords[q].from;
+      if (characters >= 20)
+        candidates.push({ quoteStart: q, pageStart: p, length });
     }
   }
 
   // Prefer long, specific matches over shared common phrases.
   candidates.sort(
-    (a, b) => b.length - a.length || a.quoteStart - b.quoteStart || a.pageStart - b.pageStart,
+    (a, b) =>
+      b.length - a.length ||
+      a.quoteStart - b.quoteStart ||
+      a.pageStart - b.pageStart,
   );
 
   const quoteClaimed = new Uint8Array(quoteWords.length);
@@ -165,7 +171,14 @@ export function findCitationPassages(
         remaining <= MAX_WORDS_PER_SEARCH + 4
           ? remaining
           : MAX_WORDS_PER_SEARCH;
-      addSearchTerm(pageWords, pageText, run.pageStart + consumed, length, terms, seen);
+      addSearchTerm(
+        pageWords,
+        pageText,
+        run.pageStart + consumed,
+        length,
+        terms,
+        seen,
+      );
       consumed += length;
     }
   }

@@ -7,7 +7,9 @@ import { ChatMessageSender } from '../../core/services/chat/chat-message-sender'
 
 describe('Chat: switching between conversations', () => {
   it('keeps New chat editable while the previous conversation is processing', () => {
-    const busyConversations = signal<Record<string, boolean>>({ 'chat-1': true });
+    const busyConversations = signal<Record<string, boolean>>({
+      'chat-1': true,
+    });
     const session = {
       createResource: vi.fn(() => ({
         resource: {
@@ -16,7 +18,8 @@ describe('Chat: switching between conversations', () => {
         },
         messages: () => [],
       })),
-      isSending: (id: string | undefined) => busyConversations()[id ?? ''] ?? false,
+      isSending: (id: string | undefined) =>
+        busyConversations()[id ?? ''] ?? false,
       queuedCount: () => 0,
       send: vi.fn(async () => undefined),
       cancel: vi.fn(),

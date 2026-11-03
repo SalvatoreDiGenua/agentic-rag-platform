@@ -111,7 +111,10 @@ export class ChatMessageSender {
       processing: worker.processing,
       queuedCount: worker.queue.length,
     };
-    this.snapshots.update((current) => ({ ...current, [worker.key]: snapshot }));
+    this.snapshots.update((current) => ({
+      ...current,
+      [worker.key]: snapshot,
+    }));
   }
 
   /** Move the unsaved draft to its real ID without leaking it into "New chat". */
@@ -248,13 +251,20 @@ export class ChatMessageSender {
 
   private failQueue(worker: ConversationWorker, message: string): void {
     for (const item of worker.queue.splice(0)) {
-      this.patch(worker, item.assistantId, { content: message, status: 'error' });
+      this.patch(worker, item.assistantId, {
+        content: message,
+        status: 'error',
+      });
       item.resolve();
     }
     this.publish(worker);
   }
 
-  private patch(worker: ConversationWorker, id: string, patch: Partial<ChatMessage>): void {
+  private patch(
+    worker: ConversationWorker,
+    id: string,
+    patch: Partial<ChatMessage>,
+  ): void {
     worker.messages = worker.messages.map((message) =>
       message.id === id ? { ...message, ...patch } : message,
     );

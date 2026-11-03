@@ -37,10 +37,15 @@ export class Chat {
   // component on chat_id changes, so a background request must not lock
   // the composer or show Stop in another conversation.
   readonly sending = computed(() => this.session.isSending(this.chat_id()));
-  readonly queuedCount = computed(() => this.session.queuedCount(this.chat_id()));
+  readonly queuedCount = computed(() =>
+    this.session.queuedCount(this.chat_id()),
+  );
 
-  readonly canCompose = computed(() =>
-    !this.chat_id() || this.sending() || (!this.loading() && !this.loadError()),
+  readonly canCompose = computed(
+    () =>
+      !this.chat_id() ||
+      this.sending() ||
+      (!this.loading() && !this.loadError()),
   );
 
   readonly loadErrorMessage = computed(() => {

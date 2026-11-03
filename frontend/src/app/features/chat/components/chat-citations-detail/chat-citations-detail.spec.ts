@@ -12,7 +12,8 @@ const sources: ChatCitation[] = [
     document_id: 'doc-one',
     filename: 'CREAZIONE DI IMPRESA e strategie di sviluppo.pdf',
     page_number: 11,
-    text_quote: 'Prima citazione: analisi dei risultati del progetto originale.',
+    text_quote:
+      'Prima citazione: analisi dei risultati del progetto originale.',
     bounding_regions: [],
   },
   {
@@ -26,21 +27,25 @@ const sources: ChatCitation[] = [
     document_id: 'doc-one',
     filename: 'CREAZIONE DI IMPRESA e strategie di sviluppo.pdf',
     page_number: 24,
-    text_quote: 'La soluzione IBRIDA: progetto affidato ad una coppia di manager.',
+    text_quote:
+      'La soluzione IBRIDA: progetto affidato ad una coppia di manager.',
     bounding_regions: [],
   },
   {
     document_id: 'doc-two',
     filename: 'Documento con un nome abbastanza lungo per la sidebar.pdf',
     page_number: 2,
-    text_quote: 'La seconda fonte di informazioni viene esaminata nel dettaglio.',
+    text_quote:
+      'La seconda fonte di informazioni viene esaminata nel dettaglio.',
     bounding_regions: [],
   },
 ];
 
 describe('ChatCitationsDetail', () => {
   const close = vi.fn();
-  const getPdf = vi.fn(() => of(new Blob(['PDF'], { type: 'application/pdf' })));
+  const getPdf = vi.fn(() =>
+    of(new Blob(['PDF'], { type: 'application/pdf' })),
+  );
   let component: ChatCitationsDetail;
 
   beforeEach(() => {
@@ -58,7 +63,9 @@ describe('ChatCitationsDetail', () => {
   it('keeps exact backend quotes and groups sources by document and page', () => {
     expect(component.files()).toHaveLength(2);
     expect(component.files()[0].filename).toBe(sources[0].filename);
-    expect(component.citationPages().map((page) => page.pageNumber)).toEqual([11, 24]);
+    expect(component.citationPages().map((page) => page.pageNumber)).toEqual([
+      11, 24,
+    ]);
     expect(component.selectedCitation()).toBe(sources[0]);
     expect(component.citationSearchTexts()).toEqual([sources[0].text_quote]);
 

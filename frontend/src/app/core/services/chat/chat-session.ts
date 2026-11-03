@@ -1,9 +1,6 @@
 import { computed, inject, Service, Signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import {
-  ConversationsService,
-  ConversationMessage,
-} from '../../../api';
+import { ConversationsService, ConversationMessage } from '../../../api';
 import { ChatMessage } from '../../models/chat';
 import { ChatMessageSender } from './chat-message-sender';
 

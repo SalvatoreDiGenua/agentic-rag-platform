@@ -16,7 +16,9 @@ describe('ChatHistory: eliminazione delle conversazioni', () => {
   const error = vi.fn();
   const navigate = vi.fn();
   const parseUrl = vi.fn((url: string) => ({
-    queryParams: { chat_id: new URL(url, 'http://localhost').searchParams.get('chat_id') },
+    queryParams: {
+      chat_id: new URL(url, 'http://localhost').searchParams.get('chat_id'),
+    },
   }));
   const router = {
     url: '/shell/chat?chat_id=chat-1',
@@ -37,7 +39,10 @@ describe('ChatHistory: eliminazione delle conversazioni', () => {
         { provide: Router, useValue: router },
         {
           provide: ConversationsService,
-          useValue: { deleteConversationConversationsConversationIdDelete: deleteConversation },
+          useValue: {
+            deleteConversationConversationsConversationIdDelete:
+              deleteConversation,
+          },
         },
         { provide: ChatHistoryStore, useValue: { refresh } },
         { provide: SnackbarService, useValue: { success, warning, error } },
@@ -65,7 +70,9 @@ describe('ChatHistory: eliminazione delle conversazioni', () => {
     await component.deleteChat('chat-1', 'Conversazione di prova');
 
     expect(deleteConversation).toHaveBeenCalledExactlyOnceWith('chat-1');
-    expect(navigate).toHaveBeenCalledWith(['/shell/chat'], { replaceUrl: true });
+    expect(navigate).toHaveBeenCalledWith(['/shell/chat'], {
+      replaceUrl: true,
+    });
     expect(refresh).toHaveBeenCalledOnce();
     expect(success).toHaveBeenCalledWith('Conversazione eliminata.');
     expect(component.deletingId()).toBeNull();

@@ -1,5 +1,15 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  signal,
+} from '@angular/core';
+import {
+  ActivatedRoute,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+} from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConversationsService } from '../../../api';
 import { SnackbarService } from '../../services/snackbar';
@@ -44,7 +54,9 @@ export class ChatHistory {
 
     try {
       const deleted = await firstValueFrom(
-        this.conversations.deleteConversationConversationsConversationIdDelete(chatId),
+        this.conversations.deleteConversationConversationsConversationIdDelete(
+          chatId,
+        ),
       );
 
       // Redirect only if the deleted conversation is still the active one.

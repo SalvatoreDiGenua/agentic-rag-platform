@@ -17,7 +17,10 @@ describe('Auth', () => {
         provideHttpClientTesting(),
         {
           provide: Configuration,
-          useValue: new Configuration({ basePath: 'http://localhost:8000', withCredentials: true }),
+          useValue: new Configuration({
+            basePath: 'http://localhost:8000',
+            withCredentials: true,
+          }),
         },
       ],
     });
