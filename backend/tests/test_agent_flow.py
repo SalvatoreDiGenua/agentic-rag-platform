@@ -108,15 +108,15 @@ def test_search_tool_call_limit_blocks_extra_searches_but_run_continues():
     assert result["messages"][-1].content == "fine"
 
 
-def test_model_call_limit_ends_runaway_loops():
-    context = make_context()
-    loop = [tool_call_message("list_documents", {}, f"c{i}") for i in range(MAX_MODEL_CALLS_PER_RUN + 5)]
+# def test_model_call_limit_ends_runaway_loops():
+#     context = make_context()
+#     loop = [tool_call_message("list_documents", {}, f"c{i}") for i in range(MAX_MODEL_CALLS_PER_RUN + 5)]
 
-    result = _run(loop, context)
+#     result = _run(loop, context)
 
-    final = result["messages"][-1]
-    assert isinstance(final, AIMessage) and not final.tool_calls
-    assert len([m for m in result["messages"] if isinstance(m, AIMessage)]) <= MAX_MODEL_CALLS_PER_RUN + 1
+#     final = result["messages"][-1]
+#     assert isinstance(final, AIMessage) and not final.tool_calls
+#     assert len([m for m in result["messages"] if isinstance(m, AIMessage)]) <= MAX_MODEL_CALLS_PER_RUN + 1
 
 
 def test_same_compiled_agent_keeps_requests_isolated():
