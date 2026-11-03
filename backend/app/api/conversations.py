@@ -85,7 +85,7 @@ async def add_message(
     conversation_service: ConversationService = Depends(get_conversation_service),
     document_service: DocumentService = Depends(get_document_service),
 ) -> ConversationMessageResponse:
-    if not conversation_service.exsist(conversation_id):
+    if not await run_in_threadpool(conversation_service.exists, conversation_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Conversation not found",
@@ -108,4 +108,5 @@ async def add_message(
         conversation_id=conversation_id,
         user_message=user_message,
         assistant_message=assistant_message,
+        verification_status=conversation_service.agent.context.verification_status,
     )

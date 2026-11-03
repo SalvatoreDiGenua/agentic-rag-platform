@@ -5,7 +5,7 @@ from .types import NonEmptyString
 
 class RetrievalRequest(BaseModel):
     query: NonEmptyString
-    top_k: int = Field(default=10)
+    top_k: int = Field(default=10, ge=1, le=50)
 
 
 class RetrievalResponse(BaseModel):

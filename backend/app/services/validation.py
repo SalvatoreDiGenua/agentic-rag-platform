@@ -18,7 +18,17 @@ Ricevi una bozza di risposta e i passaggi da cui dovrebbe derivare.
 Controlla ogni affermazione della bozza: è supportata dai passaggi?
 Segnala come non supportata ogni affermazione che compare nella bozza ma non si
 ricava dai passaggi (informazioni inventate, dettagli aggiunti, conclusioni non
-giustificate). Non usare la tua conoscenza generale per "completare" le fonti."""
+giustificate). Non usare la tua conoscenza generale per "completare" le fonti.
+Fai particolare attenzione a:
+- data di pubblicazione di un articolo NON implica data di creazione del sistema;
+- autori di un articolo NON implica automaticamente che ne siano gli inventori;
+- una categoria generica (es. una dozzina di linguaggi) NON autorizza esempi
+  specifici se questi non compaiono tra i passaggi forniti;
+- un giudizio o una conclusione non deve essere dedotto da testi soltanto affini.
+Se la bozza contiene sia fatti supportati sia affermazioni non supportate,
+restituisci grounded=false e indica SOLO le affermazioni non supportate;
+non rigettare indiscriminatamente tutta la risposta.
+Considera soltanto i passaggi effettivamente inclusi nella richiesta di verifica."""
 
 
 def _format_numbered(chunks: DocumentRetrievedChunks) -> str:

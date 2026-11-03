@@ -8,15 +8,6 @@ from .types import NonEmptyString
 MessageRole = Literal["user", "assistant"]
 
 
-class Conversation(BaseModel):
-    id: UUID
-    created_at: datetime
-    messages: ConversationMessages = Field(default_factory=list)
-
-
-type Conversations = list[Conversation]
-
-
 class ConversationMessage(BaseModel):
     id: UUID | None
     conversation_id: UUID
@@ -29,6 +20,15 @@ class ConversationMessage(BaseModel):
 type ConversationMessages = list[ConversationMessage]
 
 
+class Conversation(BaseModel):
+    id: UUID
+    created_at: datetime
+    messages: ConversationMessages = Field(default_factory=list)
+
+
+type Conversations = list[Conversation]
+
+
 class ConversationMessageChunks(BaseModel):
     message_id: UUID
     chunk_id: UUID
@@ -39,3 +39,4 @@ class ConversationMessageResponse(BaseModel):
     conversation_id: UUID
     user_message: ConversationMessage
     assistant_message: ConversationMessage
+    verification_status: Literal["verified", "not_required", "failed", "unavailable", "missing", "missing_evidence", "final_mismatch", "empty_response"] = "not_required"

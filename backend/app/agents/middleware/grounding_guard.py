@@ -1,4 +1,3 @@
-import re
 from typing import Any, Literal
 from langchain.agents import AgentState
 from langchain.agents.middleware import after_model
@@ -11,23 +10,7 @@ from ..context import KnowledgeBaseContext
 GUARD_SOURCE = "grounding_guard"
 CHECK_TOOL_NAME = "check_answer_grounding"
 MAX_GUARD_RETRIES = 1
-SAME_AS_VERIFIED_MIN_OVERLAP = 0.75
-
-_WORD_RE = re.compile(r"\w+", re.UNICODE)
-
-Verdict = Literal["ok", "missing", "failed", "changed"]
-
-
-def _words(text: str) -> list[str]:
-    return _WORD_RE.findall(text.lower())
-
-
-def _overlap_with_draft(answer: str, draft: str) -> float:
-    answer_words = _words(answer)
-    if not answer_words:
-        return 1.0
-    draft_words = set(_words(draft))
-    return sum(word in draft_words for word in answer_words) / len(answer_words)
+Verdict = Literal["ok", "missing", "failed", "changed", "unavailable"]
 
 
 def _draft_of_check(messages: list[AnyMessage], check: ToolMessage) -> str:
@@ -43,9 +26,10 @@ def _draft_of_check(messages: list[AnyMessage], check: ToolMessage) -> str:
 def evaluate_final_answer(messages: list[AnyMessage], final_answer: str) -> Verdict:
     """Stabilisce se la risposta finale è coperta da una verifica positiva.
 
-    - ok: l'ultima verifica è positiva e la risposta coincide (quasi) con la bozza
-      verificata; oppure verificare non è più possibile (verifica automatica non
-      disponibile o limite di chiamate esaurito): inutile insistere.
+    - ok: l'ultima verifica è positiva e la risposta coincide esattamente
+      con la bozza verificata.
+    - unavailable: il verificatore non è disponibile; il service dovrà applicare
+      una risposta di fallback senza attribuire fonti verificate.
     - missing: nessuna verifica valida in questa richiesta.
     - failed: l'ultima verifica era negativa e la risposta non è stata riverificata.
     - changed: l'ultima verifica era positiva ma la risposta se ne discosta molto.
@@ -64,17 +48,17 @@ def evaluate_final_answer(messages: list[AnyMessage], final_answer: str) -> Verd
     content = str(last_check.content)
     if content.startswith("Tool call limit exceeded"):
         logger.warning("grounding_guard: limite di chiamate a {} esaurito", CHECK_TOOL_NAME)
-        return "ok"
+        return "unavailable"
     if content.startswith("La verifica automatica non è disponibile"):
         logger.warning("grounding_guard: verifica non disponibile, nessun nuovo tentativo")
-        return "ok"
+        return "unavailable"
     if content.startswith("Bozza NON verificata"):
         return "failed"
     if not content.startswith("Bozza VERIFICATA"):
         return "missing"  # es. nessun chunk con cui confrontare
 
     verified_draft = _draft_of_check(messages, last_check)
-    if _overlap_with_draft(final_answer, verified_draft) < SAME_AS_VERIFIED_MIN_OVERLAP:
+    if final_answer != verified_draft:
         return "changed"
     return "ok"
 
@@ -128,7 +112,20 @@ def grounding_guard(
         return None
 
     verdict = evaluate_final_answer(messages, last.text)
-    if verdict == "ok":
+    if verdict == "changed" and runtime.context.verification_status == "verified":
+        # A positive judge result covers the *draft*, not an independently
+        # rephrased final answer. Replace the last AI message by ID in the
+        # LangGraph message reducer rather than asking the model again.
+        verified_draft = runtime.context.verified_draft
+        if verified_draft and evaluate_final_answer(messages, verified_draft) == "ok":
+            logger.info("grounding_guard: restored exact positively verified draft")
+            return {
+                "messages": [
+                    last.model_copy(update={"content": verified_draft})
+                ]
+            }
+
+    if verdict in ("ok", "unavailable"):
         return None
 
     retries = sum(is_guard_message(m) for m in messages)

@@ -14,6 +14,8 @@ def build_open_ai_model(settings: Settings) -> ChatOpenAI:
         base_url=settings.open_ai_url,
         model=settings.omniroute_model,
         api_key=settings.omniroute_api_key,
+        timeout=120,
+        max_retries=2,
         **extra,
     )
 

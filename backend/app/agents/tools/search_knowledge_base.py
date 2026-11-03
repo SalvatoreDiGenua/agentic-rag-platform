@@ -86,6 +86,7 @@ def search_knowledge_base(
     runtime: ToolRuntime[KnowledgeBaseContext],
 ) -> SearchKnowledgeBaseResponse:
     context = runtime.context
+    context.search_attempted = True
     search_config = get_search_config(depth_search)
 
     retrieved: DocumentRetrievedChunks = context.retrieval_service.retrieve(

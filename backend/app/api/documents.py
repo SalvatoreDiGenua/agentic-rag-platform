@@ -1,5 +1,6 @@
 from uuid import UUID
 from fastapi import APIRouter, Depends, Response, UploadFile, File, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from ..services.document import DocumentService
 from ..models.document import Document, DocumentGetResponse, DocumentUploadResult
 from ..dependencies.document import get_document_service
@@ -14,7 +15,7 @@ async def get_document(
     document_id: UUID,
     document_service: DocumentService = Depends(get_document_service),
 ) -> DocumentGetResponse | None:
-    document = document_service.get(document_id)
+    document = await run_in_threadpool(document_service.get, document_id)
 
     if document is None:
         raise HTTPException(
@@ -32,7 +33,7 @@ async def get_file(
     document_id: UUID,
     document_service: DocumentService = Depends(get_document_service),
 ) -> Response:
-    document = document_service.get(document_id)
+    document = await run_in_threadpool(document_service.get, document_id)
 
     if document is None:
         raise HTTPException(
@@ -43,7 +44,7 @@ async def get_file(
     return Response(
         content=document.content,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{document.name}"'},
+        headers={"Content-Disposition": f'inline; filename="{document.name.replace(chr(34), "").replace(chr(13), "").replace(chr(10), "")}"'},
     )
 
 
@@ -56,8 +57,9 @@ async def upload_document(
     if document is None:
         raise HTTPException(status_code=400, detail="file not valid")
 
-    return document_service.insert(
-        Document(name=document.name, content=document.content, uploaded_at=None)
+    return await run_in_threadpool(
+        document_service.insert,
+        Document(name=document.name, content=document.content, uploaded_at=None),
     )
 
 
@@ -66,4 +68,4 @@ async def delete_document(
     document_id: UUID,
     document_service: DocumentService = Depends(get_document_service),
 ) -> bool | None:
-    return document_service.delete(document_id)
+    return await run_in_threadpool(document_service.delete, document_id)

@@ -75,20 +75,19 @@ def test_rewrite_after_failed_check_must_be_rechecked():
     assert "non è stata riverificata" in _guards(result)[0].text
 
 
-def test_final_answer_that_differs_from_verified_draft_is_sent_back():
-    result, _ = _run(
+def test_final_answer_that_differs_from_verified_draft_is_restored_without_new_model_call():
+    result, model = _run(
         [
             SEARCH,
             _check("Trenta giorni."),
-            AIMessage(content="Trenta giorni, più una penale del dieci per cento e il foro di Napoli."),
-            _check("Trenta giorni, più una penale del dieci per cento e il foro di Napoli.", "g2"),
             AIMessage(content="Trenta giorni, più una penale del dieci per cento e il foro di Napoli."),
         ],
         _context(),
     )
 
-    assert len(_guards(result)) == 1
-    assert "diversa dalla bozza verificata" in _guards(result)[0].text
+    assert _guards(result) == []
+    assert _final(result) == "Trenta giorni."
+    assert len(model.seen_calls) == 3
 
 
 def test_guard_retries_only_once_when_the_model_insists():
@@ -114,13 +113,35 @@ def test_verified_answer_passes_without_interruptions():
     assert len(model.seen_calls) == 3
 
 
-def test_minor_additions_to_the_verified_draft_are_tolerated():
+def test_even_small_additions_are_not_returned_unverified():
     draft = "Il preavviso è di trenta giorni lavorativi come previsto dal contratto sottoscritto dalle parti."
-    result, _ = _run(
+    result, model = _run(
         [SEARCH, _check(draft), AIMessage(content=draft + " Fonte: manuale.pdf")],
         _context(),
     )
     assert _guards(result) == []
+    assert _final(result) == draft
+    assert len(model.seen_calls) == 3
+
+
+def test_negative_grounding_never_restores_unverified_draft():
+    from app.models.validation import GroundingVerdict
+    bad_judge = make_validation_service(
+        verdict=GroundingVerdict(grounded=False, unsupported_claims=["una penale inesistente"])
+    )
+    result, model = _run(
+        [
+            SEARCH,
+            _check("Il preavviso è trenta giorni, con penale inesistente."),
+            AIMessage(content="Il preavviso è di trenta giorni."),
+            _check("Il preavviso è di trenta giorni.", "g2"),
+            AIMessage(content="Il preavviso è di trenta giorni."),
+        ],
+        _context(validation=bad_judge),
+    )
+    assert len(_guards(result)) == 1
+    assert model.seen_calls
+    assert result["messages"][-1].content == "Il preavviso è di trenta giorni."
 
 
 def test_no_guard_when_nothing_was_retrieved():
@@ -184,7 +205,7 @@ def test_evaluate_final_answer_cases():
     assert evaluate_final_answer(_messages("Bozza NON verificata. ..."), "bozza di prova") == "failed"
     assert evaluate_final_answer(_messages("Nessun chunk con cui confrontare la bozza"), "bozza di prova") == "missing"
     assert evaluate_final_answer(_messages("Bozza VERIFICATA: ok"), "tutt altro testo completamente diverso") == "changed"
-    assert evaluate_final_answer(_messages("La verifica automatica non è disponibile in questo momento."), "x") == "ok"
+    assert evaluate_final_answer(_messages("La verifica automatica non è disponibile in questo momento."), "x") == "unavailable"
 
 
 # ---------- regressione sul log reale: pagina letta + refuso + limite ----------
@@ -239,3 +260,13 @@ def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
     assert outputs[-1].startswith("Tool call limit exceeded")
     assert _guards(result) == []  # inutile rimandare indietro: non può più verificare
     assert len(model.seen_calls) == 6
+
+
+def test_guard_rejects_modified_numbers_even_when_word_overlap_is_high():
+    draft = "La durata del preavviso contrattuale è di trenta giorni lavorativi."
+    changed = "La durata del preavviso contrattuale è di sessanta giorni lavorativi."
+    assert evaluate_final_answer(_messages("Bozza VERIFICATA: ok", draft), changed) == "changed"
+
+
+def test_tool_limit_is_not_misreported_as_success():
+    assert evaluate_final_answer(_messages("Tool call limit exceeded", "testo"), "testo") == "unavailable"
