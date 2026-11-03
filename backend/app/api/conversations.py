@@ -1,5 +1,9 @@
 from typing import Annotated
 from uuid import UUID
+import json
+
+from pydantic import BaseModel
+from fastapi.responses import StreamingResponse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from ..models.types import NonEmptyString
@@ -15,6 +19,65 @@ from ..services.conversation import ConversationService
 from ..services.document import DocumentService
 
 router = APIRouter()
+
+
+class StreamMessageRequest(BaseModel):
+    query: NonEmptyString
+
+
+def _encode_stream_event(event: dict) -> str:
+    return json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+
+@router.post(
+    "/{conversation_id}/messages/stream",
+    tags=["conversations"],
+    response_class=StreamingResponse,
+)
+async def stream_message(
+    conversation_id: UUID,
+    request: StreamMessageRequest,
+    conversation_service: ConversationService = Depends(get_conversation_service),
+) -> StreamingResponse:
+    if not await run_in_threadpool(conversation_service.exists, conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    async def events():
+        # Do not leak an ungrounded LLM draft: run the agent's verification first.
+        try:
+            user_message, assistant_message = await run_in_threadpool(
+                conversation_service.add_message_with_agent,
+                conversation_id=conversation_id,
+                content=request.query,
+            )
+            yield _encode_stream_event({"type": "content", "delta": assistant_message.content})
+            refs = [
+                {
+                    "document_id": str(resource.document_id),
+                    "filename": resource.document_name,
+                    "page_number": resource.page_number or 1,
+                    "text_quote": resource.text,
+                    "bounding_regions": [],
+                }
+                for resource in assistant_message.resources
+            ]
+            yield _encode_stream_event({"type": "citations", "references": refs})
+            yield _encode_stream_event({
+                "type": "done",
+                "conversation_id": str(conversation_id),
+                "user_message_id": str(user_message.id),
+                "assistant_message_id": str(assistant_message.id),
+                "verification_status": conversation_service.agent.context.verification_status,
+            })
+        except Exception:
+            # No internal exception details are exposed to the client.
+            yield _encode_stream_event({"type": "error", "message": "Impossibile completare la risposta."})
+
+    return StreamingResponse(
+        events(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post(

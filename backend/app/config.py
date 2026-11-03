@@ -19,6 +19,16 @@ class Settings(BaseSettings):
     postgres_user: str = Field(validation_alias="POSTGRES_USER")
     postgres_password: SecretStr = Field(validation_alias="POSTGRES_PASSWORD")
 
+    # Optional until authentication is configured by the operator.
+    auth_username: str | None = Field(default=None, validation_alias="AUTH_USERNAME")
+    auth_password_hash: str | None = Field(default=None, validation_alias="AUTH_PASSWORD_HASH")
+    auth_session_secret: SecretStr | None = Field(default=None, validation_alias="AUTH_SESSION_SECRET")
+    auth_cookie_secure: bool = Field(default=False, validation_alias="AUTH_COOKIE_SECURE")
+    cors_origins: str = Field(
+        default="http://localhost:4200,http://localhost:5200",
+        validation_alias="CORS_ORIGINS",
+    )
+
     agent_history_window: int = Field(
         default=12, validation_alias="AGENT_HISTORY_WINDOW", ge=1
     )
