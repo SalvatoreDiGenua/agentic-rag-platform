@@ -4,7 +4,7 @@
  * breaks and punctuation frequently differ from ngx-extended-pdf-viewer's
  * text extractor. Searching the entire ~1000-character chunk never matches.
  */
-const wordPattern = /[\\p{L}\\p{N}]+(?:['’][\\p{L}\\p{N}]+)*/gu;
+const wordPattern = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
 
 interface WordSpan {
   text: string;
@@ -16,7 +16,7 @@ interface WordSpan {
 function normalizeWord(word: string): string {
   return word
     .normalize('NFKD')
-    .replace(/\\p{M}/gu, '')
+    .replace(/\p{M}/gu, '')
     .replace(/’/g, "'")
     .toLocaleLowerCase();
 }
@@ -62,7 +62,7 @@ export function buildCitationSearchTerms(
           if (phraseKeys.every((word, offset) => word === pageKeys[pageStart + offset])) {
             const begin = pageWords[pageStart].from;
             const end = pageWords[pageStart + length - 1].to;
-            term = pageText.slice(begin, end).replace(/\\s+/g, ' ').trim();
+            term = pageText.slice(begin, end).replace(/\s+/g, ' ').trim();
             break;
           }
         }

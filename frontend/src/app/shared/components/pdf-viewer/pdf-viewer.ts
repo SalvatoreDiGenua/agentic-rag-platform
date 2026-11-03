@@ -85,7 +85,7 @@ export class PdfViewer {
     const generation = ++this.searchGeneration;
     if (!quotes.some((quote) => quote.trim())) return;
 
-    let pageText = '';
+    let pageText: string;
     try {
       // PDF.js and pypdf normalize text differently: use the text extracted
       // by the viewer itself to identify the visible citation passage.
@@ -108,8 +108,9 @@ export class PdfViewer {
     // Restrict to the cited page: the same phrase might appear elsewhere.
     // The backend currently has no PDF coordinates (bounding_regions=[]),
     // so text search is the accurate, non-destructive fallback.
-    const applied = this.pdfViewerService.findMultiple(terms, {
+    const applied = this.pdfViewerService.find(terms.join('\n'), {
       highlightAll: true,
+      findMultipleSearchTexts: true,
       matchCase: false,
       ignoreAccents: true,
       currentPage: true,
