@@ -1,0 +1,17 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-format
+        name: Ruff (backend)
+        entry: ruff format --force-exclude
+        language: python
+        additional_dependencies: [ruff==0.16.10]
+        files: ^backend/
+        types_or: [python, pyi]
+
+      - id: prettier-frontend
+        name: Prettier (frontend)
+        entry: node frontend/scripts/prettier-staged.mjs
+        language: unsupported
+        files: ^frontend/
+        types: [text]
