@@ -19,7 +19,7 @@ describe('App', () => {
 
     expect(skipLink).toBeTruthy();
     expect(skipLink?.getAttribute('href')).toBe('#main-content');
-    expect(skipLink?.textContent?.trim()).toBe('Skip to main content');
+    expect(skipLink?.textContent?.trim()).toBe('Vai al contenuto principale');
   });
 
   it('renders a router outlet for application navigation', () => {
