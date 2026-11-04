@@ -1,179 +1,55 @@
-<section class="flex grow flex-col">
-  <!-- Header -->
-  <div class="mb-2 px-3 flex items-center justify-between">
-    <div class="gap-2 flex items-center">
-      <mat-icon class="!h-4 !w-4 text-gray-400 dark:text-gray-500 !text-[18px]">
-        history
-      </mat-icon>
-
-      <h2
-        class="text-xs font-semibold tracking-wider text-gray-500 dark:text-gray-400 uppercase"
-      >
-        Conversazioni
-      </h2>
-    </div>
-
+<section class="flex min-h-0 flex-1 flex-col">
+  <header class="flex items-center justify-between px-5 pb-3">
+    <h2 class="text-xs font-semibold text-muted">Cronologia</h2>
     @if (!store.loading() && !store.error() && store.items().length > 0) {
-      <span
-        class="bg-gray-100 px-2 py-0.5 font-medium text-gray-500 dark:bg-white/5 dark:text-gray-500 rounded-full text-[10px]"
-      >
+      <span class="rounded-md bg-background px-2 py-0.5 text-xs font-semibold tabular-nums text-muted">
         {{ store.items().length }}
       </span>
     }
-  </div>
-
-  <!-- Loading -->
+  </header>
   @if (store.loading()) {
-    <div class="gap-2 px-4 py-8 flex flex-col items-center justify-center">
-      <mat-spinner diameter="20" />
-
-      <span class="text-xs text-gray-400 dark:text-gray-600">
-        Caricamento conversazioni...
-      </span>
+    <div role="status" class="flex items-center gap-2 px-5 py-5 text-xs text-muted">
+      <mat-spinner diameter="18" />
+      Caricamento conversazioni...
     </div>
-  }
-
-  <!-- Error -->
-  @if (store.error()) {
-    <div class="px-2">
-      <div
-        class="gap-2 rounded-lg border-red-200/70 bg-red-50 px-3 py-2.5 dark:border-red-900/40 dark:bg-red-950/20 flex items-start border"
-        role="alert"
-      >
-        <mat-icon class="!mt-0.5 !h-4 !w-4 text-red-500 !text-[18px]">
-          error_outline
-        </mat-icon>
-
-        <div class="min-w-0">
-          <p class="text-xs font-medium text-red-700 dark:text-red-400">
-            Impossibile caricare la cronologia.
-          </p>
-
-          <p
-            class="mt-0.5 leading-4 text-red-600/80 dark:text-red-400/70 text-[11px]"
-          >
-            Riprova più tardi.
-          </p>
-        </div>
-      </div>
+  } @else if (store.error()) {
+    <p role="alert" class="mx-4 rounded-lg border border-border p-3 text-xs leading-5 text-error">
+      Impossibile caricare la cronologia. Riprova più tardi.
+    </p>
+  } @else if (store.items().length === 0) {
+    <div class="px-5 py-6 text-left">
+      <mat-icon fontIcon="forum" class="mb-2 text-muted" aria-hidden="true" />
+      <p class="text-sm font-medium text-foreground">Nessuna conversazione</p>
+      <p class="mt-1 text-xs leading-5 text-muted">Le chat che avvii compariranno qui.</p>
     </div>
-  }
-
-  <!-- Content -->
-  @if (!store.loading() && !store.error()) {
-    @if (store.items().length === 0) {
-      <!-- Empty state -->
-      <div
-        class="px-4 py-10 flex flex-col items-center justify-center text-center"
-      >
-        <div
-          class="mb-3 h-10 w-10 rounded-xl bg-gray-100 dark:bg-white/5 flex items-center justify-center"
-        >
-          <mat-icon
-            class="!h-5 !w-5 text-gray-400 dark:text-gray-600 !text-[20px]"
-          >
-            chat_bubble_outline
-          </mat-icon>
+  } @else {
+    <nav aria-label="Cronologia conversazioni" class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4">
+      @for (chat of store.items(); track chat.id) {
+        <div class="group relative rounded-xl transition-colors hover:bg-background">
+          <a [routerLink]="['chat']" [relativeTo]="route" [queryParams]="{ chat_id: chat.id }"
+            routerLinkActive="!border-border !bg-background" [routerLinkActiveOptions]="{ exact: true }"
+            ariaCurrentWhenActive="page"
+            class="flex min-w-0 flex-col rounded-xl border border-transparent px-3 py-3 pr-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="line-clamp-1 text-[13px] font-semibold leading-5 text-foreground">{{ chat.title }}</span>
+            @if (chat.preview) {
+              <span class="mt-1 line-clamp-2 text-xs leading-5 text-muted">{{ chat.preview }}</span>
+            }
+            <time [dateTime]="chat.createdAt" class="mt-2 text-[11px] tabular-nums text-muted">
+              {{ chat.createdAt | date: 'dd MMM, HH:mm' }}
+            </time>
+          </a>
+          <button mat-icon-button type="button"
+            class="!absolute !right-1 !top-2 !h-9 !w-9 !text-muted opacity-100 transition-opacity hover:!text-error focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+            [disabled]="deletingId() !== null" [attr.aria-label]="'Elimina conversazione: ' + chat.title"
+            title="Elimina conversazione" (click)="deleteChat(chat.id, chat.title)">
+            @if (deletingId() === chat.id) {
+              <mat-spinner diameter="18" aria-label="Eliminazione in corso" />
+            } @else {
+              <mat-icon fontIcon="delete_outline" aria-hidden="true" />
+            }
+          </button>
         </div>
-
-        <p class="text-sm font-medium text-gray-600 dark:text-gray-400">
-          Nessuna conversazione
-        </p>
-
-        <p
-          class="mt-1 text-xs leading-4 text-gray-400 dark:text-gray-600 max-w-[220px]"
-        >
-          Le tue conversazioni appariranno qui.
-        </p>
-      </div>
-    } @else {
-      <!-- Conversation list -->
-      <nav
-        aria-label="Cronologia conversazioni"
-        class="min-h-0 gap-0.5 px-1 pb-5 flex flex-[1_1_10px] flex-col overflow-auto"
-      >
-        @for (chat of store.items(); track chat.id) {
-          <div
-            class="group min-w-0 rounded-xl hover:bg-gray-100 dark:hover:bg-white/[0.045] relative transition-colors duration-150"
-          >
-            <a
-              [routerLink]="['chat']"
-              [relativeTo]="route"
-              [queryParams]="{
-                chat_id: chat.id,
-              }"
-              routerLinkActive="bg-emerald-100 dark:bg-emerald-500/20"
-              [routerLinkActiveOptions]="{ exact: true }"
-              ariaCurrentWhenActive="page"
-              class="min-w-0 rounded-xl px-3 pr-12 py-2.5 focus-visible:ring-emerald-500 flex flex-col focus-visible:ring-2 focus-visible:outline-none"
-            >
-              <!-- Active indicator -->
-              <div
-                class="left-0 h-7 w-0.5 bg-emerald-500 absolute top-1/2 -translate-y-1/2 rounded-full opacity-0 transition-opacity group-hover:opacity-100"
-              ></div>
-
-              <!-- Title row -->
-              <div class="min-w-0 gap-2 flex items-center">
-                <div
-                  class="h-7 w-7 rounded-lg bg-gray-100 group-hover:bg-white dark:bg-white/5 dark:group-hover:bg-white/10 flex shrink-0 items-center justify-center transition-colors"
-                >
-                  <mat-icon
-                    class="!h-4 !w-4 text-gray-400 group-hover:text-emerald-500 dark:text-gray-500 dark:group-hover:text-emerald-400 !text-[17px] transition-colors"
-                  >
-                    chat_bubble_outline
-                  </mat-icon>
-                </div>
-
-                <span
-                  class="min-w-0 text-sm font-medium text-gray-700 group-hover:text-gray-900 dark:text-gray-200 dark:group-hover:text-white flex-1 truncate transition-colors"
-                >
-                  {{ chat.title }}
-                </span>
-              </div>
-
-              <!-- Preview -->
-              @if (chat.preview) {
-                <p
-                  class="ml-9 mt-1 text-xs leading-4 text-gray-500 dark:text-gray-500 line-clamp-2"
-                >
-                  {{ chat.preview }}
-                </p>
-              }
-
-              <!-- Date -->
-              <div class="ml-9 mt-1.5 gap-1 flex items-center">
-                <mat-icon
-                  class="!h-3 !w-3 text-gray-300 dark:text-gray-600 !text-[12px]"
-                >
-                  schedule
-                </mat-icon>
-
-                <time
-                  class="tracking-wide text-gray-400 dark:text-gray-600 text-[10px] uppercase"
-                  [dateTime]="chat.createdAt"
-                >
-                  {{ chat.createdAt | date: 'short' }}
-                </time>
-              </div>
-            </a>
-            <button
-              mat-icon-button
-              type="button"
-              class="!right-1 !top-1.5 !h-9 !w-9 text-gray-500 dark:text-gray-400 hover:!text-red-600 dark:hover:!text-red-400 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 !absolute opacity-100 transition-opacity focus-visible:opacity-100"
-              [disabled]="deletingId() !== null"
-              [attr.aria-label]="'Elimina conversazione: ' + chat.title"
-              title="Elimina conversazione"
-              (click)="deleteChat(chat.id, chat.title)"
-            >
-              @if (deletingId() === chat.id) {
-                <mat-spinner diameter="18" aria-label="Eliminazione in corso" />
-              } @else {
-                <mat-icon fontIcon="delete_outline" aria-hidden="true" />
-              }
-            </button>
-          </div>
-        }
-      </nav>
-    }
+      }
+    </nav>
   }
 </section>

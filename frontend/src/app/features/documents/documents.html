@@ -1,81 +1,71 @@
-<section class="documents">
-  <header class="documents__header">
-    <div>
-      <div class="gap-2 flex items-center">
-        <mat-icon class="text-[var(--mat-sys-primary)]">description</mat-icon>
-        <h1 class="text-xl font-semibold">Documenti</h1>
-      </div>
-      <p class="mt-1 text-sm opacity-70">
-        Gestisci i PDF disponibili per la ricerca documentale.
-      </p>
+<section class="documents flex h-full min-h-0 flex-col bg-surface">
+  <header class="flex flex-col gap-4 border-b border-border px-5 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+    <div class="min-w-0">
+      <p class="text-xs font-semibold text-primary">Libreria documentale</p>
+      <h1 class="mt-1 text-2xl font-bold tracking-tight text-foreground">I tuoi documenti</h1>
+      <p class="mt-1 text-sm leading-6 text-muted">Carica e gestisci i PDF che l'assistente può consultare.</p>
     </div>
-    <button
-      mat-flat-button
-      type="button"
-      [disabled]="isUploading()"
-      (click)="inputFile.click()"
-    >
-      <mat-icon>upload_file</mat-icon>
+    <button mat-flat-button type="button" class="!h-11 !rounded-xl !px-5 !shadow-none"
+      [disabled]="isUploading()" (click)="inputFile.click()">
+      <mat-icon fontIcon="upload_file" />
       Carica PDF
     </button>
   </header>
   @if (isUploading()) {
     <mat-progress-bar mode="determinate" [value]="uploadProgress()" />
-    <div role="status" aria-live="polite">
+    <div class="border-b border-border px-5 py-2 text-xs font-medium text-muted" role="status" aria-live="polite">
       Caricamento: {{ uploadProgress() }}%
     </div>
   }
-  <div class="documents__content">
+  <div class="flex min-h-0 flex-1 flex-col p-4 sm:p-7">
     @if (isLoading()) {
-      <div class="documents__loading" role="status">
-        <mat-spinner diameter="40" />
-        <span>Caricamento documenti...</span>
+      <div role="status" class="flex flex-1 flex-col items-center justify-center gap-4 text-sm text-muted">
+        <mat-spinner diameter="32" /><span>Caricamento documenti...</span>
       </div>
     } @else if (documentsResource.error()) {
-      <div role="alert" class="documents__empty">
-        <p>Non è stato possibile recuperare i documenti.</p>
-        <button mat-stroked-button (click)="documentsResource.reload()">
-          Riprova
-        </button>
+      <div role="alert" class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+        <mat-icon fontIcon="error_outline" class="text-error" aria-hidden="true" />
+        <p class="text-sm font-medium text-foreground">Non è stato possibile recuperare i documenti.</p>
+        <button mat-stroked-button type="button" (click)="documentsResource.reload()">Riprova</button>
       </div>
     } @else if (dataSource().length > 0) {
-      <div class="documents__table-wrapper">
-        <table mat-table [dataSource]="dataSource()">
+      <div class="min-h-0 flex-1 overflow-auto rounded-xl border border-border">
+        <table mat-table [dataSource]="dataSource()" class="!w-full !bg-surface">
           <ng-container matColumnDef="filename">
             <th mat-header-cell *matHeaderCellDef>Documento</th>
             <td mat-cell *matCellDef="let document">
-              <div class="gap-3 flex items-center">
-                <mat-icon>picture_as_pdf</mat-icon>
-                <span [title]="document.name">{{ document.name }}</span>
+              <div class="flex min-w-[210px] items-center gap-3 py-1">
+                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-background text-primary" aria-hidden="true">
+                  <mat-icon fontIcon="picture_as_pdf" />
+                </div>
+                <span class="max-w-[340px] truncate text-sm font-semibold text-foreground" [title]="document.name">
+                  {{ document.name }}
+                </span>
               </div>
             </td>
           </ng-container>
           <ng-container matColumnDef="page_count">
             <th mat-header-cell *matHeaderCellDef>Pagine</th>
-            <td mat-cell *matCellDef="let document">
-              {{ document.page_count }}
-            </td>
+            <td mat-cell *matCellDef="let document" class="!text-sm !tabular-nums">{{ document.page_count }}</td>
           </ng-container>
           <ng-container matColumnDef="status">
             <th mat-header-cell *matHeaderCellDef>Stato</th>
-            <td mat-cell *matCellDef="let document">Disponibile</td>
+            <td mat-cell *matCellDef="let document">
+              <span class="inline-flex rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">Disponibile</span>
+            </td>
           </ng-container>
           <ng-container matColumnDef="upload_date">
             <th mat-header-cell *matHeaderCellDef>Caricato il</th>
-            <td mat-cell *matCellDef="let document">
+            <td mat-cell *matCellDef="let document" class="!text-sm !text-muted">
               {{ document.uploaded_at | date: 'dd/MM/yyyy HH:mm' }}
             </td>
           </ng-container>
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef>Azioni</th>
             <td mat-cell *matCellDef="let document">
-              <button
-                mat-icon-button
-                type="button"
-                [attr.aria-label]="'Elimina ' + document.name"
-                (click)="removeDocument(document)"
-              >
-                <mat-icon>delete_outline</mat-icon>
+              <button mat-icon-button type="button" [attr.aria-label]="'Elimina ' + document.name"
+                title="Elimina documento" (click)="removeDocument(document)">
+                <mat-icon fontIcon="delete_outline" />
               </button>
             </td>
           </ng-container>
@@ -84,31 +74,19 @@
         </table>
       </div>
       <mat-paginator
-        [length]="paginationLength()"
-        [pageIndex]="pageIndex()"
-        [pageSize]="pageSize()"
-        [pageSizeOptions]="[5, 10, 20, 50]"
-        aria-label="Paginazione documenti"
-        showFirstLastButtons
-        (page)="onPageChange($event)"
-      />
+        [length]="paginationLength()" [pageIndex]="pageIndex()" [pageSize]="pageSize()"
+        [pageSizeOptions]="[5, 10, 20, 50]" aria-label="Paginazione documenti"
+        showFirstLastButtons (page)="onPageChange($event)" />
     } @else {
-      <div class="documents__empty">
-        <mat-icon>folder_open</mat-icon>
-        <h2>Nessun documento</h2>
-        <p>Non hai ancora caricato alcun PDF.</p>
-        <button mat-stroked-button type="button" (click)="inputFile.click()">
-          Carica il primo documento
-        </button>
+      <div class="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-background/60 px-6 py-10 text-center">
+        <div class="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-surface text-primary">
+          <mat-icon fontIcon="folder_open" class="!text-[28px]" aria-hidden="true" />
+        </div>
+        <h2 class="text-lg font-bold text-foreground">La libreria è vuota</h2>
+        <p class="mt-2 max-w-sm text-sm leading-6 text-muted">Carica un PDF per iniziare a interrogare le informazioni contenute nei tuoi documenti.</p>
+        <button mat-stroked-button type="button" class="!mt-5 !rounded-xl" (click)="inputFile.click()">Carica il primo documento</button>
       </div>
     }
   </div>
 </section>
-<input
-  #inputFile
-  type="file"
-  accept="application/pdf,.pdf"
-  multiple
-  hidden
-  (change)="onFileSelected($event)"
-/>
+<input #inputFile type="file" accept="application/pdf,.pdf" multiple hidden (change)="onFileSelected($event)" />
