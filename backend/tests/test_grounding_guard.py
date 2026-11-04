@@ -263,7 +263,7 @@ def test_real_log_scenario_page_read_is_visible_to_the_verifier():
 def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
     failing = make_validation_service(verdict=GroundingVerdict(grounded=False, unsupported_claims=["x"]))
     context = _context(validation=failing)
-    checks = [_check(f"bozza {i}", f"g{i}") for i in range(4)]  # il limite è 3: la quarta è bloccata
+    checks = [_check(f"bozza {i}", f"g{i}") for i in range(4)]
 
     result, model = _run([*GRADED_SEARCH, *checks, AIMessage(content="risposta")], context)
 
@@ -279,7 +279,3 @@ def test_guard_rejects_modified_numbers_even_when_word_overlap_is_high():
     draft = "La durata del preavviso contrattuale è di trenta giorni lavorativi."
     changed = "La durata del preavviso contrattuale è di sessanta giorni lavorativi."
     assert evaluate_final_answer(_messages("Bozza VERIFICATA: ok", draft), changed) == "changed"
-
-
-def test_tool_limit_is_not_misreported_as_success():
-    assert evaluate_final_answer(_messages("Tool call limit exceeded", "testo"), "testo") == "unavailable"

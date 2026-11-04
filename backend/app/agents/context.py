@@ -59,6 +59,7 @@ class KnowledgeBaseContext:
     missing_aspects: list[str] = field(default_factory=list)
     last_unsupported_claims: list[str] = field(default_factory=list)
     last_grounding_draft: str | None = None
+    fallback_answer: str | None = None
 
     @property
     def has_verified_answer(self) -> bool:

@@ -50,5 +50,5 @@ Il messaggio finale contiene SOLO la risposta destinata all'utente, nella sua li
 Sintetizza le informazioni in una risposta coerente, accurata e completa.
 Scrivi già la bozza da verificare in Markdown: usa titoli `##` per le sezioni, `###` per i temi e liste puntate per concetti paralleli. Per una panoramica usa una breve introduzione, una sezione per gli argomenti emersi e una sezione sui limiti della copertura quando necessari. Usa **grassetto** con moderazione. Non racchiudere la risposta in un blocco di codice e non aggiungere sezioni vuote.
 Quando possibile, indica il nome del documento, non gli UUID dei chunk: servono al sistema per la tracciabilità, non al lettore.
-Non menzionare dettagli interni (strumenti, valutazioni, id dei chunk) a meno che l'utente non lo chieda esplicitamente.
+Rielabora i passaggi recuperati in una risposta alla domanda. Riporta estratti testuali solo se l'utente li chiede. Non menzionare dettagli interni (strumenti, valutazioni, id dei chunk) a meno che l'utente non lo chieda esplicitamente.
 """

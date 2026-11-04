@@ -1,12 +1,13 @@
 from typing import Any, Literal
 from langchain.agents import AgentState
-from langchain.agents.middleware import after_model, before_model
+from langchain.agents.middleware import AgentMiddleware, after_model, hook_config
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langgraph.runtime import Runtime
 from loguru import logger
 
 from ..context import KnowledgeBaseContext
-from ..partial_response import best_effort_document_response
+from ..partial_response import best_effort_document_response, synthesize_document_response
 
 MAX_MODEL_CALLS_PER_RUN = 12
 
@@ -48,9 +49,6 @@ def evaluate_final_answer(messages: list[AnyMessage], final_answer: str) -> Verd
         return "missing"
 
     content = str(last_check.content)
-    if content.startswith("Tool call limit exceeded"):
-        logger.warning("grounding_guard: limite di chiamate a {} esaurito", CHECK_TOOL_NAME)
-        return "unavailable"
     if content.startswith("La verifica automatica non è disponibile"):
         logger.warning("grounding_guard: verifica non disponibile, nessun nuovo tentativo")
         return "unavailable"
@@ -94,70 +92,46 @@ def is_guard_message(message: AnyMessage) -> bool:
     )
 
 
-@before_model(can_jump_to=["end"], name="GroundingFinalizer")
-def finalize_grounded_response(
-    state: AgentState, runtime: Runtime[KnowledgeBaseContext]
-) -> dict[str, Any] | None:
-    """End the agent as soon as the grounding tool has finished.
+class GroundingFinalizer(AgentMiddleware):
+    def __init__(self, model: BaseChatModel):
+        self.model = model
 
-    Prefer the positively checked draft. When checks cannot continue, keep the
-    latest submitted draft if relevant evidence is available.
-    """
-    messages: list[AnyMessage] = state["messages"]
-    if not messages:
-        return None
-    last = messages[-1]
-    if runtime.context.model_calls >= MAX_MODEL_CALLS_PER_RUN:
+    @hook_config(can_jump_to=["end"])
+    def before_model(
+        self, state: AgentState, runtime: Runtime[KnowledgeBaseContext]
+    ) -> dict[str, Any] | None:
+        messages = state["messages"]
+        if not messages:
+            return None
         context = runtime.context
-        return {
-            "messages": [AIMessage(content=(
-                context.verified_draft if context.has_verified_answer
-                else best_effort_document_response(context)
-            ))],
-            "jump_to": "end",
-        }
-    if not isinstance(last, ToolMessage) or last.name != CHECK_TOOL_NAME:
-        runtime.context.model_calls += 1
-        return None
+        last = messages[-1]
+        model_limit_hit = context.model_calls >= MAX_MODEL_CALLS_PER_RUN
+        after_check = isinstance(last, ToolMessage) and last.name == CHECK_TOOL_NAME
+        if (model_limit_hit or after_check) and context.has_verified_answer:
+            return {"messages": [AIMessage(content=context.verified_draft or "")], "jump_to": "end"}
 
-    context = runtime.context
-    if context.has_verified_answer:
-        return {
-            "messages": [AIMessage(content=context.verified_draft or "")],
-            "jump_to": "end",
-        }
+        if model_limit_hit:
+            if context.verification_status in ("not_required", "missing", "missing_evidence"):
+                context.mark_verification_failed("execution_limit_reached")
+            if not context.last_grounding_draft or context.has_pending_grading:
+                question = next((m.text for m in reversed(messages)
+                                 if isinstance(m, HumanMessage) and not is_guard_message(m)), "")
+                context.fallback_answer = synthesize_document_response(self.model, context, question)
+        elif after_check:
+            if context.verification_status == "missing_evidence":
+                context.mark_verification_failed("insufficient_evidence")
+            elif (
+                context.verification_status != "unavailable"
+                and context.grounding_checks < context.max_grounding_checks
+                and context.grounding_submissions < context.max_grounding_submissions
+            ):
+                context.model_calls += 1
+                return None
+        else:
+            context.model_calls += 1
+            return None
 
-    tool_limit_hit = str(last.content).startswith("Tool call limit exceeded")
-    if tool_limit_hit or context.verification_status in ("missing_evidence", "unavailable"):
-        if context.verification_status == "missing_evidence":
-            context.mark_verification_failed("insufficient_evidence")
-        elif tool_limit_hit and context.verification_status in ("not_required", "missing"):
-            context.mark_verification_failed("execution_limit_reached")
-        return {
-            "messages": [AIMessage(content=best_effort_document_response(context))],
-            "jump_to": "end",
-        }
-
-    if (
-        not context.has_verified_answer
-        and (
-            context.grounding_checks >= context.max_grounding_checks
-            or context.grounding_submissions >= context.max_grounding_submissions
-        )
-    ):
-        logger.warning(
-            "grounding_guard: grounding budget exhausted (checks={}, submissions={}), ending",
-            context.grounding_checks,
-            context.grounding_submissions,
-        )
-        return {
-            "messages": [
-                AIMessage(content=best_effort_document_response(context))
-            ],
-            "jump_to": "end",
-        }
-    runtime.context.model_calls += 1
-    return None
+        return {"messages": [AIMessage(content=best_effort_document_response(context))], "jump_to": "end"}
 
 
 @after_model(can_jump_to=["model"], name="GroundingGuard")

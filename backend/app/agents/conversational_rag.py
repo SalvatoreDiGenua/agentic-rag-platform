@@ -14,7 +14,7 @@ from .middleware.answer_language import answer_language_reminder
 from .middleware.grounding_guard import (
     MAX_MODEL_CALLS_PER_RUN,
     grounding_guard,
-    finalize_grounded_response,
+    GroundingFinalizer,
 )
 from .prompts import CONVERSATION_SYSTEM_PROMPT
 from .tools.check_answer_grounding import check_answer_grounding
@@ -26,7 +26,6 @@ from .tools.search_knowledge_base import search_knowledge_base
 TOOL_RUN_LIMITS = {
     "search_knowledge_base": 3,
     "grade_retrieved_chunks": 4,
-    "check_answer_grounding": 2,
     "read_page": 3,
     "list_documents": 1,
 }
@@ -46,7 +45,7 @@ def build_conversation_agent(model: BaseChatModel):
         ],
         middleware=[
             answer_language_reminder,
-            finalize_grounded_response,
+            GroundingFinalizer(model),
             grounding_guard,
             *[
                 ToolCallLimitMiddleware(
