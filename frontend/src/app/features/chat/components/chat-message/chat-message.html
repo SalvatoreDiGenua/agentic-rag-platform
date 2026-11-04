@@ -33,7 +33,7 @@
     }
     @if (verificationBadge(); as label) {
       <span
-        class="mb-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-950"
+        class="mb-2 gap-1 bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-950 inline-flex items-center rounded-full"
       >
         <mat-icon
           fontIcon="info_outline"
@@ -44,14 +44,14 @@
       </span>
     }
     <div
-      class="chat__bubble min-w-0 max-w-full overflow-hidden rounded-2xl px-4 py-3 text-sm leading-7 sm:px-5 sm:py-4"
+      class="chat__bubble min-w-0 rounded-2xl px-4 py-3 text-sm leading-7 sm:px-5 sm:py-4 max-w-full overflow-hidden"
       [class.chat__bubble--user]="isUser()"
       [class.chat__bubble--assistant]="isAssistant()"
     >
       @if (message().content) {
         @if (isAssistant()) {
           <markdown
-            class="chat__markdown block min-w-0 max-w-full break-words"
+            class="chat__markdown min-w-0 block max-w-full break-words"
             [data]="message().content"
           />
         } @else {
