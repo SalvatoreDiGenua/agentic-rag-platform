@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -10,6 +11,7 @@ import {
   RouterLink,
   RouterLinkActive,
 } from '@angular/router';
+import { createRequestLockContext, RequestLockService } from 'ngx-request-lock';
 import { firstValueFrom } from 'rxjs';
 import { ConversationsService } from '../../../api';
 import { SnackbarService } from '../../services/snackbar';
@@ -19,6 +21,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ChatHistoryStore } from '../../services/chat-history-store';
+
+const DELETE_CONVERSATION_LOCK_ID = 'delete-conversation';
 
 @Component({
   selector: 'app-chat-history',
@@ -38,13 +42,20 @@ export class ChatHistory {
   readonly route = inject(ActivatedRoute);
   readonly store = inject(ChatHistoryStore);
   readonly deletingId = signal<string | null>(null);
+  private readonly redirecting = signal(false);
+  private readonly deletePending = inject(RequestLockService).isPending(
+    DELETE_CONVERSATION_LOCK_ID,
+  );
+  readonly isDeleting = computed(
+    () => this.deletePending() || this.redirecting(),
+  );
 
   private readonly conversations = inject(ConversationsService);
   private readonly router = inject(Router);
   private readonly snackbar = inject(SnackbarService);
 
   async deleteChat(chatId: string, title: string): Promise<void> {
-    if (this.deletingId()) return;
+    if (this.isDeleting()) return;
 
     if (!confirm(`Eliminare definitivamente la conversazione "${title}"?`)) {
       return;
@@ -56,6 +67,9 @@ export class ChatHistory {
       const deleted = await firstValueFrom(
         this.conversations.deleteConversationConversationsConversationIdDelete(
           chatId,
+          'body',
+          false,
+          { context: createRequestLockContext(DELETE_CONVERSATION_LOCK_ID) },
         ),
       );
 
@@ -66,6 +80,7 @@ export class ChatHistory {
         this.router.url.split('?')[0] === '/shell/chat' &&
         currentUrl.queryParams['chat_id'] === chatId
       ) {
+        this.redirecting.set(true);
         await this.router.navigate(['/shell/chat'], { replaceUrl: true });
       }
 
@@ -79,6 +94,7 @@ export class ChatHistory {
     } catch {
       this.snackbar.error('Impossibile eliminare la conversazione. Riprova.');
     } finally {
+      this.redirecting.set(false);
       this.deletingId.set(null);
     }
   }

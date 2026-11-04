@@ -5,6 +5,7 @@ import {
   DestroyRef,
   effect,
   inject,
+  Signal,
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -13,6 +14,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { createRequestLockContext, RequestLockService } from 'ngx-request-lock';
 
 import { ChatCitation } from '../../../../core/models/chat';
 import {
@@ -42,6 +44,8 @@ export class ChatCitationsDetail {
   private readonly documentFiles = inject(DocumentFileService);
   private readonly dialogRef = inject(MatDialogRef<ChatCitationsDetail>);
   private readonly citations = inject<ChatCitation[]>(MAT_DIALOG_DATA);
+  private readonly requestLocks = inject(RequestLockService);
+  private readonly pendingFileRequest = signal<Signal<boolean> | null>(null);
 
   readonly files = computed(() => {
     const files = new Map<string, ChatCitation[]>();
@@ -63,7 +67,7 @@ export class ChatCitationsDetail {
   readonly selectedCitationIndex = signal(0);
   readonly citationMatch = signal<CitationSearchResult | null>(null);
   readonly pdfBlob = signal<Blob | null>(null);
-  readonly loadingFile = signal(false);
+  readonly loadingFile = computed(() => this.pendingFileRequest()?.() ?? false);
   readonly fileError = signal(false);
 
   readonly selectedFile = computed(
@@ -153,6 +157,8 @@ export class ChatCitationsDetail {
     effect(() => {
       const file = this.selectedFile();
       if (!file) {
+        this.loadGeneration++;
+        this.pendingFileRequest.set(null);
         this.pdfBlob.set(null);
         return;
       }
@@ -200,26 +206,25 @@ export class ChatCitationsDetail {
     this.fileError.set(false);
     if (cached) {
       this.pdfBlob.set(cached);
-      this.loadingFile.set(false);
+      this.pendingFileRequest.set(null);
       return;
     }
 
     this.pdfBlob.set(null);
-    this.loadingFile.set(true);
+    const lockId = `citation-pdf:${this.dialogRef.id}:${generation}`;
+    this.pendingFileRequest.set(this.requestLocks.isPending(lockId));
     this.documentFiles
-      .getPdf(documentId)
+      .getPdf(documentId, createRequestLockContext(lockId))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (blob) => {
           this.cachedFiles.set(documentId, blob);
           if (generation !== this.loadGeneration) return;
           this.pdfBlob.set(blob);
-          this.loadingFile.set(false);
         },
         error: () => {
           if (generation !== this.loadGeneration) return;
           this.pdfBlob.set(null);
-          this.loadingFile.set(false);
           this.fileError.set(true);
         },
       });

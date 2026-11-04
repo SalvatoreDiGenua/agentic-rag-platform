@@ -1,15 +1,19 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { requestLockInterceptor } from 'ngx-request-lock';
 import { vi } from 'vitest';
 
-import { ConversationsService } from '../../../api';
+import { provideApi } from '../../../api';
 import { ChatHistoryStore } from '../../services/chat-history-store';
 import { SnackbarService } from '../../services/snackbar';
 import { ChatHistory } from './chat-history';
 
 describe('ChatHistory: eliminazione delle conversazioni', () => {
-  const deleteConversation = vi.fn();
   const refresh = vi.fn();
   const success = vi.fn();
   const warning = vi.fn();
@@ -27,6 +31,7 @@ describe('ChatHistory: eliminazione delle conversazioni', () => {
   };
 
   let component: ChatHistory;
+  let http: HttpTestingController;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -37,39 +42,39 @@ describe('ChatHistory: eliminazione delle conversazioni', () => {
       providers: [
         { provide: ActivatedRoute, useValue: {} },
         { provide: Router, useValue: router },
-        {
-          provide: ConversationsService,
-          useValue: {
-            deleteConversationConversationsConversationIdDelete:
-              deleteConversation,
-          },
-        },
+        provideHttpClient(withInterceptors([requestLockInterceptor])),
+        provideHttpClientTesting(),
+        provideApi({ basePath: '/api' }),
         { provide: ChatHistoryStore, useValue: { refresh } },
         { provide: SnackbarService, useValue: { success, warning, error } },
       ],
     });
     component = TestBed.runInInjectionContext(() => new ChatHistory());
+    http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    http.verify();
+    vi.restoreAllMocks();
+  });
 
   it('does not invoke the API when the user cancels', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
 
     await component.deleteChat('chat-1', 'Conversazione di prova');
 
-    expect(deleteConversation).not.toHaveBeenCalled();
+    http.expectNone({ method: 'DELETE' });
     expect(refresh).not.toHaveBeenCalled();
     expect(component.deletingId()).toBeNull();
   });
 
   it('deletes the active chat, navigates to a fresh chat and refreshes history', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    deleteConversation.mockReturnValue(of(true));
-
-    await component.deleteChat('chat-1', 'Conversazione di prova');
-
-    expect(deleteConversation).toHaveBeenCalledExactlyOnceWith('chat-1');
+    const pending = component.deleteChat('chat-1', 'Conversazione di prova');
+    http
+      .expectOne({ method: 'DELETE', url: '/api/conversations/chat-1' })
+      .flush(true);
+    await pending;
     expect(navigate).toHaveBeenCalledWith(['/shell/chat'], {
       replaceUrl: true,
     });
@@ -80,9 +85,11 @@ describe('ChatHistory: eliminazione delle conversazioni', () => {
 
   it('keeps the current chat open when another conversation is deleted', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    deleteConversation.mockReturnValue(of(true));
-
-    await component.deleteChat('chat-2', 'Altra conversazione');
+    const pending = component.deleteChat('chat-2', 'Altra conversazione');
+    http
+      .expectOne({ method: 'DELETE', url: '/api/conversations/chat-2' })
+      .flush(true);
+    await pending;
 
     expect(navigate).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledOnce();
@@ -90,28 +97,33 @@ describe('ChatHistory: eliminazione delle conversazioni', () => {
 
   it('blocks concurrent deletions and leaves the entry unchanged on failure', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const pending = new Subject<boolean>();
-    deleteConversation.mockReturnValue(pending.asObservable());
-
     const first = component.deleteChat('chat-1', 'Prima');
+    const request = http.expectOne({
+      method: 'DELETE',
+      url: '/api/conversations/chat-1',
+    });
     expect(component.deletingId()).toBe('chat-1');
+    expect(component.isDeleting()).toBe(true);
     await component.deleteChat('chat-2', 'Seconda');
-    expect(deleteConversation).toHaveBeenCalledTimes(1);
+    http.expectNone({ method: 'DELETE' });
 
-    pending.error(new Error('network'));
+    request.flush(null, { status: 500, statusText: 'Server Error' });
     await first;
 
     expect(navigate).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalledOnce();
+    expect(component.isDeleting()).toBe(false);
     expect(component.deletingId()).toBeNull();
   });
 
   it('refreshes history when the backend reports that a chat is already missing', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    deleteConversation.mockReturnValue(of(false));
-
-    await component.deleteChat('chat-1', 'Già cancellata');
+    const pending = component.deleteChat('chat-1', 'Già cancellata');
+    http
+      .expectOne({ method: 'DELETE', url: '/api/conversations/chat-1' })
+      .flush(false);
+    await pending;
 
     expect(refresh).toHaveBeenCalledOnce();
     expect(warning).toHaveBeenCalledWith('La conversazione non esiste più.');

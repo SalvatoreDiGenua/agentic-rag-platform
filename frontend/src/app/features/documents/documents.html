@@ -24,27 +24,22 @@
   </header>
   @if (isUploading()) {
     <mat-progress-bar
-      [mode]="
-        uploadPhase() === 'processing' || uploadProgress() === null
-          ? 'indeterminate'
-          : 'determinate'
-      "
+      [mode]="uploadProgress() === null ? 'indeterminate' : 'determinate'"
       [value]="uploadProgress() ?? 0"
-      [attr.aria-label]="
-        uploadPhase() === 'processing' ? 'Elaborazione PDF' : 'Caricamento PDF'
-      "
+      aria-label="Caricamento PDF"
     />
     <div
       class="px-5 py-2 text-xs font-medium border-b border-border text-muted"
       role="status"
       aria-live="polite"
     >
-      @if (uploadPhase() === 'processing') {
-        Elaborazione PDF…
-      } @else if (uploadProgress() === null) {
+      @if (uploadProgress() === null) {
         Caricamento PDF…
       } @else {
         Caricamento: {{ uploadProgress() }}%
+      }
+      @if (uploadPhase() === 'processing') {
+        <span class="ml-2">Elaborazione PDF in corso…</span>
       }
     </div>
   }
@@ -155,6 +150,7 @@
                 type="button"
                 [attr.aria-label]="'Elimina ' + document.name"
                 title="Elimina documento"
+                [disabled]="isDeletingDocument(document.id)"
                 (click)="removeDocument(document)"
               >
                 <mat-icon fontIcon="delete_outline" />
@@ -196,6 +192,7 @@
           mat-stroked-button
           type="button"
           class="!mt-5 !rounded-xl"
+          [disabled]="isUploading()"
           (click)="inputFile.click()"
         >
           Carica il primo documento

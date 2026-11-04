@@ -1,6 +1,7 @@
 import { HttpEventType } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { createRequestLockContext, RequestLockService } from 'ngx-request-lock';
 import { filter, firstValueFrom, tap } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -14,6 +15,7 @@ import { DatePipe } from '@angular/common';
 
 const MAX_BULK_FILES = 10;
 const MAX_BULK_FILE_BYTES = 50 * 1024 * 1024;
+const DOCUMENT_UPLOAD_LOCK_ID = 'documents-bulk-upload';
 
 @Component({
   selector: 'app-documents',
@@ -32,8 +34,9 @@ const MAX_BULK_FILE_BYTES = 50 * 1024 * 1024;
 export class Documents {
   private readonly documentsService = inject(DocumentsService);
   private readonly snackbar = inject(SnackbarService);
+  private readonly requestLocks = inject(RequestLockService);
   readonly uploadPhase = signal<'idle' | 'uploading' | 'processing'>('idle');
-  readonly isUploading = computed(() => this.uploadPhase() !== 'idle');
+  readonly isUploading = this.requestLocks.isPending(DOCUMENT_UPLOAD_LOCK_ID);
   readonly uploadProgress = signal<number | null>(null);
   readonly uploadFailures = signal<{ filename: string; error: string }[]>([]);
   readonly pageSize = signal(5);
@@ -91,7 +94,9 @@ export class Documents {
     try {
       const response = await firstValueFrom(
         this.documentsService
-          .uploadDocumentsBulkDocumentsBulkPost(pdfFiles, 'events', true)
+          .uploadDocumentsBulkDocumentsBulkPost(pdfFiles, 'events', true, {
+            context: createRequestLockContext(DOCUMENT_UPLOAD_LOCK_ID),
+          })
           .pipe(
             tap((event) => {
               if (event.type === HttpEventType.UploadProgress && event.total) {
@@ -133,12 +138,28 @@ export class Documents {
     }
   }
 
+  isDeletingDocument(documentId: string): boolean {
+    return this.requestLocks.isPending(this.documentDeleteLockId(documentId))();
+  }
+
+  private documentDeleteLockId(documentId: string): string {
+    return `delete-document:${documentId}`;
+  }
+
   async removeDocument(document: DocumentSummary): Promise<void> {
+    if (this.isDeletingDocument(document.id)) return;
     if (!confirm(`Eliminare definitivamente "${document.name}"?`)) return;
     try {
       await firstValueFrom(
         this.documentsService.deleteDocumentDocumentsDocumentIdDelete(
           document.id,
+          'body',
+          false,
+          {
+            context: createRequestLockContext(
+              this.documentDeleteLockId(document.id),
+            ),
+          },
         ),
       );
       this.snackbar.success('Documento eliminato.');
