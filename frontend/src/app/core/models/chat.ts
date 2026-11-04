@@ -37,5 +37,6 @@ export type ChatStreamEvent =
       verification_status: string;
       user_message_id?: string;
       assistant_message_id?: string;
+      assistant_created_at?: string;
     }
   | { type: 'error'; message: string };

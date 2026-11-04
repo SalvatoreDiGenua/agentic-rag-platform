@@ -10,7 +10,10 @@ from fastapi.concurrency import run_in_threadpool
 from loguru import logger
 from ..models.types import NonEmptyString
 from ..models.document import Document
-from ..dependencies.conversation import get_conversation_repository, get_conversation_service
+from ..dependencies.conversation import (
+    get_conversation_repository,
+    get_conversation_service,
+)
 from ..dependencies.document import get_document_service
 from ..models.conversation import (
     AgentToolStep,
@@ -48,45 +51,64 @@ async def stream_message(
 
     def events():
         try:
-            with closing(conversation_service.stream_message_with_agent(
-                conversation_id=conversation_id, content=request.query,
-            )) as stream:
+            with closing(
+                conversation_service.stream_message_with_agent(
+                    conversation_id=conversation_id,
+                    content=request.query,
+                )
+            ) as stream:
                 for update in stream:
                     if isinstance(update, AgentToolStep):
-                        yield _encode_stream_event({
-                            "type": "tool_activity",
-                            "step": update.model_dump(mode="json"),
-                        })
+                        yield _encode_stream_event(
+                            {
+                                "type": "tool_activity",
+                                "step": update.model_dump(mode="json"),
+                            }
+                        )
                         continue
                     user_message, assistant_message = update
                     break
                 else:
                     raise RuntimeError("Agent stream ended without a saved reply")
 
-            yield _encode_stream_event({"type": "content", "delta": assistant_message.content})
-            yield _encode_stream_event({
-                "type": "citations",
-                "references": [
-                    {
-                        "document_id": str(resource.document_id),
-                        "filename": resource.document_name,
-                        "page_number": resource.page_number or 1,
-                        "text_quote": resource.text,
-                        "bounding_regions": [],
-                    }
-                    for resource in assistant_message.resources
-                ],
-            })
-            yield _encode_stream_event({
-                "type": "done",
-                "conversation_id": str(conversation_id),
-                "user_message_id": str(user_message.id),
-                "assistant_message_id": str(assistant_message.id),
-                "verification_status": assistant_message.verification_status or "not_required",
-            })
+            yield _encode_stream_event(
+                {"type": "content", "delta": assistant_message.content}
+            )
+            yield _encode_stream_event(
+                {
+                    "type": "citations",
+                    "references": [
+                        {
+                            "document_id": str(resource.document_id),
+                            "filename": resource.document_name,
+                            "page_number": resource.page_number or 1,
+                            "text_quote": resource.text,
+                            "bounding_regions": [],
+                        }
+                        for resource in assistant_message.resources
+                    ],
+                }
+            )
+            yield _encode_stream_event(
+                {
+                    "type": "done",
+                    "conversation_id": str(conversation_id),
+                    "user_message_id": str(user_message.id),
+                    "assistant_message_id": str(assistant_message.id),
+                    "assistant_created_at": (
+                        assistant_message.created_at.isoformat()
+                        if assistant_message.created_at
+                        else None
+                    ),
+                    "verification_status": assistant_message.verification_status
+                    or "not_required",
+                }
+            )
         except Exception:
             logger.exception("Conversation stream failed for {}", conversation_id)
-            yield _encode_stream_event({"type": "error", "message": "Impossibile completare la risposta."})
+            yield _encode_stream_event(
+                {"type": "error", "message": "Impossibile completare la risposta."}
+            )
 
     return StreamingResponse(
         events(),

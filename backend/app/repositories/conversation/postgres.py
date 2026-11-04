@@ -20,7 +20,6 @@ from sqlalchemy.orm import Session, selectinload
 
 
 class PostgresConversationRepository(ConversationRepository):
-
     def __init__(self, session: Session):
         self.session = session
 
@@ -91,6 +90,7 @@ class PostgresConversationRepository(ConversationRepository):
             role=message.role,
             content=message.content,
             verification_status=message.verification_status,
+            created_at=message.created_at,
         )
         if message.tool_activity:
             conversation_message_model.tool_trace = ConversationMessageToolTraceModel(
@@ -192,7 +192,9 @@ class PostgresConversationRepository(ConversationRepository):
             content=conversation_message_model.content,
             role=conversation_message_model.role,
             resources=resources,
-            tool_activity=[AgentToolStep.model_validate(step) for step in trace.steps] if trace else [],
+            tool_activity=[AgentToolStep.model_validate(step) for step in trace.steps]
+            if trace
+            else [],
             created_at=conversation_message_model.created_at,
             verification_status=conversation_message_model.verification_status,
         )

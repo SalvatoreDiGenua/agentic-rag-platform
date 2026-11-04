@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from threading import Lock
 from uuid import UUID
 
 from ..models.document import (
@@ -46,6 +47,8 @@ class KnowledgeBaseContext:
     verification_status: VerificationStatus = "not_required"
     search_attempted: bool = False
     search_count: int = 0
+    search_requests: set[tuple[str, str]] = field(default_factory=set)
+    search_lock: Lock = field(default_factory=Lock, repr=False, compare=False)
     model_calls: int = 0
     max_searches: int = 2
     # Per-request budgeting and recovery; never shared between conversations.
@@ -55,6 +58,9 @@ class KnowledgeBaseContext:
     max_grounding_checks: int = 3
     grounding_submissions: int = 0
     max_grounding_submissions: int = 2
+    grounding_timeout_seconds: float | None = None
+    grounding_deadline: float | None = None
+    grounding_lock: Lock = field(default_factory=Lock, repr=False, compare=False)
     covers_question: bool | None = None
     missing_aspects: list[str] = field(default_factory=list)
     last_unsupported_claims: list[str] = field(default_factory=list)
@@ -73,10 +79,11 @@ class KnowledgeBaseContext:
             )
         )
 
-    def record_coverage(self, *, covers_question: bool, missing_aspects: list[str]) -> None:
+    def record_coverage(
+        self, *, covers_question: bool, missing_aspects: list[str]
+    ) -> None:
         self.covers_question = covers_question
         self.missing_aspects = list(missing_aspects)
-
 
     def require_grading(self, chunks: DocumentRetrievedChunks) -> None:
         self.pending_grade_ids.update(chunk.chunk_id for chunk in chunks)
@@ -113,7 +120,8 @@ class KnowledgeBaseContext:
             # Backward-compatible use by internal tests/direct callers; the
             # production tool always supplies the judge's explicit mapping.
             self.verified_evidence_ids = {
-                source.chunk_id for source in evidence
+                source.chunk_id
+                for source in evidence
                 if source.chunk_id in self.retrieved
                 and source.chunk_id not in self.rejected_chunk_ids
             }
@@ -139,11 +147,13 @@ class KnowledgeBaseContext:
                     # retrieved DB chunk, so record a page citation instead.
                     claim_page_ids.add(passage.page_id)
             if mapping.claim.strip() and (claim_ids or claim_page_ids):
-                self.verified_claims.append({
-                    "claim": mapping.claim,
-                    "chunk_ids": sorted(claim_ids, key=str),
-                    "page_ids": sorted(claim_page_ids, key=str),
-                })
+                self.verified_claims.append(
+                    {
+                        "claim": mapping.claim,
+                        "chunk_ids": sorted(claim_ids, key=str),
+                        "page_ids": sorted(claim_page_ids, key=str),
+                    }
+                )
                 cited.update(claim_ids)
         # No valid attribution -> no sources in the HTTP response.
         self.verified_evidence_ids = cited
@@ -152,12 +162,12 @@ class KnowledgeBaseContext:
         # Page reads use synthetic chunk IDs, so do not persist page IDs
         # into the conversation_message_chunks foreign key.
         return [
-            chunk for cid, chunk in self.retrieved.items()
+            chunk
+            for cid, chunk in self.retrieved.items()
             if cid in self.verified_evidence_ids
             and cid not in self.rejected_chunk_ids
             and cid not in self.pending_grade_ids
         ]
-
 
     def register(
         self, chunks: DocumentRetrievedChunks
@@ -216,7 +226,8 @@ class KnowledgeBaseContext:
                 [self.retrieved[parsed]]
                 if parsed in self.retrieved
                 else [
-                    chunk for chunk in self.retrieved.values()
+                    chunk
+                    for chunk in self.retrieved.values()
                     if chunk.page_id == parsed
                 ]
             )
@@ -242,12 +253,12 @@ class KnowledgeBaseContext:
         # graded retrieved chunk. This prevents a rejected page from
         # re-entering the grounding prompt via a synthetic page ID.
         usable = [
-            c for c in self._usable_chunks()
-            if c.chunk_id not in self.pending_grade_ids
+            c for c in self._usable_chunks() if c.chunk_id not in self.pending_grade_ids
         ]
         accepted_pages = {c.page_id for c in usable}
         pages = [
-            page for page_id, page in self.pages_read.items()
+            page
+            for page_id, page in self.pages_read.items()
             if page_id in accepted_pages
             or (not self.search_attempted and not self.retrieved)
         ]
@@ -266,16 +277,20 @@ class KnowledgeBaseContext:
             if parsed in self.retrieved:
                 matches = [self.retrieved[parsed]]
             elif parsed in self.pages_read:
-                matches = [
-                    self.pages_read[parsed]
-                ] if self.pages_read[parsed] in pages else []
+                matches = (
+                    [self.pages_read[parsed]]
+                    if self.pages_read[parsed] in pages
+                    else []
+                )
             else:
                 matches = [
-                    chunk for chunk in self.retrieved.values()
+                    chunk
+                    for chunk in self.retrieved.values()
                     if chunk.page_id == parsed
                 ]
             usable = [
-                source for source in matches
+                source
+                for source in matches
                 if not (
                     source.chunk_id in self.retrieved
                     and source.chunk_id in self.rejected_chunk_ids
@@ -296,7 +311,8 @@ class KnowledgeBaseContext:
             else usable
         )
         return [
-            c for c in selected_chunks
+            c
+            for c in selected_chunks
             if c.chunk_id not in self.rejected_chunk_ids
             and c.chunk_id not in self.pending_grade_ids
         ] + pages, invalid
