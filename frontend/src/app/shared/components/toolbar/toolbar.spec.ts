@@ -18,7 +18,10 @@ describe('Toolbar - menu account', () => {
 
     TestBed.configureTestingModule({
       providers: [
-        { provide: Auth, useValue: { user, logout } },
+        {
+          provide: Auth,
+          useValue: { user, logout, isLoggingOut: signal(false) },
+        },
         { provide: Router, useValue: { navigateByUrl } },
         { provide: ShellService, useValue: { isDrawerOpen: signal(true) } },
       ],

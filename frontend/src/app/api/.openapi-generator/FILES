@@ -19,6 +19,7 @@ model/claimEvidence.ts
 model/conversation.ts
 model/conversationMessage.ts
 model/conversationMessageResponse.ts
+model/documentBulkUploadResult.ts
 model/documentGetResponse.ts
 model/documentRetrievedChunk.ts
 model/documentSummary.ts

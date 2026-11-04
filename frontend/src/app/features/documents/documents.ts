@@ -1,15 +1,27 @@
+import { HttpEventType } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
+import { createRequestLockContext, RequestLockService } from 'ngx-request-lock';
+import { filter, firstValueFrom, tap } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatTableModule } from '@angular/material/table';
-import { DocumentsService, DocumentSummary } from '../../api';
+import {
+  DocumentBulkUploadResult,
+  DocumentsService,
+  DocumentSummary,
+} from '../../api';
+import { ApiHttpError } from '../../core/services/api-error/api-http-error';
+import { DocumentUploadService } from '../../core/services/documents/document-upload';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { DatePipe } from '@angular/common';
+
+const MAX_BULK_FILES = 10;
+const MAX_BULK_FILE_BYTES = 50 * 1024 * 1024;
+const DOCUMENT_UPLOAD_LOCK_ID = 'documents-bulk-upload';
 
 @Component({
   selector: 'app-documents',
@@ -27,9 +39,20 @@ import { DatePipe } from '@angular/common';
 })
 export class Documents {
   private readonly documentsService = inject(DocumentsService);
+  private readonly documentUpload = inject(DocumentUploadService);
   private readonly snackbar = inject(SnackbarService);
-  readonly isUploading = signal(false);
-  readonly uploadProgress = signal(0);
+  private readonly requestLocks = inject(RequestLockService);
+  readonly uploadPhase = signal<'idle' | 'uploading' | 'processing'>('idle');
+  readonly isUploading = this.requestLocks.isPending(DOCUMENT_UPLOAD_LOCK_ID);
+  readonly uploadProgress = signal<number | null>(null);
+  readonly uploadTotal = signal(0);
+  readonly processedFiles = signal(0);
+  readonly processingProgress = computed(() =>
+    this.uploadTotal()
+      ? Math.floor((this.processedFiles() / this.uploadTotal()) * 100)
+      : 0,
+  );
+  readonly uploadFailures = signal<{ filename: string; error: string }[]>([]);
   readonly pageSize = signal(5);
   readonly pageIndex = signal(0);
 
@@ -56,49 +79,118 @@ export class Documents {
     'actions',
   ];
 
-  async uploadFiles(files: FileList): Promise<void> {
+  async uploadFiles(files: File[]): Promise<void> {
     if (!files.length || this.isUploading()) return;
-    const pdfFiles = Array.from(files).filter(
-      (file) =>
-        file.type === 'application/pdf' ||
-        file.name.toLowerCase().endsWith('.pdf'),
+    const pdfFiles = files.filter((file) =>
+      file.name.toLowerCase().endsWith('.pdf'),
     );
     if (pdfFiles.length !== files.length) {
       this.snackbar.warning('Sono ammessi solamente file PDF.');
       if (!pdfFiles.length) return;
     }
-    this.isUploading.set(true);
-    this.uploadProgress.set(0);
-    let uploaded = 0;
-    try {
-      for (const file of pdfFiles) {
-        await firstValueFrom(
-          this.documentsService.uploadDocumentDocumentsPost(file),
-        );
-        uploaded++;
-        this.uploadProgress.set(Math.round((uploaded / pdfFiles.length) * 100));
-      }
-      this.snackbar.success(
-        uploaded === 1
-          ? 'Documento caricato correttamente.'
-          : `${uploaded} documenti caricati.`,
-        'Upload completato',
+    if (pdfFiles.length > MAX_BULK_FILES) {
+      this.snackbar.warning('Puoi caricare fino a 10 PDF alla volta.');
+      return;
+    }
+    if (
+      pdfFiles.reduce((bytes, file) => bytes + file.size, 0) >
+      MAX_BULK_FILE_BYTES
+    ) {
+      this.snackbar.warning(
+        'I PDF selezionati superano il limite totale di 50 MiB.',
       );
-    } catch {
-      this.snackbar.error(`Upload interrotto dopo ${uploaded} file caricati.`);
+      return;
+    }
+
+    this.uploadFailures.set([]);
+    this.uploadProgress.set(null);
+    this.uploadTotal.set(pdfFiles.length);
+    this.processedFiles.set(0);
+    this.uploadPhase.set('uploading');
+    let results: DocumentBulkUploadResult[] = [];
+    try {
+      const response = await firstValueFrom(
+        this.documentUpload
+          .upload(pdfFiles, createRequestLockContext(DOCUMENT_UPLOAD_LOCK_ID))
+          .pipe(
+            tap((event) => {
+              if (event.type === HttpEventType.UploadProgress && event.total) {
+                const progress = Math.min(
+                  100,
+                  Math.floor((event.loaded / event.total) * 100),
+                );
+                this.uploadProgress.set(progress);
+                if (progress === 100) this.uploadPhase.set('processing');
+              } else if (
+                event.type === HttpEventType.DownloadProgress &&
+                event.partialText
+              ) {
+                this.uploadPhase.set('processing');
+                results = completedUploadResults(event.partialText);
+                this.processedFiles.set(results.length);
+              }
+            }),
+            filter((event) => event.type === HttpEventType.Response),
+          ),
+      );
+      results = completedUploadResults(response.body ?? '');
+      if (results.length !== pdfFiles.length) {
+        throw new Error('Risposta di elaborazione incompleta.');
+      }
+      const uploaded = results.filter(({ document }) => document).length;
+      const failed = results.length - uploaded;
+      if (failed) {
+        this.snackbar.warning(
+          `${uploaded} PDF elaborati, ${failed} non riusciti.`,
+        );
+      } else {
+        this.snackbar.success(
+          uploaded === 1
+            ? 'Documento caricato correttamente.'
+            : `${uploaded} documenti caricati.`,
+          'Upload completato',
+        );
+      }
+    } catch (error) {
+      if (!(error instanceof ApiHttpError)) {
+        this.snackbar.error(
+          'Elaborazione interrotta. Controlla gli esiti nella libreria.',
+        );
+      }
     } finally {
-      this.isUploading.set(false);
+      this.uploadFailures.set(
+        results.flatMap(({ filename, error }) =>
+          error ? [{ filename, error }] : [],
+        ),
+      );
+      this.uploadPhase.set('idle');
       this.pageIndex.set(0);
       this.documentsResource.reload();
     }
   }
 
+  isDeletingDocument(documentId: string): boolean {
+    return this.requestLocks.isPending(this.documentDeleteLockId(documentId))();
+  }
+
+  private documentDeleteLockId(documentId: string): string {
+    return `delete-document:${documentId}`;
+  }
+
   async removeDocument(document: DocumentSummary): Promise<void> {
+    if (this.isDeletingDocument(document.id)) return;
     if (!confirm(`Eliminare definitivamente "${document.name}"?`)) return;
     try {
       await firstValueFrom(
         this.documentsService.deleteDocumentDocumentsDocumentIdDelete(
           document.id,
+          'body',
+          false,
+          {
+            context: createRequestLockContext(
+              this.documentDeleteLockId(document.id),
+            ),
+          },
         ),
       );
       this.snackbar.success('Documento eliminato.');
@@ -115,7 +207,15 @@ export class Documents {
 
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    if (input.files?.length) void this.uploadFiles(input.files);
+    if (input.files?.length) void this.uploadFiles(Array.from(input.files));
     input.value = '';
   }
+}
+
+function completedUploadResults(text: string): DocumentBulkUploadResult[] {
+  const complete = text.slice(0, text.lastIndexOf('\n') + 1);
+  return complete
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 }

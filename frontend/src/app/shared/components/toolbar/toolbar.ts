@@ -32,6 +32,7 @@ export class Toolbar {
   }
 
   public async logout(): Promise<void> {
+    if (this.auth.isLoggingOut()) return;
     try {
       await this.auth.logout();
     } finally {

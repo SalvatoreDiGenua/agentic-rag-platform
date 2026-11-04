@@ -5,6 +5,7 @@ export * from './claimEvidence';
 export * from './conversation';
 export * from './conversationMessage';
 export * from './conversationMessageResponse';
+export * from './documentBulkUploadResult';
 export * from './documentGetResponse';
 export * from './documentRetrievedChunk';
 export * from './documentSummary';

@@ -1,10 +1,15 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { requestLockInterceptor } from 'ngx-request-lock';
 import { vi } from 'vitest';
 
+import { provideApi } from '../../../../api';
 import { ChatCitation } from '../../../../core/models/chat';
-import { DocumentFileService } from '../../../../core/services/documents/document-file';
 import { ChatCitationsDetail } from './chat-citations-detail';
 
 const sources: ChatCitation[] = [
@@ -43,9 +48,6 @@ const sources: ChatCitation[] = [
 
 describe('ChatCitationsDetail', () => {
   const close = vi.fn();
-  const getPdf = vi.fn(() =>
-    of(new Blob(['PDF'], { type: 'application/pdf' })),
-  );
   let component: ChatCitationsDetail;
 
   beforeEach(() => {
@@ -53,8 +55,10 @@ describe('ChatCitationsDetail', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: sources },
-        { provide: MatDialogRef, useValue: { close } },
-        { provide: DocumentFileService, useValue: { getPdf } },
+        { provide: MatDialogRef, useValue: { id: 'citation-dialog', close } },
+        provideHttpClient(withInterceptors([requestLockInterceptor])),
+        provideHttpClientTesting(),
+        provideApi({ basePath: '/api' }),
       ],
     });
     component = TestBed.runInInjectionContext(() => new ChatCitationsDetail());
@@ -108,5 +112,24 @@ describe('ChatCitationsDetail', () => {
   it('closes the dialog when asked', () => {
     component.close();
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('tracks only the current PDF download when responses arrive out of order', () => {
+    const http = TestBed.inject(HttpTestingController);
+    TestBed.tick();
+    const first = http.expectOne('/api/documents/doc-one/file');
+    expect(component.loadingFile()).toBe(true);
+
+    component.selectFile('doc-two');
+    TestBed.tick();
+    const second = http.expectOne('/api/documents/doc-two/file');
+    expect(component.loadingFile()).toBe(true);
+
+    const currentPdf = new Blob(['second PDF'], { type: 'application/pdf' });
+    second.flush(currentPdf);
+    expect(component.loadingFile()).toBe(false);
+    first.flush(new Blob(['first PDF'], { type: 'application/pdf' }));
+    expect(component.pdfBlob()).toBe(currentPdf);
+    http.verify();
   });
 });

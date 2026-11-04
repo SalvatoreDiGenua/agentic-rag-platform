@@ -71,7 +71,7 @@
             mat-icon-button
             type="button"
             class="!right-1 !top-2 !h-9 !w-9 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 !absolute !text-muted opacity-100 transition-opacity hover:!text-error focus-visible:opacity-100"
-            [disabled]="deletingId() !== null"
+            [disabled]="isDeleting()"
             [attr.aria-label]="'Elimina conversazione: ' + chat.title"
             title="Elimina conversazione"
             (click)="deleteChat(chat.id, chat.title)"

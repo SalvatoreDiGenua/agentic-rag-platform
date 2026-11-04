@@ -23,13 +23,37 @@
     </button>
   </header>
   @if (isUploading()) {
-    <mat-progress-bar mode="determinate" [value]="uploadProgress()" />
+    <mat-progress-bar
+      mode="determinate"
+      [value]="processingProgress()"
+      aria-label="PDF elaborati"
+    />
     <div
       class="px-5 py-2 text-xs font-medium border-b border-border text-muted"
       role="status"
       aria-live="polite"
     >
-      Caricamento: {{ uploadProgress() }}%
+      @if (uploadPhase() === 'processing') {
+        Elaborazione in corso · {{ processedFiles() }} di
+        {{ uploadTotal() }} PDF
+      } @else if (uploadProgress() === null) {
+        Invio dei PDF…
+      } @else {
+        Invio dei PDF · {{ uploadProgress() }}%
+      }
+    </div>
+  }
+  @if (uploadFailures().length) {
+    <div
+      class="px-5 py-3 text-sm border-b border-border text-error"
+      role="status"
+    >
+      <p class="font-semibold">PDF non elaborati</p>
+      <ul class="mt-1 list-inside list-disc wrap-anywhere">
+        @for (failure of uploadFailures(); track $index) {
+          <li>{{ failure.filename }} — {{ failure.error }}</li>
+        }
+      </ul>
     </div>
   }
   <div class="min-h-0 p-4 sm:p-7 flex flex-1 flex-col">
@@ -126,6 +150,7 @@
                 type="button"
                 [attr.aria-label]="'Elimina ' + document.name"
                 title="Elimina documento"
+                [disabled]="isDeletingDocument(document.id)"
                 (click)="removeDocument(document)"
               >
                 <mat-icon fontIcon="delete_outline" />
@@ -167,6 +192,7 @@
           mat-stroked-button
           type="button"
           class="!mt-5 !rounded-xl"
+          [disabled]="isUploading()"
           (click)="inputFile.click()"
         >
           Carica il primo documento

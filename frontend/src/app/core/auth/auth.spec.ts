@@ -2,8 +2,9 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { requestLockInterceptor } from 'ngx-request-lock';
 import { Configuration } from '../../api';
 import { Auth } from './auth';
 
@@ -13,7 +14,7 @@ describe('Auth', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(),
+        provideHttpClient(withInterceptors([requestLockInterceptor])),
         provideHttpClientTesting(),
         {
           provide: Configuration,
@@ -49,6 +50,7 @@ describe('Auth', () => {
 
   it('sends credentials and clears user state on logout', async () => {
     const login = auth.login('operator', 'secret');
+    expect(auth.isLoggingIn()).toBe(true);
     const req = http.expectOne('http://localhost:8000/auth/login');
     expect(req.request.body).toEqual({
       username: 'operator',
@@ -57,12 +59,15 @@ describe('Auth', () => {
     expect(req.request.withCredentials).toBe(true);
     req.flush({ id: 'operator' });
     await login;
+    expect(auth.isLoggingIn()).toBe(false);
     expect(auth.isAuthenticated()).toBe(true);
     const logout = auth.logout();
+    expect(auth.isLoggingOut()).toBe(true);
     http
       .expectOne('http://localhost:8000/auth/logout')
       .flush(null, { status: 204, statusText: 'No Content' });
     await logout;
+    expect(auth.isLoggingOut()).toBe(false);
     expect(auth.isAuthenticated()).toBe(false);
   });
 });
