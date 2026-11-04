@@ -2,10 +2,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response, UploadFile, File, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from ..services.document import DocumentService
-from ..models.document import Document, DocumentGetResponse, DocumentUploadResult
+from ..models.document import Document, DocumentGetResponse, DocumentUploadResult, DocumentSummary
 from ..dependencies.document import get_document_service
 
 router = APIRouter()
+
+
+@router.get("", tags=["documents"], response_model=list[DocumentSummary])
+async def list_documents(
+    document_service: DocumentService = Depends(get_document_service),
+) -> list[DocumentSummary]:
+    return await run_in_threadpool(document_service.list)
 
 
 @router.get(

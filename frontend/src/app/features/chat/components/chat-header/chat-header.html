@@ -1,0 +1,42 @@
+<header
+  class="gap-3 px-5 py-4 sm:px-7 flex shrink-0 items-center justify-between border-b border-border bg-surface"
+>
+  <div class="min-w-0 gap-3 flex items-center">
+    <div
+      class="h-10 w-10 rounded-xl flex shrink-0 items-center justify-center border border-border bg-background text-primary"
+      aria-hidden="true"
+    >
+      <mat-icon fontIcon="forum" />
+    </div>
+    <div class="min-w-0">
+      <h1 class="font-bold tracking-tight truncate text-[15px] text-foreground">
+        Assistente documentale
+      </h1>
+      <p class="mt-0.5 text-xs text-muted">
+        Fai domande, verifica le fonti, approfondisci
+      </p>
+    </div>
+  </div>
+  <div
+    class="gap-2 px-2.5 py-1.5 text-xs font-medium flex shrink-0 items-center rounded-full border border-border bg-background text-muted"
+    aria-live="polite"
+  >
+    @if (sending()) {
+      <mat-progress-spinner
+        mode="indeterminate"
+        diameter="14"
+        strokeWidth="2"
+      />
+      <span class="sm:inline hidden">Elaborazione</span>
+      @if (queuedCount() > 0) {
+        <span>({{ queuedCount() }} in coda)</span>
+      }
+    } @else {
+      <span
+        class="h-1.5 w-1.5 rounded-full bg-primary"
+        aria-hidden="true"
+      ></span>
+      <span>Pronto</span>
+    }
+  </div>
+</header>

@@ -1,0 +1,147 @@
+@use '@angular/material' as mat;
+
+$theme: mat.define-theme(
+  (
+    color: (
+      theme-type: light,
+      primary: mat.$green-palette,
+      tertiary: mat.$orange-palette,
+    ),
+    typography: (
+      brand-family: '"Manrope", sans-serif',
+      plain-family: '"Manrope", sans-serif',
+    ),
+    density: (
+      scale: -1,
+    ),
+  )
+);
+
+:root {
+  @include mat.all-component-themes($theme);
+
+  /*
+   * Project design tokens
+   * ---------------------
+   * Tailwind and application CSS consume these semantic tokens.
+   * Angular Material is intentionally mapped to the same brand values below,
+   * so buttons, fields, surfaces and custom UI share one visual language.
+   */
+  --sys-primary: #146a66;
+  --sys-primary-light: #229e90;
+  --sys-primary-dark: #104f4c;
+  --sys-on-primary: #ffffff;
+
+  --sys-accent: #ab6e36;
+  --sys-accent-light: #cb914d;
+  --sys-accent-dark: #845127;
+  --sys-on-accent: #ffffff;
+
+  --sys-background: #f3f6f7;
+  --sys-surface: #ffffff;
+  --sys-surface-muted: #eaf0f1;
+  --sys-surface-raised: #ffffff;
+  --sys-surface-highest: #dee8e8;
+
+  --sys-on-background: #152932;
+  --sys-on-surface: #243840;
+  --sys-on-surface-muted: #5b7078;
+
+  --sys-outline: #dce5e7;
+  --sys-outline-strong: #a7b8bf;
+
+  --sys-success: #15803d;
+  --sys-warning: #a16207;
+  --sys-error: #b91c1c;
+  --sys-on-error: #ffffff;
+
+  /* Angular Material semantic bridge */
+  --mat-sys-primary: var(--sys-primary);
+  --mat-sys-on-primary: var(--sys-on-primary);
+  --mat-sys-primary-container: #ccfbf1;
+  --mat-sys-on-primary-container: #134e4a;
+  --mat-sys-primary-fixed: var(--mat-sys-primary-container);
+  --mat-sys-on-primary-fixed: var(--mat-sys-on-primary-container);
+  --mat-sys-on-primary-fixed-variant: var(--mat-sys-on-primary-container);
+  --mat-sys-primary-fixed-dim: var(--mat-sys-primary);
+  --mat-sys-inverse-primary: var(--sys-primary-dark);
+  --mat-sys-secondary: var(--sys-accent);
+  --mat-sys-on-secondary: var(--sys-on-accent);
+  --mat-sys-secondary-container: #ffedd5;
+  --mat-sys-on-secondary-container: #7c2d12;
+  --mat-sys-secondary-fixed: var(--mat-sys-secondary-container);
+  --mat-sys-on-secondary-fixed: var(--mat-sys-on-secondary-container);
+  --mat-sys-on-secondary-fixed-variant: var(--mat-sys-on-secondary-container);
+  --mat-sys-secondary-fixed-dim: var(--mat-sys-secondary);
+
+  --mat-sys-tertiary: var(--sys-accent);
+  --mat-sys-on-tertiary: var(--sys-on-accent);
+  --mat-sys-tertiary-container: #ffedd5;
+  --mat-sys-on-tertiary-container: #7c2d12;
+  --mat-sys-tertiary-fixed: var(--mat-sys-tertiary-container);
+  --mat-sys-on-tertiary-fixed: var(--mat-sys-on-tertiary-container);
+  --mat-sys-on-tertiary-fixed-variant: var(--mat-sys-on-tertiary-container);
+  --mat-sys-tertiary-fixed-dim: var(--mat-sys-tertiary);
+
+  --mat-sys-error: var(--sys-error);
+  --mat-sys-on-error: var(--sys-on-error);
+  --mat-sys-error-container: #fee2e2;
+  --mat-sys-on-error-container: #7f1d1d;
+  --mat-sys-background: var(--sys-background);
+  --mat-sys-on-background: var(--sys-on-background);
+  --mat-sys-surface: var(--sys-surface);
+  --mat-sys-on-surface: var(--sys-on-surface);
+  --mat-sys-surface-variant: var(--sys-surface-muted);
+  --mat-sys-on-surface-variant: var(--sys-on-surface-muted);
+  --mat-sys-surface-container-lowest: var(--sys-surface);
+  --mat-sys-surface-container-low: var(--sys-surface);
+  --mat-sys-surface-container: var(--sys-surface-muted);
+  --mat-sys-surface-container-high: var(--sys-surface-raised);
+  --mat-sys-surface-container-highest: var(--sys-surface-highest);
+  --mat-sys-surface-dim: var(--sys-background);
+  --mat-sys-surface-bright: var(--sys-surface-raised);
+  --mat-sys-surface-tint: var(--sys-primary);
+  --mat-sys-inverse-surface: var(--sys-on-surface);
+  --mat-sys-inverse-on-surface: var(--sys-surface);
+  --mat-sys-outline: var(--sys-outline);
+  --mat-sys-outline-variant: var(--sys-outline);
+  --mat-sys-neutral-variant20: var(--sys-outline-strong);
+  --mat-sys-neutral10: var(--sys-on-surface);
+  --mat-sys-scrim: rgb(0 0 0 / 32%);
+
+  /* Material emits fixed light-palette colors for form-field-specific tokens. */
+  --mat-form-field-outlined-input-text-color: var(--sys-on-surface);
+  --mat-form-field-filled-input-text-color: var(--sys-on-surface);
+  --mat-form-field-outlined-input-text-placeholder-color: var(
+    --sys-on-surface-muted
+  );
+  --mat-form-field-filled-input-text-placeholder-color: var(
+    --sys-on-surface-muted
+  );
+  --mat-form-field-outlined-label-text-color: var(--sys-on-surface-muted);
+  --mat-form-field-filled-label-text-color: var(--sys-on-surface-muted);
+  --mat-form-field-outlined-hover-label-text-color: var(--sys-on-surface);
+  --mat-form-field-filled-hover-label-text-color: var(--sys-on-surface);
+  --mat-form-field-outlined-focus-label-text-color: var(--sys-primary);
+  --mat-form-field-filled-focus-label-text-color: var(--sys-primary);
+  --mat-form-field-outlined-outline-color: var(--sys-outline);
+  --mat-form-field-outlined-hover-outline-color: var(--sys-outline-strong);
+  --mat-form-field-outlined-focus-outline-color: var(--sys-primary);
+  --mat-form-field-filled-container-color: var(--sys-surface-muted);
+  --mat-form-field-filled-active-indicator-color: var(--sys-outline-strong);
+  --mat-form-field-filled-hover-active-indicator-color: var(--sys-primary);
+  --mat-form-field-filled-focus-active-indicator-color: var(--sys-primary);
+  --mat-form-field-outlined-caret-color: var(--sys-primary);
+  --mat-form-field-filled-caret-color: var(--sys-primary);
+  --mat-form-field-select-option-text-color: var(--sys-on-surface);
+  --mat-form-field-error-text-color: var(--sys-error);
+
+  --mdc-filled-button-container-color: var(--sys-primary);
+  --mdc-filled-button-label-text-color: var(--sys-on-primary);
+  --mdc-circular-progress-active-indicator-color: var(--sys-primary);
+  --mdc-text-button-label-text-color: var(--sys-primary);
+
+  --mat-sidenav-container-width: 272px;
+
+  color-scheme: light;
+}

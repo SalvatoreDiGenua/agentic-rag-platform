@@ -1,15 +1,90 @@
+# Run from the repository root: docker compose up --build -d
+# Compose launches three separate containers on one private Docker network.
+name: agentic-rag
+
 services:
-  postgres:
+  db:
     image: pgvector/pgvector:pg18
-    container_name: agentic-rag-postgres
     environment:
-      POSTGRES_USER: agentic_rag
-      POSTGRES_PASSWORD: agentic_rag
-      POSTGRES_DB: agentic_rag
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-agentic_rag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agentic_rag}
+      POSTGRES_DB: ${POSTGRES_DB:-agentic_rag}
     volumes:
+      # PostgreSQL 18+ uses this parent data directory.
       - postgres_data:/var/lib/postgresql
+    ports:
+      # Optional local connection for pgAdmin / DBeaver; NOT internet-exposed.
+      # 5433 avoids conflicts with a PostgreSQL already installed on the host.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    healthcheck:
+      # pg_isready alone does not verify the configured credentials.
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -tAc 'SELECT 1' | grep -qx 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - rag-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    env_file:
+      - ./backend/.env
+    environment:
+      # Override any localhost DB values from backend/.env: Docker DNS uses "db".
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-agentic_rag}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agentic_rag}
+      POSTGRES_DB: ${POSTGRES_DB:-agentic_rag}
+      # The local backend/.env points at localhost:20128; inside Docker the
+      # model gateway runs on the HOST, not inside the backend container.
+      # Override DOCKER_* values in the root .env for other gateway hosts.
+      OMNIROUTE_URL: ${DOCKER_OMNIROUTE_URL:-http://host.docker.internal:20128/v1/chat/completions}
+      OPEN_AI_URL: ${DOCKER_OPEN_AI_URL:-http://host.docker.internal:20128/v1}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080,http://localhost:4200,http://localhost:5200}
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      # Allows backend calls to an LLM gateway running on the Docker host.
+      - "host.docker.internal:host-gateway"
+    ports:
+      # For local Swagger/OpenAPI access. Do not expose directly to the internet.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # Cache embedding/reranker downloads across container recreation.
+      - model_cache:/home/appuser/.cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read()"]
+      interval: 10s
+      timeout: 7s
+      retries: 15
+      start_period: 40s
+    restart: unless-stopped
+    networks:
+      - rag-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+    networks:
+      - rag-network
+
+networks:
+  rag-network:
+    driver: bridge
 
 volumes:
   postgres_data:
+  model_cache:

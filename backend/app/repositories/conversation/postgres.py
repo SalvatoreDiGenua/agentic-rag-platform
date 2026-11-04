@@ -171,6 +171,7 @@ class PostgresConversationRepository(ConversationRepository):
                     document_id=document.id,
                     document_name=document.name,
                     page_id=page.id,
+                    page_number=page.page_number,
                     chunk_id=chunk.id,
                     text=chunk.text,
                     score=link.score,

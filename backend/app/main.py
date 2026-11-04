@@ -1,10 +1,26 @@
-from fastapi import FastAPI, Request
+import os
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request, Depends
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .api import conversations, documents, health, retrieval, chat
+from .api import auth, conversations, documents, health, retrieval, chat
+from .dependencies.auth import require_user
 from .errors import DocumentTooLargeError, InvalidDocumentError
 
+load_dotenv()
 app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        origin.strip() for origin in
+        os.getenv("CORS_ORIGINS", "http://localhost:4200,http://localhost:5200").split(",")
+        if origin.strip()
+    ],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept"],
+)
 
 
 @app.exception_handler(DocumentTooLargeError)
@@ -18,7 +34,8 @@ async def invalid_document_handler(request: Request, exc: InvalidDocumentError):
 
 
 app.include_router(health.router, prefix="/health")
-app.include_router(documents.router, prefix="/documents")
-app.include_router(retrieval.router, prefix="/retrieval")
-app.include_router(chat.router, prefix="/chat")
-app.include_router(conversations.router, prefix="/conversations")
+app.include_router(auth.router, prefix="/auth")
+app.include_router(documents.router, prefix="/documents", dependencies=[Depends(require_user)])
+app.include_router(retrieval.router, prefix="/retrieval", dependencies=[Depends(require_user)])
+app.include_router(chat.router, prefix="/chat", dependencies=[Depends(require_user)])
+app.include_router(conversations.router, prefix="/conversations", dependencies=[Depends(require_user)])

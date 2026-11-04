@@ -1,0 +1,53 @@
+<section class="shell min-h-0 bg-background">
+  <mat-drawer-container
+    class="shell__drawer-container min-h-0 bg-transparent"
+    autosize
+  >
+    <mat-drawer
+      class="!border-r !border-border !bg-surface"
+      [mode]="shellService.drawerMode()"
+      [opened]="shellService.isDrawerOpen()"
+    >
+      <aside class="min-h-0 flex h-full w-[272px] flex-col">
+        <div class="gap-3 px-5 py-5 flex items-center border-b border-border">
+          <img
+            src="/brand-mark.svg"
+            alt=""
+            width="40"
+            height="40"
+            class="h-10 w-10 shrink-0"
+          />
+          <div class="min-w-0">
+            <p
+              class="font-bold tracking-tight truncate text-[15px] text-foreground"
+            >
+              Agentic RAG
+            </p>
+            <p class="font-medium text-[11px] text-muted">
+              Knowledge workspace
+            </p>
+          </div>
+        </div>
+        <app-menu class="shrink-0" />
+        <div class="mx-5 my-4 h-px bg-border" aria-hidden="true"></div>
+        <app-chat-history class="min-h-0 flex flex-1 flex-col" />
+      </aside>
+    </mat-drawer>
+    <mat-drawer-content class="shell__drawer-content min-h-0">
+      <div class="shell__main min-h-0 flex flex-1 flex-col">
+        <app-toolbar class="shrink-0" />
+        <main
+          id="main-content"
+          class="min-h-0 p-3 sm:p-5 lg:px-7 lg:pb-7 flex flex-1 flex-col"
+        >
+          <mat-card
+            appearance="outlined"
+            class="!m-0 !min-h-0 !flex !flex-1 !flex-col !overflow-hidden !rounded-[20px] !border-border !bg-surface !shadow-none"
+          >
+            <router-outlet />
+          </mat-card>
+        </main>
+      </div>
+    </mat-drawer-content>
+  </mat-drawer-container>
+</section>

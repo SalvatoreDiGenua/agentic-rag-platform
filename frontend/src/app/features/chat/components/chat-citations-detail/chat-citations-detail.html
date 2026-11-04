@@ -1,0 +1,263 @@
+<section class="citations-dialog" aria-label="Consultazione fonti citate">
+  <header class="dialog-heading">
+    <div class="dialog-heading__copy">
+      <h2 class="dialog-title">Documenti citati</h2>
+      <p class="dialog-subtitle">
+        {{ files().length }}
+        {{ files().length === 1 ? 'documento' : 'documenti' }} ·
+        {{ citationPages().length }}
+        {{ citationPages().length === 1 ? 'pagina citata' : 'pagine citate' }}
+        nel documento selezionato
+      </p>
+    </div>
+    <button
+      mat-icon-button
+      type="button"
+      aria-label="Chiudi documenti citati"
+      (click)="close()"
+    >
+      <mat-icon fontIcon="close" aria-hidden="true" />
+    </button>
+  </header>
+
+  <div class="citations-layout">
+    <aside
+      class="documents-sidebar"
+      aria-label="Documenti ed estratti della risposta"
+    >
+      <div class="sidebar-section-heading">
+        <h3>Documenti</h3>
+        <span class="sidebar-count">{{ files().length }}</span>
+      </div>
+
+      <nav class="document-list" aria-label="Scegli il documento citato">
+        @for (file of files(); track file.documentId) {
+          <button
+            type="button"
+            class="document-item"
+            [class.document-item--selected]="
+              selectedFileId() === file.documentId
+            "
+            [attr.aria-pressed]="selectedFileId() === file.documentId"
+            [title]="file.filename"
+            (click)="selectFile(file.documentId)"
+          >
+            <span class="file-type" aria-hidden="true">
+              {{ file.filename | getFileExtension }}
+            </span>
+            <span class="file-meta">
+              <span class="file-name">{{ file.filename }}</span>
+              <span class="file-count">
+                {{ file.citations.length }}
+                {{ file.citations.length === 1 ? 'citazione' : 'citazioni' }}
+              </span>
+            </span>
+            <mat-icon
+              class="file-chevron"
+              fontIcon="chevron_right"
+              aria-hidden="true"
+            />
+          </button>
+        } @empty {
+          <p class="empty-documents">Nessun documento citato.</p>
+        }
+      </nav>
+
+      @if (selectedCitation(); as citation) {
+        <section class="quote-section" aria-label="Testo originale citato">
+          <div class="quote-heading">
+            <div>
+              <h3>Estratto dal documento</h3>
+              <p>Pagina {{ citation.page_number }}</p>
+            </div>
+            <mat-icon fontIcon="format_quote" aria-hidden="true" />
+          </div>
+
+          @if ((selectedCitationPage()?.citations?.length ?? 0) > 1) {
+            <div
+              class="excerpt-switcher"
+              role="group"
+              aria-label="Scegli il passaggio citato"
+            >
+              @for (
+                item of selectedCitationPage()?.citations ?? [];
+                track $index
+              ) {
+                <button
+                  type="button"
+                  class="excerpt-button"
+                  [class.excerpt-button--active]="
+                    selectedCitationIndex() === $index
+                  "
+                  [attr.aria-pressed]="selectedCitationIndex() === $index"
+                  (click)="selectExcerpt($index)"
+                >
+                  Estratto {{ $index + 1 }}
+                </button>
+              }
+            </div>
+          }
+
+          <div class="quote-scroll">
+            <p class="quote-text">{{ citation.text_quote }}</p>
+          </div>
+
+          @if (citation.bounding_regions.length === 0) {
+            @if (citationMatch()) {
+              @let percent = matchPercent() ?? 0;
+              <div
+                class="match-note"
+                [class.match-note--partial]="percent < 90"
+                role="status"
+              >
+                <mat-icon
+                  [fontIcon]="
+                    percent >= 90 ? 'check_circle_outline' : 'info_outline'
+                  "
+                  aria-hidden="true"
+                />
+                <span>
+                  @if (percent === 0) {
+                    Nessun passaggio rintracciato nel testo di questa pagina
+                    PDF.
+                  } @else {
+                    {{ percent }}% delle parole dell'estratto rintracciate nel
+                    testo della pagina.
+                    @if (percent < 90) {
+                      Le parti non ritrovate non vengono evidenziate.
+                    }
+                  }
+                </span>
+              </div>
+            } @else {
+              <p class="match-awaiting">
+                L'evidenziazione è basata sul testo riconosciuto nel PDF.
+              </p>
+            }
+          }
+        </section>
+      }
+    </aside>
+
+    <section class="document-workspace" aria-label="Anteprima del documento">
+      @if (selectedFile(); as file) {
+        <header class="document-toolbar">
+          <div class="document-identity">
+            <mat-icon fontIcon="description" aria-hidden="true" />
+            <h3 class="document-title" [title]="file.filename">
+              {{ file.filename }}
+            </h3>
+          </div>
+
+          <div class="mobile-document-select">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-select
+                aria-label="Seleziona documento"
+                [value]="selectedFileId()"
+                (selectionChange)="selectFile($event.value)"
+              >
+                @for (option of files(); track option.documentId) {
+                  <mat-option [value]="option.documentId">
+                    {{ option.filename }}
+                  </mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </div>
+
+          <nav class="page-list" aria-label="Pagine citate">
+            @for (page of citationPages(); track page.pageNumber) {
+              <button
+                type="button"
+                class="page-button"
+                [class.page-button--selected]="
+                  selectedCitationPageIndex() === $index
+                "
+                [attr.aria-pressed]="selectedCitationPageIndex() === $index"
+                [attr.aria-label]="
+                  'Mostra citazioni a pagina ' + page.pageNumber
+                "
+                (click)="selectCitation($index)"
+              >
+                Pagina {{ page.pageNumber }}
+                @if (page.citations.length > 1) {
+                  <span class="page-count">{{ page.citations.length }}</span>
+                }
+              </button>
+            }
+          </nav>
+        </header>
+
+        <div class="mobile-quote">
+          @if (selectedCitation(); as citation) {
+            <details>
+              <summary>
+                Leggi l'estratto del backend · pagina {{ citation.page_number }}
+              </summary>
+              @if ((selectedCitationPage()?.citations?.length ?? 0) > 1) {
+                <div
+                  class="excerpt-switcher"
+                  role="group"
+                  aria-label="Scegli il passaggio citato"
+                >
+                  @for (
+                    item of selectedCitationPage()?.citations ?? [];
+                    track $index
+                  ) {
+                    <button
+                      type="button"
+                      class="excerpt-button"
+                      [class.excerpt-button--active]="
+                        selectedCitationIndex() === $index
+                      "
+                      [attr.aria-pressed]="selectedCitationIndex() === $index"
+                      (click)="selectExcerpt($index)"
+                    >
+                      Estratto {{ $index + 1 }}
+                    </button>
+                  }
+                </div>
+              }
+              <p class="quote-text">{{ citation.text_quote }}</p>
+            </details>
+          }
+        </div>
+
+        @if (isSelectedFilePdf() && pdfBlob()) {
+          <div class="pdf-workspace">
+            <app-pdf-viewer
+              [src]="$any(pdfBlob())"
+              [page]="selectedCitation()?.page_number ?? 1"
+              [highlights]="citationHighlights()"
+              [highlightTexts]="citationSearchTexts()"
+              (citationMatch)="onCitationMatch($event)"
+              height="100%"
+            />
+          </div>
+        } @else if (loadingFile()) {
+          <div class="workspace-feedback" role="status">
+            <mat-spinner diameter="34" aria-label="Caricamento documento" />
+            <p>Caricamento del documento…</p>
+          </div>
+        } @else if (fileError()) {
+          <div class="workspace-feedback" role="alert">
+            <mat-icon fontIcon="error_outline" />
+            <p>Non è stato possibile caricare il PDF.</p>
+            <button mat-stroked-button type="button" (click)="retryFile()">
+              Riprova
+            </button>
+          </div>
+        } @else if (!isSelectedFilePdf()) {
+          <div class="workspace-feedback">
+            <mat-icon fontIcon="description" aria-hidden="true" />
+            <p>L'anteprima è disponibile per i documenti PDF.</p>
+          </div>
+        }
+      } @else {
+        <div class="workspace-feedback">
+          <p>Nessuna citazione disponibile.</p>
+        </div>
+      }
+    </section>
+  </div>
+</section>

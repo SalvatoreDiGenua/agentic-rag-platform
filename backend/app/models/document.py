@@ -52,6 +52,7 @@ class DocumentRetrievedChunk(BaseModel):
     chunk_id: UUID
     text: str
     score: float
+    page_number: int | None = None
 
 
 type DocumentRetrievedChunks = list[DocumentRetrievedChunk]

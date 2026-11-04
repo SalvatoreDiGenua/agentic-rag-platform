@@ -1,0 +1,20 @@
+:host {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+.documents {
+  min-height: 0;
+}
+.documents th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--sys-on-surface-muted);
+}
+.documents td {
+  border-color: var(--sys-outline);
+}
+.documents tr.mat-mdc-row:hover {
+  background: var(--sys-background);
+}
