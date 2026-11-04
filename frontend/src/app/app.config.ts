@@ -6,7 +6,11 @@ import {
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
 } from '@angular/core';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  provideHttpClient,
+  withInterceptors,
+  withXhr,
+} from '@angular/common/http';
 import {
   provideRouter,
   withComponentInputBinding,
@@ -58,6 +62,7 @@ export const appConfig: ApplicationConfig = {
       }),
     ),
     provideHttpClient(
+      withXhr(),
       withInterceptors([
         authInterceptor,
         requestLockInterceptor,

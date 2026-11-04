@@ -23,13 +23,42 @@
     </button>
   </header>
   @if (isUploading()) {
-    <mat-progress-bar mode="determinate" [value]="uploadProgress()" />
+    <mat-progress-bar
+      [mode]="
+        uploadPhase() === 'processing' || uploadProgress() === null
+          ? 'indeterminate'
+          : 'determinate'
+      "
+      [value]="uploadProgress() ?? 0"
+      [attr.aria-label]="
+        uploadPhase() === 'processing' ? 'Elaborazione PDF' : 'Caricamento PDF'
+      "
+    />
     <div
       class="px-5 py-2 text-xs font-medium border-b border-border text-muted"
       role="status"
       aria-live="polite"
     >
-      Caricamento: {{ uploadProgress() }}%
+      @if (uploadPhase() === 'processing') {
+        Elaborazione PDF…
+      } @else if (uploadProgress() === null) {
+        Caricamento PDF…
+      } @else {
+        Caricamento: {{ uploadProgress() }}%
+      }
+    </div>
+  }
+  @if (uploadFailures().length) {
+    <div
+      class="px-5 py-3 text-sm border-b border-border text-error"
+      role="status"
+    >
+      <p class="font-semibold">PDF non elaborati</p>
+      <ul class="mt-1 list-inside list-disc wrap-anywhere">
+        @for (failure of uploadFailures(); track $index) {
+          <li>{{ failure.filename }} — {{ failure.error }}</li>
+        }
+      </ul>
     </div>
   }
   <div class="min-h-0 p-4 sm:p-7 flex flex-1 flex-col">

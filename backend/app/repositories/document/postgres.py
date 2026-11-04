@@ -45,31 +45,36 @@ class PostgresDocumentRepository(DocumentRepository):
             uploaded_at=document.uploaded_at,
         )
 
-        self.session.add(document_model)
-        self.session.add_all(
-            DocumentPageModel(
-                id=page.id,
-                document_id=page.document_id,
-                page_number=page.page_number,
-                text=page.text,
+        try:
+            self.session.add(document_model)
+            self.session.add_all(
+                DocumentPageModel(
+                    id=page.id,
+                    document_id=page.document_id,
+                    page_number=page.page_number,
+                    text=page.text,
+                )
+                for page in document_pages
             )
-            for page in document_pages
-        )
-        self.session.add_all(
-            DocumentChunkModel(
-                id=chunk.id,
-                page_id=chunk.page_id,
-                chunk_index=chunk.chunk_index,
-                text=chunk.text,
-                embedding=chunk.embedding,
+            self.session.add_all(
+                DocumentChunkModel(
+                    id=chunk.id,
+                    page_id=chunk.page_id,
+                    chunk_index=chunk.chunk_index,
+                    text=chunk.text,
+                    embedding=chunk.embedding,
+                )
+                for chunk in document_chunks
             )
-            for chunk in document_chunks
-        )
+            self.session.flush()
+            self.session.refresh(document_model)
+            saved_document = self._to_domain_document(document_model)
+            self.session.commit()
+        except Exception:
+            self.session.rollback()
+            raise
 
-        self.session.commit()
-        self.session.refresh(document_model)
-
-        return self._to_domain_document(document_model)
+        return saved_document
 
     def delete(self, document_id: UUID) -> bool:
         document_model = self.session.get(
@@ -96,7 +101,11 @@ class PostgresDocumentRepository(DocumentRepository):
             .select_from(DocumentChunkModel)
             .join(DocumentPageModel, DocumentChunkModel.page_id == DocumentPageModel.id)
             .join(DocumentModel, DocumentPageModel.document_id == DocumentModel.id)
-            .order_by(DocumentModel.name.asc(), DocumentPageModel.page_number.asc(), DocumentChunkModel.chunk_index.asc())
+            .order_by(
+                DocumentModel.name.asc(),
+                DocumentPageModel.page_number.asc(),
+                DocumentChunkModel.chunk_index.asc(),
+            )
         )
 
         rows = self.session.execute(query).mappings().all()

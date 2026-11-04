@@ -22,6 +22,8 @@ import { Observable } from 'rxjs';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
 // @ts-ignore
+import { DocumentBulkUploadResult } from '../model/documentBulkUploadResult';
+// @ts-ignore
 import { DocumentGetResponse } from '../model/documentGetResponse';
 // @ts-ignore
 import { DocumentSummary } from '../model/documentSummary';
@@ -554,6 +556,145 @@ export class DocumentsService extends BaseService {
     let localVarPath = `/documents`;
     const { basePath, withCredentials } = this.configuration;
     return this.httpClient.request<DocumentUploadResult>(
+      'post',
+      `${basePath}${localVarPath}`,
+      {
+        context: localVarHttpContext,
+        body: localVarConvertFormParamsToString
+          ? localVarFormParams.toString()
+          : localVarFormParams,
+        responseType: <any>responseType_,
+        ...(withCredentials ? { withCredentials } : {}),
+        headers: localVarHeaders,
+        observe: observe,
+        ...(localVarTransferCache !== undefined
+          ? { transferCache: localVarTransferCache }
+          : {}),
+        reportProgress: reportProgress,
+      },
+    );
+  }
+
+  /**
+   * Upload Documents Bulk
+   * @endpoint post /documents/bulk
+   * @param files
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   */
+  public uploadDocumentsBulkDocumentsBulkPost(
+    files: Array<Blob>,
+    observe?: 'body',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<Array<DocumentBulkUploadResult>>;
+  public uploadDocumentsBulkDocumentsBulkPost(
+    files: Array<Blob>,
+    observe?: 'response',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpResponse<Array<DocumentBulkUploadResult>>>;
+  public uploadDocumentsBulkDocumentsBulkPost(
+    files: Array<Blob>,
+    observe?: 'events',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpEvent<Array<DocumentBulkUploadResult>>>;
+  public uploadDocumentsBulkDocumentsBulkPost(
+    files: Array<Blob>,
+    observe: any = 'body',
+    reportProgress: boolean = false,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<any> {
+    if (files === null || files === undefined) {
+      throw new Error(
+        'Required parameter files was null or undefined when calling uploadDocumentsBulkDocumentsBulkPost.',
+      );
+    }
+
+    let localVarHeaders = this.defaultHeaders;
+
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ??
+      this.configuration.selectHeaderAccept(['application/json']);
+    if (localVarHttpHeaderAcceptSelected !== undefined) {
+      localVarHeaders = localVarHeaders.set(
+        'Accept',
+        localVarHttpHeaderAcceptSelected,
+      );
+    }
+
+    const localVarHttpContext: HttpContext =
+      options?.context ?? new HttpContext();
+
+    const localVarTransferCache: boolean = options?.transferCache ?? true;
+
+    // to determine the Content-Type header
+    const consumes: string[] = ['multipart/form-data'];
+
+    const canConsumeForm = this.canConsumeForm(consumes);
+
+    let localVarFormParams: { append(param: string, value: any): any };
+    let localVarUseForm = false;
+    let localVarConvertFormParamsToString = false;
+    // use FormData to transmit files using content-type "multipart/form-data"
+    // see https://stackoverflow.com/questions/4007969/application-x-www-form-urlencoded-or-multipart-form-data
+    localVarUseForm = canConsumeForm;
+    if (localVarUseForm) {
+      localVarFormParams = new FormData();
+    } else {
+      localVarFormParams = new HttpParams({ encoder: this.encoder });
+    }
+
+    if (files) {
+      if (localVarUseForm) {
+        files.forEach((element) => {
+          localVarFormParams =
+            (localVarFormParams.append('files', <any>element) as any) ||
+            localVarFormParams;
+        });
+      } else {
+        localVarFormParams =
+          (localVarFormParams.append(
+            'files',
+            [...files].join(COLLECTION_FORMATS['csv']),
+          ) as any) || localVarFormParams;
+      }
+    }
+
+    let responseType_: 'text' | 'json' | 'blob' = 'json';
+    if (localVarHttpHeaderAcceptSelected) {
+      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+        responseType_ = 'text';
+      } else if (
+        this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)
+      ) {
+        responseType_ = 'json';
+      } else {
+        responseType_ = 'blob';
+      }
+    }
+
+    let localVarPath = `/documents/bulk`;
+    const { basePath, withCredentials } = this.configuration;
+    return this.httpClient.request<Array<DocumentBulkUploadResult>>(
       'post',
       `${basePath}${localVarPath}`,
       {

@@ -7,6 +7,7 @@ const HTTP_ERROR_MESSAGES: Record<number, string> = {
   403: 'Non hai i permessi necessari per eseguire questa operazione.',
   404: 'La risorsa richiesta non è stata trovata.',
   409: 'L’operazione non può essere completata perché c’è un conflitto con lo stato attuale.',
+  413: 'I file superano la dimensione massima consentita.',
   422: 'Alcuni dati non sono validi. Controllali e riprova.',
   429: 'Hai effettuato troppe richieste. Attendi qualche istante e riprova.',
   500: 'Si è verificato un problema sul server. Riprova più tardi.',
