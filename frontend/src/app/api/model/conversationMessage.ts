@@ -7,6 +7,7 @@
  * https://openapi-generator.tech
  * Do not edit the class manually.
  */
+import { AgentToolStep } from './agentToolStep';
 import { DocumentRetrievedChunk } from './documentRetrievedChunk';
 import { ConversationMessageResponseVerificationStatusEnum } from './conversationMessageResponse';
 
@@ -16,6 +17,7 @@ export interface ConversationMessage {
   role: ConversationMessageRoleEnum;
   content: string;
   resources?: Array<DocumentRetrievedChunk>;
+  tool_activity?: Array<AgentToolStep>;
   created_at: string | null;
   verification_status?: ConversationMessageResponseVerificationStatusEnum | null;
 }

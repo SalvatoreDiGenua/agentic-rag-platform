@@ -6,7 +6,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from app.models.agent_runtime import AgentRuntime
 from app.models.conversation import ConversationMessage
 from app.services.conversation import ConversationService
-from tests.helpers import make_chunk, make_context
+from tests.helpers import ScriptedChatModel, make_chunk, make_context, tool_call_message
 
 
 class FakeConversationRepository:
@@ -37,6 +37,50 @@ def _message(role, content, conversation_id):
         id=uuid4(), conversation_id=conversation_id, role=role, content=content,
         resources=[], created_at=datetime.now(timezone.utc),
     )
+
+
+def test_tool_activity_is_yielded_before_completion_and_saved_with_the_answer():
+    from app.agents.conversational_rag import build_conversation_agent
+
+    repository = FakeConversationRepository()
+    model = ScriptedChatModel(responses=[
+        tool_call_message("list_documents", {}, "list-1"),
+        AIMessage(content="Risposta finale"),
+    ])
+    service = ConversationService(
+        repository=repository,
+        agent=AgentRuntime(build_conversation_agent(model), make_context()),
+    )
+
+    stream = service.stream_message_with_agent(uuid4(), "Quali documenti ci sono?")
+    started = next(stream)
+    assert (started.call_id, started.name, started.status) == ("list-1", "list_documents", "running")
+    finished = next(stream)
+    assert finished.call_id == started.call_id
+    assert finished.status == "success"
+    assert "knowledge base è vuota" in finished.result
+    assert [message.role for message in repository.messages] == ["user"]
+    _, assistant = next(stream)
+    assert assistant.content == "Risposta finale"
+    assert repository.messages[-1].tool_activity == [finished]
+
+
+def test_grounding_activity_keeps_the_verdict_and_excludes_the_draft():
+    conversation_id = uuid4()
+    draft = "Bozza privata con affermazioni non verificate"
+    agent = FakeAgent([
+        tool_call_message("check_answer_grounding", {"draft_answer": draft}, "grounding"),
+        ToolMessage(content=f"Bozza NON verificata.\n{draft}", tool_call_id="grounding"),
+        AIMessage(content="Risposta finale"),
+    ])
+    service = ConversationService(
+        repository=FakeConversationRepository(),
+        agent=AgentRuntime(agent, make_context()),
+    )
+
+    _, assistant = service.add_message_with_agent(conversation_id, "domanda")
+    assert assistant.tool_activity[0].result == "Bozza non verificata."
+    assert draft not in assistant.model_dump_json()
 
 
 def test_rejected_chunks_are_not_saved_as_resources():

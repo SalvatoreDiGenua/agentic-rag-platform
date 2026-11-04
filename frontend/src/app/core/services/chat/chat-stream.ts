@@ -1,5 +1,9 @@
 import { inject, Service } from '@angular/core';
-import { Configuration, StreamMessageRequest } from '../../../api';
+import {
+  AgentToolStep,
+  Configuration,
+  StreamMessageRequest,
+} from '../../../api';
 import { Auth } from '../../auth/auth';
 import { ApiHttpError } from '../api-error/api-http-error';
 import { ChatCitation, ChatStreamEvent } from '../../models/chat';
@@ -89,6 +93,8 @@ export function parseChatStreamEvent(line: string): ChatStreamEvent | null {
     return { type: 'content', delta: record['delta'] };
   if (record['type'] === 'error' && typeof record['message'] === 'string')
     return { type: 'error', message: record['message'] };
+  if (record['type'] === 'tool_activity' && isAgentToolStep(record['step']))
+    return { type: 'tool_activity', step: record['step'] };
   if (
     record['type'] === 'done' &&
     typeof record['conversation_id'] === 'string' &&
@@ -98,12 +104,32 @@ export function parseChatStreamEvent(line: string): ChatStreamEvent | null {
       type: 'done',
       conversation_id: record['conversation_id'],
       verification_status: record['verification_status'],
+      ...(typeof record['user_message_id'] === 'string' && {
+        user_message_id: record['user_message_id'],
+      }),
+      ...(typeof record['assistant_message_id'] === 'string' && {
+        assistant_message_id: record['assistant_message_id'],
+      }),
     };
   if (record['type'] === 'citations' && Array.isArray(record['references'])) {
     const references = record['references'].filter(isChatCitation);
     return { type: 'citations', references };
   }
   return null;
+}
+
+function isAgentToolStep(value: unknown): value is AgentToolStep {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const step = value as Record<string, unknown>;
+  return (
+    typeof step['call_id'] === 'string' &&
+    typeof step['name'] === 'string' &&
+    typeof step['arguments'] === 'string' &&
+    (step['status'] === 'running' ||
+      step['status'] === 'success' ||
+      step['status'] === 'error') &&
+    (step['result'] === null || typeof step['result'] === 'string')
+  );
 }
 
 function isChatCitation(value: unknown): value is ChatCitation {

@@ -3,12 +3,15 @@ from types import SimpleNamespace
 from datetime import datetime, timezone
 from uuid import uuid4
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import conversations
-from app.dependencies.conversation import get_conversation_service
+from app.dependencies.conversation import get_conversation_repository, get_conversation_service
 from app.dependencies.document import get_document_service
+from app.dependencies.embedding import get_embedding_service
+from app.dependencies.reranker import get_reranker_service
 from app.models.conversation import Conversation, ConversationMessage
 
 
@@ -67,9 +70,56 @@ class RecordingDocumentService:
 def _client(conversation_service, document_service):
     app = FastAPI()
     app.include_router(conversations.router, prefix="/conversations")
+    app.dependency_overrides[get_conversation_repository] = lambda: SimpleNamespace(
+        get=conversation_service.get
+    )
     app.dependency_overrides[get_conversation_service] = lambda: conversation_service
     app.dependency_overrides[get_document_service] = lambda: document_service
     return TestClient(app)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status", "body"),
+    [
+        ("POST", "", 201, "conversation"),
+        ("GET", "", 200, "list"),
+        ("GET", "/{id}", 200, "conversation"),
+        ("GET", "/{missing}", 404, "missing"),
+        ("DELETE", "/{id}", 200, "deleted"),
+        ("DELETE", "/{missing}", 200, "not_deleted"),
+    ],
+)
+def test_conversation_crud_works_without_loading_models(method, path, status, body):
+    saved = Conversation(id=uuid4(), created_at=datetime.now(timezone.utc))
+    missing_id = uuid4()
+    repository = SimpleNamespace(
+        create=lambda: saved,
+        get_all=lambda: [saved],
+        get=lambda conversation_id: saved if conversation_id == saved.id else None,
+        delete=lambda conversation_id: conversation_id == saved.id,
+    )
+
+    def fail_if_model_is_needed():
+        raise AssertionError("Conversation CRUD must not load RAG models")
+
+    app = FastAPI()
+    app.include_router(conversations.router, prefix="/conversations")
+    app.dependency_overrides[get_conversation_repository] = lambda: repository
+    app.dependency_overrides[get_embedding_service] = fail_if_model_is_needed
+    app.dependency_overrides[get_reranker_service] = fail_if_model_is_needed
+
+    response = TestClient(app).request(
+        method, "/conversations" + path.format(id=saved.id, missing=missing_id)
+    )
+
+    assert response.status_code == status
+    assert response.json() == {
+        "conversation": saved.model_dump(mode="json"),
+        "list": [saved.model_dump(mode="json")],
+        "missing": {"detail": "Conversation not found"},
+        "deleted": True,
+        "not_deleted": False,
+    }[body]
 
 
 def test_blocking_work_runs_off_the_event_loop():

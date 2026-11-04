@@ -50,7 +50,8 @@ describe('ChatMessageSender: independent conversations', () => {
       yield {
         type: 'done',
         conversation_id: chatId,
-        verification_status: content === 'seconda' ? 'grounding_failed' : 'verified',
+        verification_status:
+          content === 'seconda' ? 'grounding_failed' : 'verified',
       };
     });
 

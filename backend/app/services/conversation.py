@@ -1,8 +1,9 @@
+from collections.abc import Generator
+from contextlib import closing
 from uuid import UUID
 from ..models.agent_runtime import AgentRuntime
 from ..models.conversation import (
-    Conversation,
-    Conversations,
+    AgentToolStep,
     ConversationMessage,
     ConversationMessages,
     MessageRole,
@@ -12,7 +13,8 @@ from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ..repositories.conversation.repository import ConversationRepository
 from ..agents.context import KnowledgeBaseContext
 from ..agents.partial_response import best_effort_document_response
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
+from ..agents.tool_activity import collect_tool_updates
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from loguru import logger
 
 
@@ -27,21 +29,13 @@ class ConversationService:
         self.agent = agent
         self.history_window = history_window
 
-    def create(self) -> Conversation:
-        return self.repository.create()
-
-    def get_all(self) -> Conversations:
-        return self.repository.get_all()
-
-    def get(self, conversation_id: UUID) -> Conversation | None:
-        return self.repository.get(conversation_id)
-
     def add_message(
         self,
         conversation_id: UUID,
         role: MessageRole,
         content: str,
         resources: DocumentRetrievedChunks | None = None,
+        tool_activity: list[AgentToolStep] | None = None,
         verification_status: VerificationStatus | None = None,
     ) -> ConversationMessage:
         _resources = list(resources) if resources else []
@@ -51,6 +45,7 @@ class ConversationService:
             content=content,
             role=role,
             resources=_resources,
+            tool_activity=tool_activity or [],
             created_at=None,
             verification_status=verification_status,
         )
@@ -63,6 +58,34 @@ class ConversationService:
         conversation_id: UUID,
         content: str,
     ) -> tuple[ConversationMessage, ConversationMessage]:
+        user_message, messages = self._start_turn(conversation_id, content)
+        try:
+            result = self.agent.invoke({"messages": messages})["messages"]
+        except Exception:
+            logger.exception("Agent invocation failed for conversation {}", conversation_id)
+            raise
+        steps: dict[str, AgentToolStep] = {}
+        for _ in collect_tool_updates(result, steps):
+            pass
+        return user_message, self._save_agent_response(conversation_id, result, list(steps.values()))
+
+    def stream_message_with_agent(
+        self,
+        conversation_id: UUID,
+        content: str,
+    ) -> Generator[AgentToolStep | tuple[ConversationMessage, ConversationMessage], None, None]:
+        user_message, messages = self._start_turn(conversation_id, content)
+        steps: dict[str, AgentToolStep] = {}
+        with closing(self.agent.stream({"messages": messages}, stream_mode="values")) as stream:
+            for state in stream:
+                messages = state["messages"]
+                yield from collect_tool_updates(messages, steps)
+        assistant = self._save_agent_response(conversation_id, messages, list(steps.values()))
+        yield user_message, assistant
+
+    def _start_turn(
+        self, conversation_id: UUID, content: str,
+    ) -> tuple[ConversationMessage, list[BaseMessage]]:
         user_message = self.add_message(
             conversation_id=conversation_id,
             role="user",
@@ -72,30 +95,27 @@ class ConversationService:
         conversation_messages = self.repository.get_messages(
             conversation_id=conversation_id
         )
-        messages = self._map_messages_to_langchain(conversation_messages)
+        return user_message, self._map_messages_to_langchain(conversation_messages)
 
-        try:
-            agent_result = self.agent.invoke({"messages": messages})
-        except Exception:
-            logger.exception("Agent invocation failed for conversation {}", conversation_id)
-            raise
-        self._log_agent_steps(agent_result["messages"])
-        assistant_content, resources = self._resolve_agent_response(
-            conversation_id, agent_result["messages"]
-        )
-
-        assistant_message = self.add_message(
+    def _save_agent_response(
+        self,
+        conversation_id: UUID,
+        messages: list[BaseMessage],
+        steps: list[AgentToolStep],
+    ) -> ConversationMessage:
+        self._log_agent_steps(messages)
+        assistant_content, resources = self._resolve_agent_response(conversation_id, messages)
+        return self.add_message(
             conversation_id=conversation_id,
             role="assistant",
             content=str(assistant_content),
             resources=resources,
+            tool_activity=steps,
             verification_status=self.agent.context.verification_status,
         )
 
-        return user_message, assistant_message
-
     def _resolve_agent_response(
-        self, conversation_id: UUID, messages: list[AnyMessage]
+        self, conversation_id: UUID, messages: list[BaseMessage]
     ) -> tuple[str, DocumentRetrievedChunks]:
         """Applica il grounding prima di persistere la risposta dell'assistente.
 
@@ -153,9 +173,6 @@ class ConversationService:
 
         return str(assistant_content), resources
 
-    def delete(self, conversation_id: UUID) -> bool:
-        return self.repository.delete(conversation_id=conversation_id)
-
     def exists(self, conversation_id: UUID) -> bool:
         return self.repository.exists(conversation_id=conversation_id)
 
@@ -165,7 +182,7 @@ class ConversationService:
 
     def _extract_agent_response(
         self,
-        messages: list[AnyMessage],
+        messages: list[BaseMessage],
     ) -> tuple[str, DocumentRetrievedChunks]:
         assistant_content = ""
         resources_map: dict[
@@ -200,7 +217,7 @@ class ConversationService:
 
     def _map_messages_to_langchain(
         self, messages: ConversationMessages
-    ) -> list[AIMessage | HumanMessage]:
+    ) -> list[BaseMessage]:
         # Finestra scorrevole: all'agent si passano solo gli ultimi N messaggi,
         # altrimenti i token (e i costi) crescono a ogni turno.
         window = list(messages)[-self.history_window :]

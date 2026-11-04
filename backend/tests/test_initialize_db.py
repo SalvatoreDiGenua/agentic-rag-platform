@@ -41,6 +41,26 @@ def test_bootstrap_creates_missing_tables_only(monkeypatch):
     metadata.create_all.assert_called_once_with(bind=connection, checkfirst=True)
 
 
+@pytest.mark.parametrize("has_verification_status", [False, True])
+def test_bootstrap_upgrades_existing_conversation_messages(monkeypatch, has_verification_status):
+    tables = {"documents", "conversations", "conversation_messages"}
+    connection, metadata, inspector = _configure(monkeypatch, [tables, tables])
+    metadata.tables["conversation_messages"] = object()
+    inspector.get_columns.return_value = [{"name": "content"}]
+    if has_verification_status:
+        inspector.get_columns.return_value.append({"name": "verification_status"})
+
+    initialize_db.create_tables()
+
+    statements = [str(call.args[0]) for call in connection.execute.call_args_list]
+    migration = [
+        statement for statement in statements
+        if "ADD COLUMN IF NOT EXISTS verification_status TEXT" in statement
+    ]
+    assert len(migration) == (0 if has_verification_status else 1)
+    metadata.create_all.assert_not_called()
+
+
 def test_bootstrap_fails_if_tables_cannot_be_created(monkeypatch):
     _configure(monkeypatch, [{"documents"}, {"documents"}])
     with pytest.raises(RuntimeError, match="missing tables: conversations"):

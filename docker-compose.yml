@@ -40,6 +40,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-agentic_rag}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agentic_rag}
       POSTGRES_DB: ${POSTGRES_DB:-agentic_rag}
+      FASTEMBED_CACHE_PATH: /home/appuser/.cache/fastembed
       # The local backend/.env points at localhost:20128; inside Docker the
       # model gateway runs on the HOST, not inside the backend container.
       # Override DOCKER_* values in the root .env for other gateway hosts.

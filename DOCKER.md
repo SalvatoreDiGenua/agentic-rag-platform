@@ -81,7 +81,7 @@ The backend image launches:
 python -m app.database.initialize_db && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-The initializer acquires a PostgreSQL advisory transaction lock, creates the `vector` extension if missing, inspects existing tables, calls SQLAlchemy `metadata.create_all(checkfirst=True)` only if needed, and confirms the required tables exist. On subsequent starts with a complete schema it simply logs that no changes are necessary. **This is not a migration engine**: changing existing columns/indexes requires Alembic or SQL migrations. Failures prevent Uvicorn from starting and appear in `docker compose logs backend`.
+The initializer acquires a PostgreSQL advisory transaction lock, creates the `vector` extension if missing, creates missing tables, and adds the nullable `conversation_messages.verification_status` column to older volumes. It checks the schema on each start. Failures prevent Uvicorn from starting and appear in `docker compose logs backend`.
 
 Database configuration for your demo is already `agentic_rag / agentic_rag`, and **the Docker container uses `POSTGRES_HOST=db`, `POSTGRES_PORT=5432`**. No database password is baked into the Dockerfile or image layers.
 

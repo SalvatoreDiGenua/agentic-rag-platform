@@ -1,8 +1,7 @@
 """Idempotent PostgreSQL/pgvector schema bootstrap for the demo application.
 
 Invoked before Uvicorn by the backend Docker image, on every container start.
-Existing tables and their data are left untouched; only missing tables are made.
-For changes to columns or constraints use schema migrations (e.g. Alembic).
+Creates missing tables and upgrades the conversation schema for existing volumes.
 """
 import logging
 
@@ -31,14 +30,24 @@ def create_tables() -> None:
         connection.execute(text(_SCHEMA_LOCK_SQL))
         connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
 
-        existing = set(inspect(connection).get_table_names(schema="public"))
+        inspector = inspect(connection)
+        existing = set(inspector.get_table_names(schema="public"))
         missing = expected - existing
 
         if missing:
             logger.info("Creating missing PostgreSQL tables: %s", ", ".join(sorted(missing)))
             Base.metadata.create_all(bind=connection, checkfirst=True)
         else:
-            logger.info("Database schema already present (%d tables); no changes", len(expected))
+            logger.info("All PostgreSQL tables already present (%d tables)", len(expected))
+
+        if "conversation_messages" in existing:
+            columns = inspector.get_columns("conversation_messages", schema="public")
+            if not any(column["name"] == "verification_status" for column in columns):
+                connection.execute(text(
+                    "ALTER TABLE public.conversation_messages "
+                    "ADD COLUMN IF NOT EXISTS verification_status TEXT"
+                ))
+                logger.info("Added conversation_messages.verification_status")
 
         # Verify that the DDL actually left us with all the expected tables.
         remaining = expected - set(inspect(connection).get_table_names(schema="public"))

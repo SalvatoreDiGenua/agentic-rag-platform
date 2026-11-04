@@ -1,0 +1,77 @@
+<mat-expansion-panel
+  class="border border-border !bg-surface !shadow-none"
+  [(expanded)]="expanded"
+>
+  <mat-expansion-panel-header class="!min-h-12 !px-3">
+    <mat-panel-title class="gap-2 !text-sm !font-semibold !text-on-surface">
+      <mat-icon
+        class="shrink-0 !text-[20px]"
+        fontIcon="account_tree"
+        aria-hidden="true"
+      />
+      Attività dell’agente
+    </mat-panel-title>
+    <span class="mr-2 text-xs shrink-0 text-muted">
+      {{ steps().length }} {{ steps().length === 1 ? 'chiamata' : 'chiamate' }}
+    </span>
+  </mat-expansion-panel-header>
+
+  <ng-template matExpansionPanelContent>
+    <ol class="m-0 p-0 divide-y divide-border" role="list">
+      @for (step of steps(); track step.call_id) {
+        <li class="py-3 first:pt-0 last:pb-0 list-none">
+          <div
+            class="gap-x-3 gap-y-1 flex flex-wrap items-baseline justify-between"
+          >
+            <code
+              class="text-xs font-semibold [overflow-wrap:anywhere] text-on-surface"
+            >
+              {{ step.name }}
+            </code>
+            <span
+              class="text-xs"
+              [class.text-muted]="step.status !== 'error'"
+              [class.text-error]="step.status === 'error'"
+            >
+              @switch (step.status) {
+                @case ('running') {
+                  {{
+                    messageStatus() === 'streaming' ? 'In corso' : 'Senza esito'
+                  }}
+                }
+                @case ('success') {
+                  Terminata
+                }
+                @case ('error') {
+                  Errore
+                }
+              }
+            </span>
+          </div>
+          @if (step.arguments !== '{}') {
+            <details class="mt-2 text-xs">
+              <summary class="min-h-6 cursor-pointer text-muted">
+                Argomenti
+              </summary>
+              <pre
+                class="m-0 rounded-md p-2 leading-5 bg-surface-muted [overflow-wrap:anywhere] whitespace-pre-wrap"
+                >{{ step.arguments }}</pre>
+            </details>
+          }
+          @if (step.result !== null) {
+            <details class="mt-2 text-xs" [open]="step.result.length <= 600">
+              <summary class="min-h-6 cursor-pointer text-muted">
+                Risultato
+              </summary>
+              <div
+                class="rounded-md p-2 leading-5 bg-surface-muted [overflow-wrap:anywhere] whitespace-pre-wrap"
+              >
+                {{ step.result || 'Risultato vuoto.' }}
+              </div>
+            </details>
+          }
+        </li>
+      }
+    </ol>
+  </ng-template>
+</mat-expansion-panel>

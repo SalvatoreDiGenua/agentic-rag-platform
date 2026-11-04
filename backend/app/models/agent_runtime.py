@@ -1,3 +1,4 @@
+from collections.abc import Generator
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 from langchain_core.runnables import Runnable, RunnableConfig
@@ -21,4 +22,14 @@ class AgentRuntime(Generic[C]):
             config=config,
             context=self.context,
             **kwargs,
+        )
+
+    def stream(
+        self,
+        input: Any,
+        config: RunnableConfig | None = None,
+        **kwargs: Any,
+    ) -> Generator[Any, None, None]:
+        yield from self.agent.stream(
+            input, config=config, context=self.context, **kwargs,
         )
