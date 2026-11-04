@@ -41,11 +41,7 @@ class ConversationService:
         content: str,
         resources: DocumentRetrievedChunks | None = None,
     ) -> ConversationMessage:
-        _resources = (
-            [resource for resource in resources]
-            if resources is not None and len(resources) > 0
-            else []
-        )
+        _resources = list(resources) if resources else []
         conversation_message = ConversationMessage(
             id=None,
             conversation_id=conversation_id,
@@ -80,15 +76,34 @@ class ConversationService:
             logger.exception("Agent invocation failed for conversation {}", conversation_id)
             raise
         self._log_agent_steps(agent_result["messages"])
+        assistant_content, resources = self._resolve_agent_response(
+            conversation_id, agent_result["messages"]
+        )
+
+        assistant_message = self.add_message(
+            conversation_id=conversation_id,
+            role="assistant",
+            content=str(assistant_content),
+            resources=resources,
+        )
+
+        return user_message, assistant_message
+
+    def _resolve_agent_response(
+        self, conversation_id: UUID, messages: list[AIMessage | ToolMessage]
+    ) -> tuple[str, DocumentRetrievedChunks]:
+        """Applica il grounding prima di persistere la risposta dell'assistente.
+
+        Tiene separate le regole di verifica dalla gestione della conversazione.
+        """
         assistant_content, resources = self._extract_agent_response(
-            agent_result["messages"]
+            messages
         )
         context = self.agent.context
         if context.search_attempted or context.retrieved or context.pages_read:
             if context.has_verified_answer and context.verified_draft:
-                # A positive grounding check is authoritative for this turn.
-                # Return the exact checked text even if the agent hit a limit
-                # or generated a different ending afterwards.
+                # La bozza verificata va salvata senza modifiche: un testo diverso
+                # non sarebbe più coperto dallo stesso controllo delle fonti.
                 assistant_content = context.verified_draft
                 resources = context.verified_retrieved_chunks()
             else:
@@ -101,7 +116,7 @@ class ConversationService:
                         isinstance(message, AIMessage)
                         and str(message.content).startswith("Model call limit exceeded")
                     )
-                    for message in agent_result["messages"]
+                    for message in messages
                 )
                 if limit_hit and context.verification_status in (
                     "not_required", "missing", "missing_evidence"
@@ -145,14 +160,7 @@ class ConversationService:
                 context.mark_verification_failed("empty_response")
                 assistant_content = "Non sono riuscito a completare una risposta. Riprova."
 
-        assistant_message = self.add_message(
-            conversation_id=conversation_id,
-            role="assistant",
-            content=str(assistant_content),
-            resources=resources,
-        )
-
-        return user_message, assistant_message
+        return str(assistant_content), resources
 
     def delete(self, conversation_id: UUID) -> bool:
         return self.repository.delete(conversation_id=conversation_id)

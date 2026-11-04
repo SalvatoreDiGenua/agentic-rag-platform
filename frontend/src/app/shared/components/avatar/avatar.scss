@@ -1,0 +1,11 @@
+:host {
+  display: inline-flex;
+  flex: none;
+}
+
+/* L'avatar conserva sempre il contrasto, indipendentemente dall'hover del trigger. */
+.avatar {
+  background: var(--sys-primary);
+  color: var(--sys-on-primary);
+  user-select: none;
+}

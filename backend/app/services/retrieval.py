@@ -20,10 +20,7 @@ class RetrievalOptions(BaseModel):
     score_threshold: float = Field(default=0.5, ge=-1, le=1)
     rerank: bool = False
 
-
-
 class RetrievalService:
-
     def __init__(
         self,
         embedding_service: EmbeddingService,
@@ -41,23 +38,25 @@ class RetrievalService:
         score_threshold: float = 0.5,
         rerank: bool = False,
     ) -> DocumentRetrievedChunks:
-        options = RetrievalOptions(top_k=top_k, score_threshold=score_threshold, rerank=rerank)
-        top_k, score_threshold, rerank = options.top_k, options.score_threshold, options.rerank
-        embedding = self.embedding_service.embed(query)
+        # Le opzioni sono validate una sola volta, prima di calcolare gli embedding.
+        options = RetrievalOptions(
+            top_k=top_k, score_threshold=score_threshold, rerank=rerank
+        )
+        reranker = self.reranker_service if options.rerank else None
 
-        use_reranker = rerank and self.reranker_service is not None
-        candidates_k = top_k * RERANK_CANDIDATE_FACTOR if use_reranker else top_k
-
+        # Il reranker valuta più candidati, ma restituisce solo i migliori top_k.
+        candidates_k = options.top_k * (
+            RERANK_CANDIDATE_FACTOR if reranker is not None else 1
+        )
         chunks = self.document_repository.search(
-            embedding=embedding,
+            embedding=self.embedding_service.embed(query),
             top_k=candidates_k,
-            score_threshold=score_threshold,
+            score_threshold=options.score_threshold,
         )
 
-        if use_reranker and self.reranker_service is not None:
-            return self.reranker_service.rerank(query, chunks, top_n=top_k)
-
-        return chunks
+        if reranker is None:
+            return chunks
+        return reranker.rerank(query, chunks, top_n=options.top_k)
 
     def list_documents(self) -> DocumentSummaries:
         return self.document_repository.list_documents()

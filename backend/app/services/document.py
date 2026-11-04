@@ -5,6 +5,7 @@ from ..models.document import (
     DocumentPages,
     DocumentChunks,
     DocumentUploadResult,
+    DocumentSummaries,
 )
 from .pdf_extractor import PdfExtractorService
 from .chunking import ChunkingService
@@ -28,6 +29,9 @@ class DocumentService:
         self.pdf_extractor_service = pdf_extractor_service
         self.chunking_service = chunking_service
         self.document_repository = document_repository
+
+    def list(self) -> DocumentSummaries:
+        return self.document_repository.list_documents()
 
     def get(self, document_id: UUID) -> Document | None:
         return self.document_repository.get(document_id)

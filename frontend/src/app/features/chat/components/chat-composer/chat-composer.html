@@ -1,0 +1,49 @@
+<form
+  class="gap-3 mx-auto flex w-full max-w-[880px] items-start"
+  (submit)="$event.preventDefault(); submit()"
+>
+  <mat-form-field class="chat__field min-w-0 flex-1" appearance="outline">
+    <textarea
+      matInput
+      rows="2"
+      [value]="draft()"
+      [disabled]="!canCompose()"
+      placeholder="Scrivi una domanda sui documenti..."
+      aria-label="Messaggio"
+      (input)="updateDraft($event)"
+      (keydown)="handleKeydown($event)"
+    ></textarea>
+    <mat-hint>
+      @if (processing()) {
+        Risposta in corso.
+        @if (queuedCount() > 0) {
+          {{ queuedCount() }} in coda.
+        }
+      } @else {
+        Invio per inviare, Maiusc + Invio per andare a capo
+      }
+    </mat-hint>
+  </mat-form-field>
+  <div class="gap-1 pt-1 flex shrink-0 items-center">
+    @if (processing()) {
+      <button
+        mat-icon-button
+        type="button"
+        aria-label="Interrompi risposta e annulla i messaggi in coda"
+        title="Interrompi risposta"
+        (click)="cancel()"
+      >
+        <mat-icon fontIcon="stop_circle" />
+      </button>
+    }
+    <button
+      mat-fab
+      type="submit"
+      class="chat__send !h-12 !w-12 !shadow-none"
+      [disabled]="!canSend()"
+      aria-label="Invia messaggio"
+    >
+      <mat-icon fontIcon="arrow_upward" />
+    </button>
+  </div>
+</form>
