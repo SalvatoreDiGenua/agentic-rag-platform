@@ -1,22 +1,8 @@
-:host {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
+:host, .shell { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
+.shell__drawer-container, .shell__drawer-content, .shell__main {
+  display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column;
 }
-
-.shell {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  &__drawer-container,
-  &__drawer-content {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-  }
-  ::ng-deep &__main {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-  }
+/* Angular inserisce il componente della route dopo router-outlet. */
+main > mat-card > :not(router-outlet) {
+  display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column;
 }

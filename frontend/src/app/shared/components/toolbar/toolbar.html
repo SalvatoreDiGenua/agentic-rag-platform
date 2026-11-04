@@ -1,36 +1,24 @@
-<mat-toolbar class="toolbar">
-  <button
-    matIconButton
-    type="button"
-    aria-label="Apri o chiudi il menu di navigazione"
-    (click)="toggleShellDrawer()"
-  >
-    <mat-icon>menu</mat-icon>
+<mat-toolbar class="!flex !h-[68px] !min-h-[68px] !items-center !gap-3 !border-b !border-border !bg-surface !px-4 sm:!px-6">
+  <button matIconButton type="button" aria-label="Apri o chiudi il menu di navigazione" (click)="toggleShellDrawer()">
+    <mat-icon fontIcon="menu" />
   </button>
-
-  <div class="toolbar__brand">
-    <span class="toolbar__title">Agentic RAG</span>
-    <span class="toolbar__context">Workspace</span>
+  <div class="flex min-w-0 flex-1 items-center gap-3">
+    <div class="hidden h-8 w-px bg-border sm:block" aria-hidden="true"></div>
+    <div class="min-w-0">
+      <p class="truncate text-sm font-semibold text-foreground">Area di lavoro</p>
+      <p class="hidden text-xs text-muted sm:block">Ricerca e conversazioni sui tuoi documenti</p>
+    </div>
   </div>
-
-  <span class="toolbar__spacer"></span>
-
-  <div class="toolbar__user">
-    <app-avatar
-      [username]="auth.user()?.id ?? ''"
-      [matMenuTriggerFor]="userMenu"
-    />
+  <div class="flex items-center gap-3">
+    <span class="hidden rounded-full border border-border bg-background px-3 py-1.5 text-[11px] font-medium text-muted md:inline-flex">
+      Workspace privato
+    </span>
+    <button mat-icon-button type="button" [matMenuTriggerFor]="userMenu" class="!h-11 !w-11" aria-label="Apri il menu utente">
+      <app-avatar [username]="auth.user()?.id ?? ''" />
+    </button>
   </div>
-
   <mat-menu #userMenu="matMenu" xPosition="before">
-    <button mat-menu-item disabled>
-      <mat-icon>person</mat-icon>
-      <span>{{ auth.user()?.id }}</span>
-    </button>
-
-    <button mat-menu-item type="button" (click)="logout()">
-      <mat-icon>logout</mat-icon>
-      <span>Logout</span>
-    </button>
+    <button mat-menu-item disabled><mat-icon>person</mat-icon><span>{{ auth.user()?.id }}</span></button>
+    <button mat-menu-item type="button" (click)="logout()"><mat-icon>logout</mat-icon><span>Esci</span></button>
   </mat-menu>
 </mat-toolbar>

@@ -1,49 +1,25 @@
-<nav class="menu" aria-label="Navigazione principale">
-  <div class="gap-2 flex items-center">
-    <mat-icon class="!h-4 !w-4 text-gray-400 dark:text-gray-500 !text-[18px]">
-      device_hub
-    </mat-icon>
-
-    <h2
-      class="text-xs font-semibold tracking-wider text-gray-500 dark:text-gray-400 uppercase"
-    >
-      Workspace
-    </h2>
-  </div>
-
-  <div class="menu__items">
+<nav aria-label="Navigazione principale" class="px-3 pt-6">
+  <h2 class="mb-3 px-3 text-xs font-semibold text-muted">Workspace</h2>
+  <div class="flex flex-col gap-1">
     <a
-      class="menu__item"
-      [routerLink]="['chat']"
-      [relativeTo]="route"
-      routerLinkActive="menu__item--active"
+      [routerLink]="['chat']" [relativeTo]="route"
+      routerLinkActive="!border-border !bg-background !text-foreground"
       [routerLinkActiveOptions]="{ exact: true }"
+      class="group flex min-h-12 items-center gap-3 rounded-xl border border-transparent px-3 text-sm font-medium text-muted transition-colors hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
-      <span class="menu__icon" aria-hidden="true">
-        <mat-icon>add_comment</mat-icon>
-      </span>
-
-      <span class="menu__content">
-        <span class="menu__title">Nuova chat</span>
-        <span class="menu__description">Inizia una conversazione</span>
-      </span>
+      <mat-icon fontIcon="edit_square" class="!text-[21px] text-primary" aria-hidden="true" />
+      <span class="flex-1">Nuova chat</span>
+      <mat-icon fontIcon="add" class="!text-[18px] opacity-50" aria-hidden="true" />
     </a>
-
     <a
-      class="menu__item"
-      [routerLink]="['documents']"
-      [relativeTo]="route"
-      routerLinkActive="menu__item--active"
+      [routerLink]="['documents']" [relativeTo]="route"
+      routerLinkActive="!border-border !bg-background !text-foreground"
       [routerLinkActiveOptions]="{ exact: true }"
+      class="group flex min-h-12 items-center gap-3 rounded-xl border border-transparent px-3 text-sm font-medium text-muted transition-colors hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
-      <span class="menu__icon" aria-hidden="true">
-        <mat-icon>description</mat-icon>
-      </span>
-
-      <span class="menu__content">
-        <span class="menu__title">Documenti</span>
-        <span class="menu__description">Gestisci i PDF disponibili</span>
-      </span>
+      <mat-icon fontIcon="folder_copy" class="!text-[21px]" aria-hidden="true" />
+      <span class="flex-1">Documenti</span>
+      <mat-icon fontIcon="chevron_right" class="!text-[18px] opacity-50" aria-hidden="true" />
     </a>
   </div>
 </nav>
