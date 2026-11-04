@@ -29,7 +29,7 @@ describe('Toolbar - menu account', () => {
     const fixture = TestBed.createComponent(Toolbar);
     await fixture.whenStable();
 
-    const trigger = fixture.nativeElement.querySelector<HTMLButtonElement>(
+    const trigger = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
       '.account-trigger',
     );
     expect(trigger).not.toBeNull();
@@ -51,7 +51,7 @@ describe('Toolbar - menu account', () => {
   it('scollega la sessione prima di aprire il login per cambiare account', async () => {
     const fixture = TestBed.createComponent(Toolbar);
     await fixture.whenStable();
-    fixture.nativeElement.querySelector<HTMLButtonElement>('.account-trigger')?.click();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.account-trigger')?.click();
     await fixture.whenStable();
 
     const action = [...document.querySelectorAll<HTMLButtonElement>(
