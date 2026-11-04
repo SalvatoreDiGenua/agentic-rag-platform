@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from ..models.conversation import MessageRole
 from .base import Base
@@ -53,6 +53,7 @@ class ConversationMessageModel(Base):
 
     role: Mapped[MessageRole] = mapped_column(nullable=False)
     content: Mapped[str] = mapped_column(nullable=False)
+    verification_status: Mapped[str | None] = mapped_column(Text)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

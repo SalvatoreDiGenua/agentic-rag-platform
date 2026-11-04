@@ -1,4 +1,4 @@
-"""The stream may only expose final, agent-verified answer content."""
+"""The stream exposes the final answer and its verification status."""
 import json
 from uuid import uuid4
 
@@ -15,13 +15,16 @@ from tests.helpers import ScriptedChatModel, make_context, tool_call_message
 from tests.test_conversation_service import FakeConversationRepository
 
 
-def test_ndjson_stream_contains_tool_activity_before_the_final_answer():
+def test_ndjson_stream_contains_tool_activity_before_the_final_answer_and_verdict():
     class Service(ConversationService):
         def exists(self, conversation_id):
             return True
 
     repository = FakeConversationRepository()
     context = make_context()
+    context.search_attempted = True
+    context.verification_status = "grounding_failed"
+    context.fallback_answer = "Spiegazione RAG"
     model = ScriptedChatModel(responses=[
         tool_call_message("list_documents", {}, "list-1"),
         AIMessage(content="Risposta finale"),
@@ -42,8 +45,9 @@ def test_ndjson_stream_contains_tool_activity_before_the_final_answer():
     ]
     assert events[0]["step"]["status"] == "running"
     assert events[1]["step"] == repository.messages[-1].tool_activity[0].model_dump()
-    assert events[2] == {"type": "content", "delta": "Risposta finale"}
-    assert events[-1]["verification_status"] == "not_required"
+    assert events[2] == {"type": "content", "delta": "Spiegazione RAG"}
+    assert events[-1]["verification_status"] == "grounding_failed"
+    assert repository.messages[-1].verification_status == "grounding_failed"
 
 
 def test_unknown_conversation_is_rejected_before_starting_stream():

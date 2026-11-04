@@ -7,10 +7,12 @@ from ..models.conversation import (
     ConversationMessage,
     ConversationMessages,
     MessageRole,
+    VerificationStatus,
 )
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ..repositories.conversation.repository import ConversationRepository
 from ..agents.context import KnowledgeBaseContext
+from ..agents.partial_response import best_effort_document_response
 from ..agents.tool_activity import collect_tool_updates
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from loguru import logger
@@ -34,6 +36,7 @@ class ConversationService:
         content: str,
         resources: DocumentRetrievedChunks | None = None,
         tool_activity: list[AgentToolStep] | None = None,
+        verification_status: VerificationStatus | None = None,
     ) -> ConversationMessage:
         _resources = list(resources) if resources else []
         conversation_message = ConversationMessage(
@@ -44,6 +47,7 @@ class ConversationService:
             resources=_resources,
             tool_activity=tool_activity or [],
             created_at=None,
+            verification_status=verification_status,
         )
         return self.repository.add_message(
             conversation_id=conversation_id, message=conversation_message
@@ -107,6 +111,7 @@ class ConversationService:
             content=str(assistant_content),
             resources=resources,
             tool_activity=steps,
+            verification_status=self.agent.context.verification_status,
         )
 
     def _resolve_agent_response(
@@ -143,29 +148,15 @@ class ConversationService:
                 ):
                     context.mark_verification_failed("execution_limit_reached")
                 if context.verification_status in ("not_required", "missing", "missing_evidence"):
-                    usable, _ = context.resolve(None)
+                    usable, _ = context.resolve_evidence(None)
                     context.verification_status = (
                         "insufficient_evidence" if not usable else "missing"
                     )
                 elif context.verification_status in ("failed",):
                     context.verification_status = "grounding_failed"
-                if context.verification_status == "insufficient_evidence":
-                    assistant_content = (
-                        "Non ho trovato informazioni documentali sufficienti per "
-                        "rispondere. Prova una ricerca più specifica."
-                    )
-                elif context.verification_status == "execution_limit_reached":
-                    assistant_content = (
-                        "Non sono riuscito a completare la verifica entro "
-                        "il limite di esecuzione. Riprova più tardi."
-                    )
-                else:
-                    assistant_content = (
-                        "Non posso fornire una risposta verificata sulla base dei "
-                        "documenti disponibili. Riformula la domanda o riprova."
-                    )
+                assistant_content = best_effort_document_response(context, assistant_content)
                 logger.warning(
-                    "Rejected document answer for conversation {} (status={}, checks={}, searches={})",
+                    "Document answer without positive grounding for conversation {} (status={}, checks={}, searches={})",
                     conversation_id,
                     context.verification_status,
                     context.grounding_checks,
@@ -200,7 +191,9 @@ class ConversationService:
         ] = {}
 
         for message in messages:
-            if isinstance(message, ToolMessage):
+            if isinstance(message, HumanMessage):
+                assistant_content = ""
+            elif isinstance(message, ToolMessage):
                 for resource in message.artifact or []:
                     resource_key = (
                         resource.document_id,
@@ -217,7 +210,8 @@ class ConversationService:
                         resources_map[resource_key] = resource
 
             elif isinstance(message, AIMessage) and not message.tool_calls:
-                assistant_content = message.content
+                if not message.text.startswith("Model call limit exceeded"):
+                    assistant_content = message.text
 
         return assistant_content, list(resources_map.values())
 

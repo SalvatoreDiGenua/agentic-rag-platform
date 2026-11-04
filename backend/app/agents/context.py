@@ -8,6 +8,7 @@ from ..models.document import (
 )
 from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
+from ..models.conversation import VerificationStatus
 from ..models.validation import SupportedClaim
 
 
@@ -42,9 +43,10 @@ class KnowledgeBaseContext:
     verified_claims: list[dict[str, object]] = field(default_factory=list)
     verified_draft: str | None = None
     verified_evidence_ids: set[UUID] = field(default_factory=set)
-    verification_status: str = "not_required"
+    verification_status: VerificationStatus = "not_required"
     search_attempted: bool = False
     search_count: int = 0
+    model_calls: int = 0
     max_searches: int = 2
     # Per-request budgeting and recovery; never shared between conversations.
     grounding_checks: int = 0
@@ -56,7 +58,8 @@ class KnowledgeBaseContext:
     covers_question: bool | None = None
     missing_aspects: list[str] = field(default_factory=list)
     last_unsupported_claims: list[str] = field(default_factory=list)
-    last_failed_draft: str | None = None
+    last_grounding_draft: str | None = None
+    fallback_answer: str | None = None
 
     @property
     def has_verified_answer(self) -> bool:
@@ -85,7 +88,7 @@ class KnowledgeBaseContext:
     def has_pending_grading(self) -> bool:
         return bool(self.pending_grade_ids)
 
-    def mark_verification_failed(self, status: str = "failed") -> None:
+    def mark_verification_failed(self, status: VerificationStatus = "failed") -> None:
         # A later rejected draft must not discard an earlier positively
         # checked answer from the same request.
         if not self.has_verified_answer:

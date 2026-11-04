@@ -55,6 +55,7 @@ function conversationMessageToChat(message: ConversationMessage): ChatMessage {
     time: message.created_at ?? new Date().toISOString(),
     status: 'complete',
     toolActivity: message.tool_activity,
+    verificationStatus: message.verification_status ?? undefined,
     citations: (message.resources ?? []).map((resource) => ({
       document_id: resource.document_id,
       filename: resource.document_name,

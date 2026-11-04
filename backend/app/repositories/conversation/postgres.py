@@ -90,6 +90,7 @@ class PostgresConversationRepository(ConversationRepository):
             conversation_id=conversation_id,
             role=message.role,
             content=message.content,
+            verification_status=message.verification_status,
         )
         if message.tool_activity:
             conversation_message_model.tool_trace = ConversationMessageToolTraceModel(
@@ -193,4 +194,5 @@ class PostgresConversationRepository(ConversationRepository):
             resources=resources,
             tool_activity=[AgentToolStep.model_validate(step) for step in trace.steps] if trace else [],
             created_at=conversation_message_model.created_at,
+            verification_status=conversation_message_model.verification_status,
         )

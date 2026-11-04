@@ -31,15 +31,27 @@
         [messageStatus]="message().status"
       />
     }
+    @if (verificationBadge(); as label) {
+      <span
+        class="mb-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-950"
+      >
+        <mat-icon
+          fontIcon="info_outline"
+          class="!h-4 !w-4 !text-base"
+          aria-hidden="true"
+        />
+        {{ label }}
+      </span>
+    }
     <div
-      class="chat__bubble rounded-2xl px-4 py-3 text-sm leading-7 sm:px-5 sm:py-4"
+      class="chat__bubble min-w-0 max-w-full overflow-hidden rounded-2xl px-4 py-3 text-sm leading-7 sm:px-5 sm:py-4"
       [class.chat__bubble--user]="isUser()"
       [class.chat__bubble--assistant]="isAssistant()"
     >
       @if (message().content) {
         @if (isAssistant()) {
           <markdown
-            class="chat__markdown break-words"
+            class="chat__markdown block min-w-0 max-w-full break-words"
             [data]="message().content"
           />
         } @else {

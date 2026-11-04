@@ -6,6 +6,11 @@ from ..models.document import DocumentRetrievedChunks
 from .types import NonEmptyString
 
 MessageRole = Literal["user", "assistant"]
+VerificationStatus = Literal[
+    "verified", "partial_verified", "not_required", "failed", "grounding_failed",
+    "insufficient_evidence", "execution_limit_reached", "unavailable", "missing",
+    "missing_evidence", "final_mismatch", "empty_response",
+]
 
 
 class AgentToolStep(BaseModel):
@@ -24,6 +29,7 @@ class ConversationMessage(BaseModel):
     resources: DocumentRetrievedChunks = Field(default_factory=list)
     tool_activity: list[AgentToolStep] = Field(default_factory=list)
     created_at: datetime | None
+    verification_status: VerificationStatus | None = None
 
 
 type ConversationMessages = list[ConversationMessage]
@@ -56,4 +62,4 @@ class ConversationMessageResponse(BaseModel):
     assistant_message: ConversationMessage
     # Ephemeral response mapping; it is not yet persisted with history.
     claim_evidence: list[ClaimEvidence] = Field(default_factory=list)
-    verification_status: Literal["verified", "partial_verified", "not_required", "failed", "grounding_failed", "insufficient_evidence", "execution_limit_reached", "unavailable", "missing", "missing_evidence", "final_mismatch", "empty_response"] = "not_required"
+    verification_status: VerificationStatus = "not_required"

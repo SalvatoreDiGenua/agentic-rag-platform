@@ -1,10 +1,7 @@
 from functools import lru_cache
 from fastapi import Depends
 from langchain.agents import create_agent
-from langchain.agents.middleware import (
-    ModelCallLimitMiddleware,
-    ToolCallLimitMiddleware,
-)
+from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_core.language_models import BaseChatModel
 from ..dependencies.open_ai_model import get_open_ai_model
 from ..dependencies.retrieval import get_retrieval_service
@@ -14,7 +11,11 @@ from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
 from .context import KnowledgeBaseContext
 from .middleware.answer_language import answer_language_reminder
-from .middleware.grounding_guard import grounding_guard, finalize_grounded_response
+from .middleware.grounding_guard import (
+    MAX_MODEL_CALLS_PER_RUN,
+    grounding_guard,
+    GroundingFinalizer,
+)
 from .prompts import CONVERSATION_SYSTEM_PROMPT
 from .tools.check_answer_grounding import check_answer_grounding
 from .tools.grade_retrieved_chunks import grade_retrieved_chunks
@@ -22,11 +23,9 @@ from .tools.list_documents import list_documents
 from .tools.read_page import read_page
 from .tools.search_knowledge_base import search_knowledge_base
 
-MAX_MODEL_CALLS_PER_RUN = 12
 TOOL_RUN_LIMITS = {
     "search_knowledge_base": 3,
     "grade_retrieved_chunks": 4,
-    "check_answer_grounding": 2,
     "read_page": 3,
     "list_documents": 1,
 }
@@ -46,21 +45,18 @@ def build_conversation_agent(model: BaseChatModel):
         ],
         middleware=[
             answer_language_reminder,
-            finalize_grounded_response,
+            GroundingFinalizer(model),
             grounding_guard,
-            # ModelCallLimitMiddleware(
-            #     run_limit=MAX_MODEL_CALLS_PER_RUN, exit_behavior="end"
-            # ),
-            # *[
-            #     ToolCallLimitMiddleware(
-            #         tool_name=tool_name, run_limit=limit, exit_behavior="continue"
-            #     )
-            #     for tool_name, limit in TOOL_RUN_LIMITS.items()
-            # ],
+            *[
+                ToolCallLimitMiddleware(
+                    tool_name=tool_name, run_limit=limit, exit_behavior="continue"
+                )
+                for tool_name, limit in TOOL_RUN_LIMITS.items()
+            ],
         ],
         context_schema=KnowledgeBaseContext,
         system_prompt=CONVERSATION_SYSTEM_PROMPT,
-    )
+    ).with_config({"recursion_limit": 100})
 
 
 @lru_cache

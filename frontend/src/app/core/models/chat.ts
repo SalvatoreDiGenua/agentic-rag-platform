@@ -17,6 +17,7 @@ export interface ChatMessage {
   status: 'complete' | 'streaming' | 'queued' | 'error';
   citations?: ChatCitation[];
   toolActivity?: AgentToolStep[];
+  verificationStatus?: string;
 }
 
 export interface ChatHistoryItem {
