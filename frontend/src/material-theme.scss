@@ -8,8 +8,8 @@ $theme: mat.define-theme(
       tertiary: mat.$orange-palette,
     ),
     typography: (
-      brand-family: '"Inter", sans-serif',
-      plain-family: '"Inter", sans-serif',
+      brand-family: '"Manrope", sans-serif',
+      plain-family: '"Manrope", sans-serif',
     ),
     density: (
       scale: -1,
@@ -27,28 +27,28 @@ $theme: mat.define-theme(
    * Angular Material is intentionally mapped to the same brand values below,
    * so buttons, fields, surfaces and custom UI share one visual language.
    */
-  --sys-primary: #0f766e;
-  --sys-primary-light: #14b8a6;
-  --sys-primary-dark: #115e59;
+  --sys-primary: #146a66;
+  --sys-primary-light: #229e90;
+  --sys-primary-dark: #104f4c;
   --sys-on-primary: #ffffff;
 
-  --sys-accent: #c2410c;
-  --sys-accent-light: #ea580c;
-  --sys-accent-dark: #9a3412;
+  --sys-accent: #ab6e36;
+  --sys-accent-light: #cb914d;
+  --sys-accent-dark: #845127;
   --sys-on-accent: #ffffff;
 
-  --sys-background: #f5f8f6;
+  --sys-background: #f3f6f7;
   --sys-surface: #ffffff;
-  --sys-surface-muted: #eaf1ee;
+  --sys-surface-muted: #eaf0f1;
   --sys-surface-raised: #ffffff;
-  --sys-surface-highest: #dde8e3;
+  --sys-surface-highest: #dee8e8;
 
-  --sys-on-background: #172520;
-  --sys-on-surface: #263730;
-  --sys-on-surface-muted: #5a6e66;
+  --sys-on-background: #152932;
+  --sys-on-surface: #243840;
+  --sys-on-surface-muted: #5b7078;
 
-  --sys-outline: #d4dfd9;
-  --sys-outline-strong: #9fb4aa;
+  --sys-outline: #dce5e7;
+  --sys-outline-strong: #a7b8bf;
 
   --sys-success: #15803d;
   --sys-warning: #a16207;
@@ -141,7 +141,7 @@ $theme: mat.define-theme(
   --mdc-circular-progress-active-indicator-color: var(--sys-primary);
   --mdc-text-button-label-text-color: var(--sys-primary);
 
-  --mat-sidenav-container-width: 280px;
+  --mat-sidenav-container-width: 272px;
 
   color-scheme: light;
 }

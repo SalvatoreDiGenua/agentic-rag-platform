@@ -5,7 +5,7 @@ import { RouterOutlet } from '@angular/router';
   selector: 'app-root',
   imports: [RouterOutlet],
   template: `
-    <a class="skip-link" href="#main-content"> Skip to main content </a>
+    <a class="skip-link" href="#main-content"> Vai al contenuto principale </a>
     <router-outlet />
   `,
   styles: `
@@ -23,7 +23,7 @@ import { RouterOutlet } from '@angular/router';
       z-index: 1000;
       transform: translateY(-200%);
       border-radius: 0.5rem;
-      background: #0f172a;
+      background: var(--sys-on-background);
       color: white;
       padding: 0.75rem 1rem;
       font-weight: 600;
@@ -31,7 +31,7 @@ import { RouterOutlet } from '@angular/router';
 
     .skip-link:focus-visible {
       transform: translateY(0);
-      outline: 3px solid #0284c7;
+      outline: 3px solid var(--sys-primary);
       outline-offset: 2px;
     }
   `,
