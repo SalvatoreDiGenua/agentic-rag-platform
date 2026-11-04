@@ -6,7 +6,7 @@ from langgraph.runtime import Runtime
 from loguru import logger
 
 from ..context import KnowledgeBaseContext
-from ..partial_response import partial_document_response
+from ..partial_response import best_effort_document_response
 
 MAX_MODEL_CALLS_PER_RUN = 12
 
@@ -31,8 +31,7 @@ def evaluate_final_answer(messages: list[AnyMessage], final_answer: str) -> Verd
 
     - ok: l'ultima verifica è positiva e la risposta coincide esattamente
       con la bozza verificata.
-    - unavailable: il verificatore non è disponibile; il service dovrà applicare
-      una risposta di fallback senza attribuire fonti verificate.
+    - unavailable: il verificatore non è disponibile.
     - missing: nessuna verifica valida in questa richiesta.
     - failed: l'ultima verifica era negativa e la risposta non è stata riverificata.
     - changed: l'ultima verifica era positiva ma la risposta se ne discosta molto.
@@ -101,8 +100,8 @@ def finalize_grounded_response(
 ) -> dict[str, Any] | None:
     """End the agent as soon as the grounding tool has finished.
 
-    A positively checked draft is returned verbatim. Exhausted budgets or an
-    unavailable checker terminate with source excerpts and an explicit caveat.
+    Prefer the positively checked draft. When checks cannot continue, keep the
+    latest submitted draft if relevant evidence is available.
     """
     messages: list[AnyMessage] = state["messages"]
     if not messages:
@@ -113,7 +112,7 @@ def finalize_grounded_response(
         return {
             "messages": [AIMessage(content=(
                 context.verified_draft if context.has_verified_answer
-                else partial_document_response(context)
+                else best_effort_document_response(context)
             ))],
             "jump_to": "end",
         }
@@ -122,17 +121,20 @@ def finalize_grounded_response(
         return None
 
     context = runtime.context
-    if context.has_verified_answer and str(last.content).startswith("Bozza VERIFICATA"):
+    if context.has_verified_answer:
         return {
             "messages": [AIMessage(content=context.verified_draft or "")],
             "jump_to": "end",
         }
 
-    if context.verification_status in ("missing_evidence", "unavailable"):
+    tool_limit_hit = str(last.content).startswith("Tool call limit exceeded")
+    if tool_limit_hit or context.verification_status in ("missing_evidence", "unavailable"):
         if context.verification_status == "missing_evidence":
             context.mark_verification_failed("insufficient_evidence")
+        elif tool_limit_hit and context.verification_status in ("not_required", "missing"):
+            context.mark_verification_failed("execution_limit_reached")
         return {
-            "messages": [AIMessage(content=partial_document_response(context))],
+            "messages": [AIMessage(content=best_effort_document_response(context))],
             "jump_to": "end",
         }
 
@@ -150,7 +152,7 @@ def finalize_grounded_response(
         )
         return {
             "messages": [
-                AIMessage(content=partial_document_response(context))
+                AIMessage(content=best_effort_document_response(context))
             ],
             "jump_to": "end",
         }

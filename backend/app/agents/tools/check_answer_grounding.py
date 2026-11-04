@@ -48,8 +48,7 @@ def check_answer_grounding(
     ):
         context.mark_verification_failed("execution_limit_reached")
         return (
-            "Limite di bozze/verifiche raggiunto. Non è possibile approvare "
-            "una risposta non verificata. Concludi senza aggiungere fatti."
+            "Limite di bozze/verifiche raggiunto. Concludi senza aggiungere fatti."
         )
 
     if context.has_pending_grading:
@@ -73,6 +72,7 @@ def check_answer_grounding(
 
     context.grounding_submissions += 1
     context.grounding_checks += 1
+    context.last_grounding_draft = draft_answer
     try:
         verdict = context.validation_service.check_grounding(draft_answer, chunks)
     except Exception:
@@ -90,7 +90,6 @@ def check_answer_grounding(
             "Rispondi con questa versione, senza aggiungere affermazioni nuove."
         )
     else:
-        context.last_failed_draft = draft_answer
         context.last_unsupported_claims = list(verdict.unsupported_claims)
         context.mark_verification_failed("grounding_failed")
 
@@ -116,7 +115,6 @@ def check_answer_grounding(
                     if invalid_ids:
                         message += "\n" + ignored_ids_note(invalid_ids)
                     return message
-                context.last_failed_draft = candidate
                 context.last_unsupported_claims = list(second.unsupported_claims)
                 context.mark_verification_failed("grounding_failed")
 

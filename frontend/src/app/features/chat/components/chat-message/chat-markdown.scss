@@ -184,8 +184,9 @@
   }
 
   table {
-    width: max-content;
-    min-width: 100%;
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
     margin: 1rem 0;
     border-collapse: separate;
     border-spacing: 0;
@@ -205,12 +206,14 @@
     padding: 0.6rem 0.75rem;
     text-align: left;
     vertical-align: top;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   th {
     color: var(--sys-on-surface);
     font-weight: 650;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   td {

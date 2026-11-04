@@ -6,12 +6,13 @@ from ..models.conversation import (
     ConversationMessage,
     ConversationMessages,
     MessageRole,
+    VerificationStatus,
 )
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ..repositories.conversation.repository import ConversationRepository
 from ..agents.context import KnowledgeBaseContext
-from ..agents.partial_response import partial_document_response
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from ..agents.partial_response import best_effort_document_response
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from loguru import logger
 
 
@@ -41,6 +42,7 @@ class ConversationService:
         role: MessageRole,
         content: str,
         resources: DocumentRetrievedChunks | None = None,
+        verification_status: VerificationStatus | None = None,
     ) -> ConversationMessage:
         _resources = list(resources) if resources else []
         conversation_message = ConversationMessage(
@@ -50,6 +52,7 @@ class ConversationService:
             role=role,
             resources=_resources,
             created_at=None,
+            verification_status=verification_status,
         )
         return self.repository.add_message(
             conversation_id=conversation_id, message=conversation_message
@@ -86,12 +89,13 @@ class ConversationService:
             role="assistant",
             content=str(assistant_content),
             resources=resources,
+            verification_status=self.agent.context.verification_status,
         )
 
         return user_message, assistant_message
 
     def _resolve_agent_response(
-        self, conversation_id: UUID, messages: list[AIMessage | ToolMessage]
+        self, conversation_id: UUID, messages: list[AnyMessage]
     ) -> tuple[str, DocumentRetrievedChunks]:
         """Applica il grounding prima di persistere la risposta dell'assistente.
 
@@ -124,15 +128,15 @@ class ConversationService:
                 ):
                     context.mark_verification_failed("execution_limit_reached")
                 if context.verification_status in ("not_required", "missing", "missing_evidence"):
-                    usable, _ = context.resolve(None)
+                    usable, _ = context.resolve_evidence(None)
                     context.verification_status = (
                         "insufficient_evidence" if not usable else "missing"
                     )
                 elif context.verification_status in ("failed",):
                     context.verification_status = "grounding_failed"
-                assistant_content = partial_document_response(context)
+                assistant_content = best_effort_document_response(context, assistant_content)
                 logger.warning(
-                    "Partial document answer for conversation {} (status={}, checks={}, searches={})",
+                    "Document answer without positive grounding for conversation {} (status={}, checks={}, searches={})",
                     conversation_id,
                     context.verification_status,
                     context.grounding_checks,
@@ -161,7 +165,7 @@ class ConversationService:
 
     def _extract_agent_response(
         self,
-        messages: list[AIMessage | ToolMessage],
+        messages: list[AnyMessage],
     ) -> tuple[str, DocumentRetrievedChunks]:
         assistant_content = ""
         resources_map: dict[
@@ -170,7 +174,9 @@ class ConversationService:
         ] = {}
 
         for message in messages:
-            if isinstance(message, ToolMessage):
+            if isinstance(message, HumanMessage):
+                assistant_content = ""
+            elif isinstance(message, ToolMessage):
                 for resource in message.artifact or []:
                     resource_key = (
                         resource.document_id,
@@ -187,7 +193,8 @@ class ConversationService:
                         resources_map[resource_key] = resource
 
             elif isinstance(message, AIMessage) and not message.tool_calls:
-                assistant_content = message.content
+                if not message.text.startswith("Model call limit exceeded"):
+                    assistant_content = message.text
 
         return assistant_content, list(resources_map.values())
 

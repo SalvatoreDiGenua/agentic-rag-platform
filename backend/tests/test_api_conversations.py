@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.api import conversations
 from app.dependencies.conversation import get_conversation_service
 from app.dependencies.document import get_document_service
-from app.models.conversation import ConversationMessage
+from app.models.conversation import Conversation, ConversationMessage
 
 
 class RecordingConversationService:
@@ -20,6 +20,7 @@ class RecordingConversationService:
         ))
         self.exsist_thread = None
         self.agent_thread = None
+        self.messages = []
 
     def exists(self, conversation_id):
         self.exsist_thread = threading.get_ident()  # eseguito sull'event loop
@@ -35,7 +36,14 @@ class RecordingConversationService:
                 content=text, resources=[], created_at=now,
             )
 
-        return msg("user", content), msg("assistant", "risposta")
+        user = msg("user", content)
+        assistant = msg("assistant", "risposta")
+        assistant.verification_status = "grounding_failed"
+        self.messages = [user, assistant]
+        return user, assistant
+
+    def get(self, conversation_id):
+        return Conversation(id=conversation_id, created_at=datetime.now(timezone.utc), messages=self.messages)
 
 
 class RecordingDocumentService:
@@ -68,14 +76,17 @@ def test_blocking_work_runs_off_the_event_loop():
     conversation_service, document_service = RecordingConversationService(), RecordingDocumentService()
     client = _client(conversation_service, document_service)
 
+    path = f"/conversations/{uuid4()}"
     response = client.post(
-        f"/conversations/{uuid4()}/messages",
+        f"{path}/messages",
         data={"query": "ciao"},
         files={"file": ("doc.pdf", b"%PDF-1.4 fake", "application/pdf")},
     )
 
     assert response.status_code == 200
     assert response.json()["assistant_message"]["content"] == "risposta"
+    assert response.json()["verification_status"] == "grounding_failed"
+    assert client.get(path).json()["messages"][1]["verification_status"] == "grounding_failed"
     assert document_service.inserted == ["doc.pdf"]
     assert conversation_service.agent_thread != document_service.loop_thread
     assert document_service.insert_thread != document_service.loop_thread

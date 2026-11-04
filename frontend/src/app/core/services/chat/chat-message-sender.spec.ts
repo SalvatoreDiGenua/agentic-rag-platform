@@ -50,7 +50,7 @@ describe('ChatMessageSender: independent conversations', () => {
       yield {
         type: 'done',
         conversation_id: chatId,
-        verification_status: 'verified',
+        verification_status: content === 'seconda' ? 'grounding_failed' : 'verified',
       };
     });
 
@@ -95,6 +95,9 @@ describe('ChatMessageSender: independent conversations', () => {
     expect(
       sender.messagesFor('chat-1').map((message) => message.content),
     ).toEqual(['prima', 'Risposta: prima', 'seconda', 'Risposta: seconda']);
+    expect(sender.messagesFor('chat-1')[3].verificationStatus).toBe(
+      'grounding_failed',
+    );
     expect(
       sender
         .messagesFor('chat-1')

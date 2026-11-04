@@ -1,8 +1,19 @@
 from .context import KnowledgeBaseContext
 
 
+def best_effort_document_response(
+    context: KnowledgeBaseContext, final_answer: str = ""
+) -> str:
+    draft = final_answer if final_answer.strip() else context.last_grounding_draft
+    if draft and not context.has_pending_grading:
+        evidence, _ = context.resolve_evidence(None)
+        if evidence:
+            return draft
+    return partial_document_response(context)
+
+
 def partial_document_response(context: KnowledgeBaseContext) -> str:
-    """Return source excerpts without presenting a rejected draft as fact."""
+    """Return source excerpts when there is no usable draft."""
     evidence, _ = context.resolve_evidence(None)
     if not evidence:
         return (

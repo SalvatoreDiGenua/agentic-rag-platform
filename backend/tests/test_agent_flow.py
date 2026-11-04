@@ -352,7 +352,35 @@ def test_two_failed_grounding_checks_end_agent_without_more_model_calls():
     assert context.grounding_checks == 2
     assert context.verified_draft is None
     assert len(scripted.seen_calls) == 4
-    assert "Risposta parziale" in result["messages"][-1].content
+    assert result["messages"][-1].content == "bozza scorretta 2"
+
+
+def test_tool_limit_after_premature_grounding_keeps_the_checked_draft():
+    from app.models.validation import GroundingVerdict
+
+    chunk = make_chunk("La proof of work collega i blocchi.", 0.9)
+    context = make_context(
+        FakeRetrievalService([chunk]),
+        make_validation_service(verdict=GroundingVerdict(
+            grounded=False, unsupported_claims=["un dettaglio non supportato"]
+        )),
+    )
+    draft = "Spiegazione della proof of work."
+    scripted = ScriptedChatModel(responses=[
+        tool_call_message("search_knowledge_base", {"query": "bitcoin", "depth_search": "normal"}, "s1"),
+        tool_call_message("check_answer_grounding", {"draft_answer": "prima della valutazione"}, "c1"),
+        tool_call_message("grade_retrieved_chunks", {"question": "Come funziona Bitcoin?"}, "g1"),
+        tool_call_message("check_answer_grounding", {"draft_answer": draft}, "c2"),
+        tool_call_message("check_answer_grounding", {"draft_answer": "bozza oltre il limite"}, "c3"),
+        AIMessage(content="Non riesco a verificare la risposta."),
+    ])
+    result = build_conversation_agent(scripted).invoke(
+        {"messages": [HumanMessage("Come funziona Bitcoin?")]}, context=context
+    )
+
+    assert context.grounding_checks == 1
+    assert context.verification_status == "grounding_failed"
+    assert result["messages"][-1].text == draft
 
 
 def test_missing_evidence_ends_without_invoking_model_again():
@@ -388,7 +416,7 @@ def test_grounding_verifier_unavailable_stops_without_false_success():
     assert context.verification_status == "unavailable"
     assert context.verified_draft is None
     assert len(scripted.seen_calls) == 3
-    assert "Risposta parziale" in result["messages"][-1].content
+    assert result["messages"][-1].content == "Il testo è documentato."
 
 
 
@@ -509,5 +537,4 @@ def test_negative_reserved_third_verification_cannot_return_proposed_answer():
     assert context.verified_draft is None
     assert context.verification_status == "grounding_failed"
     assert len(model.seen_calls) == 4
-    assert result["messages"][-1].content != proposed
-    assert "Risposta parziale" in result["messages"][-1].content
+    assert result["messages"][-1].content == "seconda bozza"

@@ -13,6 +13,7 @@ export interface ChatMessage {
   time: string;
   status: 'complete' | 'streaming' | 'queued' | 'error';
   citations?: ChatCitation[];
+  verificationStatus?: string;
 }
 
 export interface ChatHistoryItem {

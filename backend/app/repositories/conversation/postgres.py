@@ -88,6 +88,7 @@ class PostgresConversationRepository(ConversationRepository):
             conversation_id=conversation_id,
             role=message.role,
             content=message.content,
+            verification_status=message.verification_status,
         )
 
         try:
@@ -185,4 +186,5 @@ class PostgresConversationRepository(ConversationRepository):
             role=conversation_message_model.role,
             resources=resources,
             created_at=conversation_message_model.created_at,
+            verification_status=conversation_message_model.verification_status,
         )

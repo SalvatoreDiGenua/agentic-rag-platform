@@ -43,7 +43,7 @@ async def stream_message(
         raise HTTPException(status_code=404, detail="Conversation not found")
 
     async def events():
-        # Do not leak an ungrounded LLM draft: run the agent's verification first.
+        # Resolve the final text and verification status before streaming.
         try:
             user_message, assistant_message = await run_in_threadpool(
                 conversation_service.add_message_with_agent,
@@ -67,7 +67,7 @@ async def stream_message(
                 "conversation_id": str(conversation_id),
                 "user_message_id": str(user_message.id),
                 "assistant_message_id": str(assistant_message.id),
-                "verification_status": conversation_service.agent.context.verification_status,
+                "verification_status": assistant_message.verification_status or "not_required",
             })
         except Exception:
             # No internal exception details are exposed to the client.
@@ -171,6 +171,6 @@ async def add_message(
         conversation_id=conversation_id,
         user_message=user_message,
         assistant_message=assistant_message,
-        verification_status=conversation_service.agent.context.verification_status,
+        verification_status=assistant_message.verification_status or "not_required",
         claim_evidence=conversation_service.agent.context.verified_claims,
     )
