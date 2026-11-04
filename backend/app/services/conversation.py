@@ -116,7 +116,7 @@ class ConversationService:
                         isinstance(message, AIMessage)
                         and str(message.content).startswith("Model call limit exceeded")
                     )
-                    for message in agent_result["messages"]
+                    for message in messages
                 )
                 if limit_hit and context.verification_status in (
                     "not_required", "missing", "missing_evidence"
