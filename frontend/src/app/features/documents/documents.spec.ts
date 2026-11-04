@@ -54,7 +54,9 @@ describe('Documents request locks', () => {
       method: 'POST',
       url: '/api/documents/bulk',
     });
-    expect(request.request.reportProgress).toBe(true);
+    expect(request.request.reportUploadProgress).toBe(true);
+    expect(request.request.reportDownloadProgress).toBe(true);
+    expect(request.request.headers.get('Accept')).toBe('application/x-ndjson');
     expect(request.request.withCredentials).toBe(true);
     expect(
       request.request.body.getAll('files').map((file: File) => file.name),
@@ -79,14 +81,30 @@ describe('Documents request locks', () => {
       true,
     ]);
     const progress = view.querySelector('[role="progressbar"]');
-    expect(progress?.getAttribute('aria-valuenow')).toBe('100');
-    expect(view.textContent).toContain('Caricamento: 100%');
-    expect(view.textContent).toContain('Elaborazione PDF');
+    expect(progress?.getAttribute('aria-valuenow')).toBe('0');
+    expect(view.textContent).toContain('0 di 2 PDF');
 
-    request.flush([
-      { filename: 'first.pdf', document: { document_name: 'first.pdf' } },
-      { filename: 'second.pdf', error: 'Invalid PDF file signature.' },
-    ]);
+    const first =
+      JSON.stringify({
+        filename: 'first.pdf',
+        document: { document_name: 'first.pdf' },
+      }) + '\n';
+    const second =
+      JSON.stringify({
+        filename: 'second.pdf',
+        error: 'Invalid PDF file signature.',
+      }) + '\n';
+    request.event({
+      type: HttpEventType.DownloadProgress,
+      loaded: first.length + 5,
+      partialText: first + second.slice(0, 5),
+    });
+    fixture.detectChanges();
+    expect(progress?.getAttribute('aria-valuenow')).toBe('50');
+    expect(view.textContent).toContain('1 di 2 PDF');
+    expect(component.isUploading()).toBe(true);
+
+    request.flush(first + second);
     await pending;
 
     expect(component.isUploading()).toBe(false);

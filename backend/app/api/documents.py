@@ -1,4 +1,5 @@
 import logging
+from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from fastapi import (
     HTTPException,
 )
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from fastapi.routing import APIRoute
 
 from ..dependencies.document import get_document_service
@@ -30,6 +32,7 @@ router = APIRouter()
 MAX_BULK_FILES = 10
 MAX_BULK_FILE_BYTES = 50 * 1024 * 1024
 MAX_BULK_BODY_BYTES = MAX_BULK_FILE_BYTES + 1024 * 1024  # Includes multipart overhead.
+NDJSON = "application/x-ndjson"
 
 
 class BulkUploadRoute(APIRoute):
@@ -127,36 +130,54 @@ async def _process_upload(
 @bulk_router.post(
     "/bulk",
     tags=["documents"],
-    responses={413: {"description": "Bulk upload too large"}},
+    response_model=list[DocumentBulkUploadResult],
+    responses={
+        200: {"content": {NDJSON: {"schema": {"type": "string"}}}},
+        413: {"description": "Bulk upload too large"},
+    },
 )
 async def upload_documents_bulk(
+    request: Request,
+    response: Response,
     files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_BULK_FILES)],
     document_service: DocumentService = Depends(get_document_service),
-) -> list[DocumentBulkUploadResult]:
+) -> list[DocumentBulkUploadResult] | StreamingResponse:
     if sum(file.size or 0 for file in files) > MAX_BULK_FILE_BYTES:
         raise HTTPException(
             status_code=413, detail="PDF files exceed the 50 MiB batch limit."
         )
 
-    results: list[DocumentBulkUploadResult] = []
+    results = _bulk_results(files, document_service)
+    if request.headers.get("accept") == NDJSON:
+        return StreamingResponse(
+            (result.model_dump_json() + "\n" async for result in results),
+            media_type=NDJSON,
+            headers={
+                "Vary": "Accept",
+                "Cache-Control": "no-store",
+                "X-Accel-Buffering": "no",
+            },
+        )
+    response.headers["Vary"] = "Accept"
+    return [result async for result in results]
+
+
+async def _bulk_results(
+    files: list[UploadFile], document_service: DocumentService
+) -> AsyncIterator[DocumentBulkUploadResult]:
     for file in files:
         filename = file.filename or ""
         try:
             document = await _process_upload(file, document_service)
         except InvalidDocumentError as exc:
-            results.append(DocumentBulkUploadResult(filename=filename, error=str(exc)))
+            yield DocumentBulkUploadResult(filename=filename, error=str(exc))
         except Exception:
             logger.exception("Failed to process a PDF in a bulk upload")
-            results.append(
-                DocumentBulkUploadResult(
-                    filename=filename, error="Could not process PDF."
-                )
+            yield DocumentBulkUploadResult(
+                filename=filename, error="Could not process PDF."
             )
         else:
-            results.append(
-                DocumentBulkUploadResult(filename=filename, document=document)
-            )
-    return results
+            yield DocumentBulkUploadResult(filename=filename, document=document)
 
 
 router.include_router(bulk_router)

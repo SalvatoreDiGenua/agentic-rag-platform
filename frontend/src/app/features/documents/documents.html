@@ -24,22 +24,22 @@
   </header>
   @if (isUploading()) {
     <mat-progress-bar
-      [mode]="uploadProgress() === null ? 'indeterminate' : 'determinate'"
-      [value]="uploadProgress() ?? 0"
-      aria-label="Caricamento PDF"
+      mode="determinate"
+      [value]="processingProgress()"
+      aria-label="PDF elaborati"
     />
     <div
       class="px-5 py-2 text-xs font-medium border-b border-border text-muted"
       role="status"
       aria-live="polite"
     >
-      @if (uploadProgress() === null) {
-        Caricamento PDF…
-      } @else {
-        Caricamento: {{ uploadProgress() }}%
-      }
       @if (uploadPhase() === 'processing') {
-        <span class="ml-2">Elaborazione PDF in corso…</span>
+        Elaborazione in corso · {{ processedFiles() }} di
+        {{ uploadTotal() }} PDF
+      } @else if (uploadProgress() === null) {
+        Invio dei PDF…
+      } @else {
+        Invio dei PDF · {{ uploadProgress() }}%
       }
     </div>
   }

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import json
 
 import pytest
 from fastapi import FastAPI
@@ -50,6 +51,24 @@ def test_bulk_returns_ordered_results_and_continues_after_failure(client):
     assert failed["error"] == "Could not process PDF."
     assert valid["document"]["document_name"] == "valid.pdf"
     assert valid["error"] is None
+
+
+def test_bulk_streams_one_result_per_file_when_requested(client):
+    response = client.post(
+        "/documents/bulk",
+        files=[
+            ("files", ("first.pdf", b"%PDF-1.7")),
+            ("files", ("second.pdf", b"invalid")),
+        ],
+        headers={"Accept": "application/x-ndjson"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/x-ndjson"
+    first, second = map(json.loads, response.text.splitlines())
+    assert first["document"]["document_name"] == "first.pdf"
+    assert second["filename"] == "second.pdf"
+    assert second["error"] == "Invalid PDF file signature."
 
 
 def test_bulk_rejects_more_than_ten_files(client):

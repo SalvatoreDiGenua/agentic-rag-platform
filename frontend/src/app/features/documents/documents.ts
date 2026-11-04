@@ -9,7 +9,13 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatTableModule } from '@angular/material/table';
-import { DocumentsService, DocumentSummary } from '../../api';
+import {
+  DocumentBulkUploadResult,
+  DocumentsService,
+  DocumentSummary,
+} from '../../api';
+import { ApiHttpError } from '../../core/services/api-error/api-http-error';
+import { DocumentUploadService } from '../../core/services/documents/document-upload';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { DatePipe } from '@angular/common';
 
@@ -33,11 +39,19 @@ const DOCUMENT_UPLOAD_LOCK_ID = 'documents-bulk-upload';
 })
 export class Documents {
   private readonly documentsService = inject(DocumentsService);
+  private readonly documentUpload = inject(DocumentUploadService);
   private readonly snackbar = inject(SnackbarService);
   private readonly requestLocks = inject(RequestLockService);
   readonly uploadPhase = signal<'idle' | 'uploading' | 'processing'>('idle');
   readonly isUploading = this.requestLocks.isPending(DOCUMENT_UPLOAD_LOCK_ID);
   readonly uploadProgress = signal<number | null>(null);
+  readonly uploadTotal = signal(0);
+  readonly processedFiles = signal(0);
+  readonly processingProgress = computed(() =>
+    this.uploadTotal()
+      ? Math.floor((this.processedFiles() / this.uploadTotal()) * 100)
+      : 0,
+  );
   readonly uploadFailures = signal<{ filename: string; error: string }[]>([]);
   readonly pageSize = signal(5);
   readonly pageIndex = signal(0);
@@ -90,13 +104,14 @@ export class Documents {
 
     this.uploadFailures.set([]);
     this.uploadProgress.set(null);
+    this.uploadTotal.set(pdfFiles.length);
+    this.processedFiles.set(0);
     this.uploadPhase.set('uploading');
+    let results: DocumentBulkUploadResult[] = [];
     try {
       const response = await firstValueFrom(
-        this.documentsService
-          .uploadDocumentsBulkDocumentsBulkPost(pdfFiles, 'events', true, {
-            context: createRequestLockContext(DOCUMENT_UPLOAD_LOCK_ID),
-          })
+        this.documentUpload
+          .upload(pdfFiles, createRequestLockContext(DOCUMENT_UPLOAD_LOCK_ID))
           .pipe(
             tap((event) => {
               if (event.type === HttpEventType.UploadProgress && event.total) {
@@ -106,20 +121,27 @@ export class Documents {
                 );
                 this.uploadProgress.set(progress);
                 if (progress === 100) this.uploadPhase.set('processing');
+              } else if (
+                event.type === HttpEventType.DownloadProgress &&
+                event.partialText
+              ) {
+                this.uploadPhase.set('processing');
+                results = completedUploadResults(event.partialText);
+                this.processedFiles.set(results.length);
               }
             }),
             filter((event) => event.type === HttpEventType.Response),
           ),
       );
-      const failures = (response.body ?? []).flatMap(({ filename, error }) =>
-        error ? [{ filename, error }] : [],
-      );
-      this.uploadFailures.set(failures);
-      const uploaded =
-        response.body?.filter(({ document }) => document).length ?? 0;
-      if (failures.length) {
+      results = completedUploadResults(response.body ?? '');
+      if (results.length !== pdfFiles.length) {
+        throw new Error('Risposta di elaborazione incompleta.');
+      }
+      const uploaded = results.filter(({ document }) => document).length;
+      const failed = results.length - uploaded;
+      if (failed) {
         this.snackbar.warning(
-          `${uploaded} PDF elaborati, ${failures.length} non riusciti.`,
+          `${uploaded} PDF elaborati, ${failed} non riusciti.`,
         );
       } else {
         this.snackbar.success(
@@ -129,9 +151,18 @@ export class Documents {
           'Upload completato',
         );
       }
-    } catch {
-      // Gli errori HTTP vengono mostrati dall'interceptor.
+    } catch (error) {
+      if (!(error instanceof ApiHttpError)) {
+        this.snackbar.error(
+          'Elaborazione interrotta. Controlla gli esiti nella libreria.',
+        );
+      }
     } finally {
+      this.uploadFailures.set(
+        results.flatMap(({ filename, error }) =>
+          error ? [{ filename, error }] : [],
+        ),
+      );
       this.uploadPhase.set('idle');
       this.pageIndex.set(0);
       this.documentsResource.reload();
@@ -179,4 +210,12 @@ export class Documents {
     if (input.files?.length) void this.uploadFiles(Array.from(input.files));
     input.value = '';
   }
+}
+
+function completedUploadResults(text: string): DocumentBulkUploadResult[] {
+  const complete = text.slice(0, text.lastIndexOf('\n') + 1);
+  return complete
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 }
