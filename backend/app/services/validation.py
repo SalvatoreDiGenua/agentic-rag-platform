@@ -70,12 +70,16 @@ class ValidationService:
         self.grounding_checker = grounding_checker
 
     @classmethod
-    def from_model(cls, model: BaseChatModel) -> "ValidationService":
+    def from_model(
+        cls, model: BaseChatModel, *, grounding_model: BaseChatModel | None = None
+    ) -> "ValidationService":
+        if grounding_model is None:
+            grounding_model = model
         return cls(
             relevance_grader=model.with_structured_output(
                 RelevanceGrade, method="function_calling"
             ),
-            grounding_checker=model.with_structured_output(
+            grounding_checker=grounding_model.with_structured_output(
                 GroundingVerdict, method="function_calling"
             ),
         )
@@ -100,8 +104,13 @@ class ValidationService:
         return grade.model_copy(update={"relevant_chunk_numbers": valid_numbers})
 
     def check_grounding(
-        self, answer: str, chunks: DocumentRetrievedChunks
+        self,
+        answer: str,
+        chunks: DocumentRetrievedChunks,
+        *,
+        timeout: float | None = None,
     ) -> GroundingVerdict:
+        options = {"timeout": timeout} if timeout is not None else {}
         return self.grounding_checker.invoke(
             [
                 ("system", GROUNDING_SYSTEM_PROMPT),
@@ -109,5 +118,6 @@ class ValidationService:
                     "human",
                     f"Bozza di risposta:\n{answer}\n\nPassaggi:\n{_format_numbered(chunks)}",
                 ),
-            ]
+            ],
+            **options,
         )

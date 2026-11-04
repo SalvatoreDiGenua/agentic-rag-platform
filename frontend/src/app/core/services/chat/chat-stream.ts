@@ -110,6 +110,9 @@ export function parseChatStreamEvent(line: string): ChatStreamEvent | null {
       ...(typeof record['assistant_message_id'] === 'string' && {
         assistant_message_id: record['assistant_message_id'],
       }),
+      ...(typeof record['assistant_created_at'] === 'string' && {
+        assistant_created_at: record['assistant_created_at'],
+      }),
     };
   if (record['type'] === 'citations' && Array.isArray(record['references'])) {
     const references = record['references'].filter(isChatCitation);

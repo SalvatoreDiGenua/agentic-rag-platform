@@ -1,6 +1,8 @@
+from importlib import import_module
 from uuid import uuid4
 
 import pytest
+from langchain_core.runnables import RunnableLambda
 
 from app.agents.tools.check_answer_grounding import check_answer_grounding
 from app.agents.tools.grade_retrieved_chunks import grade_retrieved_chunks
@@ -11,6 +13,7 @@ from app.agents.tools.search_knowledge_base import (
     search_knowledge_base,
 )
 from app.models.validation import GroundingVerdict, RelevanceGrade
+from app.services.validation import ValidationService
 from tests.helpers import (
     FakeRetrievalService,
     make_chunk,
@@ -83,10 +86,30 @@ def test_search_with_only_known_chunks_tells_agent_nothing_new():
     rt = runtime_for(context)
 
     search_knowledge_base.func(query="q1", depth_search="normal", runtime=rt)
-    content, artifact = search_knowledge_base.func(query="q2", depth_search="normal", runtime=rt)
+    content, artifact = search_knowledge_base.func(
+        query="q2", depth_search="normal", runtime=rt
+    )
 
     assert artifact == []
     assert "già visti" in content
+
+
+def test_identical_search_skips_retrieval_and_leaves_budget_for_different_depth():
+    retrieval = FakeRetrievalService([make_chunk("Primo passaggio", 0.9)])
+    runtime = runtime_for(make_context(retrieval))
+
+    search_knowledge_base.func(
+        query="preavviso", depth_search="normal", runtime=runtime
+    )
+    _, repeated = search_knowledge_base.func(
+        query="preavviso", depth_search="normal", runtime=runtime
+    )
+    search_knowledge_base.func(
+        query="preavviso", depth_search="relaxed", runtime=runtime
+    )
+
+    assert repeated == []
+    assert [call["top_k"] for call in retrieval.calls] == [10, 15]
 
 
 def test_search_without_results():
@@ -112,7 +135,9 @@ def test_grade_marks_rejected_chunks_and_suggests_next_step():
     bad = make_chunk("Menù della mensa aziendale.", 0.5)
     validation = make_validation_service(
         grade=RelevanceGrade(
-            relevant_chunk_numbers=[1], covers_question=False, missing_aspects=["penali"]
+            relevant_chunk_numbers=[1],
+            covers_question=False,
+            missing_aspects=["penali"],
         )
     )
     context = _context_with_chunks(validation, good, bad)
@@ -194,6 +219,41 @@ def test_grade_survives_judge_failure():
 # ---------- check_answer_grounding ----------
 
 
+@pytest.mark.parametrize(
+    ("elapsed", "timeouts", "status"),
+    [(6, [15, 9], "verified"), (15, [15], "unavailable")],
+)
+def test_grounding_recovery_uses_remaining_time(monkeypatch, elapsed, timeouts, status):
+    clock = 100.0
+    calls = []
+
+    def judge(_messages, *, timeout=None):
+        nonlocal clock
+        calls.append(timeout)
+        if len(calls) == 1:
+            clock += elapsed
+            return GroundingVerdict(
+                grounded=False, supported_answer="Passaggio documentato."
+            )
+        return GroundingVerdict(grounded=True)
+
+    module = import_module("app.agents.tools.check_answer_grounding")
+    monkeypatch.setattr(module, "monotonic", lambda: clock, raising=False)
+    validation = ValidationService(
+        RunnableLambda(lambda _: None), RunnableLambda(judge)
+    )
+    context = _context_with_chunks(validation, make_chunk("Passaggio documentato."))
+    context.grounding_timeout_seconds = 15
+
+    check_answer_grounding.func(
+        draft_answer="Bozza con errori.", runtime=runtime_for(context)
+    )
+
+    assert calls == timeouts
+    assert context.grounding_checks == len(timeouts)
+    assert context.verification_status == status
+
+
 def test_grounding_verified():
     chunk = make_chunk("Preavviso di 30 giorni.", 0.9)
     context = _context_with_chunks(make_validation_service(), chunk)
@@ -233,7 +293,9 @@ def test_grounding_ignores_rejected_chunks_by_default():
         seen.append(messages[1][1])
         return GroundingVerdict(grounded=True, unsupported_claims=[])
 
-    validation = ValidationService(RunnableLambda(lambda m: None), RunnableLambda(checker))
+    validation = ValidationService(
+        RunnableLambda(lambda m: None), RunnableLambda(checker)
+    )
     context = _context_with_chunks(validation, good, bad)
     context.rejected_chunk_ids.add(bad.chunk_id)
 
@@ -256,7 +318,9 @@ def test_grounding_without_chunks_is_not_verifiable():
 def test_read_page_returns_text_and_truncates():
     page_id = uuid4()
     long_text = "x" * (MAX_PAGE_CHARS + 500)
-    retrieval = FakeRetrievalService(pages={page_id: page_details(page_id, long_text, 3)})
+    retrieval = FakeRetrievalService(
+        pages={page_id: page_details(page_id, long_text, 3)}
+    )
     context = make_context(retrieval)
 
     message = read_page.func(page_id=str(page_id), runtime=runtime_for(context))
@@ -293,17 +357,24 @@ def test_list_documents_empty():
 def test_looks_truncated_heuristic():
     from app.services.chunk_utils import looks_truncated
 
-    assert looks_truncated("...as long as a majority of CPU power is controlled by nodes that are not cooperating to")
+    assert looks_truncated(
+        "...as long as a majority of CPU power is controlled by nodes that are not cooperating to"
+    )
     assert looks_truncated("elenco di voci,")
     assert not looks_truncated("Frase completa.")
     assert not looks_truncated("Domanda finale?")
-    assert not looks_truncated("[8] W. Feller, An introduction to probability theory, 1957.\n9")
+    assert not looks_truncated(
+        "[8] W. Feller, An introduction to probability theory, 1957.\n9"
+    )
     assert not looks_truncated("Titolo con SIGLA")
     assert not looks_truncated("   ")
 
 
 def test_search_flags_truncated_chunks_and_suggests_read_page():
-    cut = make_chunk("I nodi onesti, finché controllano la maggioranza della potenza, superano gli attaccanti e non cooperano per", 0.9)
+    cut = make_chunk(
+        "I nodi onesti, finché controllano la maggioranza della potenza, superano gli attaccanti e non cooperano per",
+        0.9,
+    )
     whole = make_chunk("La sede legale è a Milano.", 0.8)
     context = make_context(FakeRetrievalService([cut, whole]))
 
@@ -311,15 +382,21 @@ def test_search_flags_truncated_chunks_and_suggests_read_page():
         query="q", depth_search="normal", runtime=runtime_for(context)
     )
 
-    cut_header = next(line for line in content.splitlines() if str(cut.chunk_id) in line)
-    whole_header = next(line for line in content.splitlines() if str(whole.chunk_id) in line)
+    cut_header = next(
+        line for line in content.splitlines() if str(cut.chunk_id) in line
+    )
+    whole_header = next(
+        line for line in content.splitlines() if str(whole.chunk_id) in line
+    )
     assert cut_header.endswith("| TRONCATO]")
     assert "TRONCATO" not in whole_header
     assert "read_page" in content
 
 
 def test_search_without_truncated_chunks_has_no_warning():
-    context = make_context(FakeRetrievalService([make_chunk("Frase completa e conclusa.", 0.9)]))
+    context = make_context(
+        FakeRetrievalService([make_chunk("Frase completa e conclusa.", 0.9)])
+    )
     content, _ = search_knowledge_base.func(
         query="q", depth_search="normal", runtime=runtime_for(context)
     )
@@ -372,15 +449,27 @@ def _recording_validation(grounded_if_contains: str | None = None):
 
     def checker(messages):
         seen.append(messages[1][1])
-        grounded = grounded_if_contains is None or grounded_if_contains in messages[1][1]
-        return GroundingVerdict(grounded=grounded, unsupported_claims=[] if grounded else ["x"])
+        grounded = (
+            grounded_if_contains is None or grounded_if_contains in messages[1][1]
+        )
+        return GroundingVerdict(
+            grounded=grounded, unsupported_claims=[] if grounded else ["x"]
+        )
 
-    return ValidationService(RunnableLambda(lambda m: None), RunnableLambda(checker)), seen
+    return ValidationService(
+        RunnableLambda(lambda m: None), RunnableLambda(checker)
+    ), seen
 
 
 def test_read_page_registers_the_page_as_grounding_evidence():
     page_id = uuid4()
-    retrieval = FakeRetrievalService(pages={page_id: page_details(page_id, "Testo completo PAGINA-INTERA-XYZ del network.")})
+    retrieval = FakeRetrievalService(
+        pages={
+            page_id: page_details(
+                page_id, "Testo completo PAGINA-INTERA-XYZ del network."
+            )
+        }
+    )
     validation, seen = _recording_validation()
     chunk = make_chunk("Abstract troncato che finisce con to", 0.9, page_id=page_id)
     context = make_context(retrieval, validation)
@@ -394,12 +483,16 @@ def test_read_page_registers_the_page_as_grounding_evidence():
     )
 
     assert "VERIFICATA" in message
-    assert "PAGINA-INTERA-XYZ" in seen[0]  # il verificatore ha visto anche la pagina letta
+    assert (
+        "PAGINA-INTERA-XYZ" in seen[0]
+    )  # il verificatore ha visto anche la pagina letta
 
 
 def test_grounding_accepts_a_read_page_id_without_flagging_it():
     page_id = uuid4()
-    retrieval = FakeRetrievalService(pages={page_id: page_details(page_id, "Testo della pagina.")})
+    retrieval = FakeRetrievalService(
+        pages={page_id: page_details(page_id, "Testo della pagina.")}
+    )
     context = make_context(retrieval)
     read_page.func(page_id=str(page_id), runtime=runtime_for(context))
 
@@ -413,19 +506,26 @@ def test_grounding_accepts_a_read_page_id_without_flagging_it():
     assert "ignorati" not in message
 
 
-def test_grounding_with_only_invalid_ids_falls_back_to_all_chunks():
+@pytest.mark.parametrize(
+    "invalid_id",
+    [
+        "cb764a-7910-45c0-bcf7-0847c466c440",
+        "1ecb764a-7910-45c0-bcf7-0847c466c440",
+    ],
+)
+def test_grounding_with_only_invalid_ids_falls_back_to_all_chunks(invalid_id):
     chunk = make_chunk("Preavviso di 30 giorni.", 0.9)
     validation, seen = _recording_validation(grounded_if_contains="Preavviso")
     context = _context_with_chunks(validation, chunk)
 
     message = check_answer_grounding.func(
         draft_answer="Il preavviso è di 30 giorni.",
-        chunk_ids=["cb764a-7910-45c0-bcf7-0847c466c440"],  # refuso, come nel log reale
+        chunk_ids=[invalid_id],
         runtime=runtime_for(context),
     )
 
     assert "VERIFICATA" in message  # non "Nessun chunk con cui confrontare"
-    assert "cb764a-7910" in message and "ho usato tutti i chunk recuperati" in message
+    assert invalid_id in message and "ho usato tutti i chunk recuperati" in message
     assert "Preavviso" in seen[0]
 
 
@@ -463,7 +563,9 @@ def test_rejected_draft_may_be_salvaged_only_after_second_positive_check():
             else GroundingVerdict(grounded=True, unsupported_claims=[])
         )
 
-    validation = ValidationService(RunnableLambda(lambda _: None), RunnableLambda(check))
+    validation = ValidationService(
+        RunnableLambda(lambda _: None), RunnableLambda(check)
+    )
     context = _context_with_chunks(validation, chunk)
     context.record_coverage(covers_question=False, missing_aspects=["altro"])
 
@@ -490,7 +592,8 @@ def test_unverified_supported_answer_is_never_exposed_as_verified():
     def always_fail(messages):
         runs.append(messages)
         return GroundingVerdict(
-            grounded=False, unsupported_claims=["not supported"],
+            grounded=False,
+            unsupported_claims=["not supported"],
             supported_answer=proposed,
         )
 
@@ -511,9 +614,11 @@ def test_unverified_supported_answer_is_never_exposed_as_verified():
 
 def test_page_read_is_not_allowed_after_grounding_has_started():
     page_id = uuid4()
-    retrieval = FakeRetrievalService(pages={
-        page_id: page_details(page_id, "Testo che potrebbe cambiare il giudizio.")
-    })
+    retrieval = FakeRetrievalService(
+        pages={
+            page_id: page_details(page_id, "Testo che potrebbe cambiare il giudizio.")
+        }
+    )
     context = make_context(retrieval)
     context.grounding_checks = 1
 
@@ -521,7 +626,6 @@ def test_page_read_is_not_allowed_after_grounding_has_started():
 
     assert "fase di verifica" in answer
     assert context.pages_read == {}
-
 
 
 def test_grade_resolves_known_page_ids_to_all_retrieved_chunks():
@@ -532,7 +636,9 @@ def test_grade_resolves_known_page_ids_to_all_retrieved_chunks():
     second_page = uuid4()
     first = make_chunk("Directory names reference i-numbers.", 0.9, page_id=first_page)
     sibling = make_chunk("The i-list stores file metadata.", 0.8, page_id=first_page)
-    other = make_chunk("mount connects removable file systems.", 0.7, page_id=second_page)
+    other = make_chunk(
+        "mount connects removable file systems.", 0.7, page_id=second_page
+    )
     captured = []
 
     def grade(messages):
@@ -567,15 +673,19 @@ def test_grounding_resolves_page_id_from_search_results_without_read_page():
     from app.services.validation import ValidationService
 
     page_id = uuid4()
-    chunk = make_chunk("The Unix filesystem has a root directory.", 0.9, page_id=page_id)
+    chunk = make_chunk(
+        "The Unix filesystem has a root directory.", 0.9, page_id=page_id
+    )
     seen = []
     context = _context_with_chunks(
         ValidationService(
             RunnableLambda(lambda _: None),
-            RunnableLambda(lambda messages: (
-                seen.append(messages[1][1])
-                or GroundingVerdict(grounded=True, unsupported_claims=[])
-            )),
+            RunnableLambda(
+                lambda messages: (
+                    seen.append(messages[1][1])
+                    or GroundingVerdict(grounded=True, unsupported_claims=[])
+                )
+            ),
         ),
         chunk,
     )

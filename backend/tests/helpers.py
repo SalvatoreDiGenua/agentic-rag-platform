@@ -43,7 +43,9 @@ class FakeRetrievalService:
 
     def retrieve(self, query, top_k=10, score_threshold=0.5, rerank=False):
         self.calls.append(
-            dict(query=query, top_k=top_k, score_threshold=score_threshold, rerank=rerank)
+            dict(
+                query=query, top_k=top_k, score_threshold=score_threshold, rerank=rerank
+            )
         )
         return [c for c in self.chunks if c.score >= score_threshold][:top_k]
 
@@ -67,7 +69,7 @@ def make_validation_service(
             relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
         )
 
-    def _checker(_messages):
+    def _checker(_messages, *, timeout=None):
         if isinstance(verdict, Exception):
             raise verdict
         return verdict or GroundingVerdict(grounded=True, unsupported_claims=[])

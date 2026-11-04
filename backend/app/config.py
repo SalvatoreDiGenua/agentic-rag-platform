@@ -49,3 +49,12 @@ class Settings(BaseSettings):
     llm_reasoning_effort: str | None = Field(
         default="medium", validation_alias="LLM_REASONING_EFFORT"
     )
+    grounding_model: str | None = Field(
+        default=None, validation_alias="GROUNDING_MODEL"
+    )
+    grounding_timeout_seconds: float | None = Field(
+        default=None,
+        validation_alias="GROUNDING_TIMEOUT_SECONDS",
+        gt=0,
+        allow_inf_nan=False,
+    )

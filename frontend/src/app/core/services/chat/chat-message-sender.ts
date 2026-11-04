@@ -193,6 +193,7 @@ export class ChatMessageSender {
         let citations: ChatCitation[] = [];
         const toolActivity = new Map<string, AgentToolStep>();
         let assistantPersistedId: string | undefined;
+        let assistantCreatedAt: string | undefined;
         let verificationStatus: string | undefined;
 
         try {
@@ -217,6 +218,7 @@ export class ChatMessageSender {
             } else if (event.type === 'done') {
               verificationStatus = event.verification_status;
               assistantPersistedId = event.assistant_message_id;
+              assistantCreatedAt = event.assistant_created_at;
               this.patch(worker, turn.userId, {
                 persistedId: event.user_message_id,
               });
@@ -232,6 +234,7 @@ export class ChatMessageSender {
           this.patch(worker, turn.assistantId, {
             content: assistantText,
             status: 'complete',
+            time: assistantCreatedAt ?? new Date().toISOString(),
             citations,
             persistedId: assistantPersistedId,
             verificationStatus,

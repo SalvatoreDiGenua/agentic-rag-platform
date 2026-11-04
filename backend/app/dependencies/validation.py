@@ -1,11 +1,32 @@
+from functools import lru_cache
+from typing import Annotated
+
 from fastapi import Depends
 from langchain_openai import ChatOpenAI
 
 from ..services.validation import ValidationService
-from .open_ai_model import get_open_ai_model
+from .config import get_settings
+from .open_ai_model import build_open_ai_model, get_open_ai_model
+
+
+@lru_cache
+def get_grounding_model() -> ChatOpenAI:
+    settings = get_settings()
+    if settings.grounding_timeout_seconds is None:
+        if settings.grounding_model:
+            return build_open_ai_model(settings, model=settings.grounding_model)
+        return get_open_ai_model()
+
+    return build_open_ai_model(
+        settings,
+        model=settings.grounding_model,
+        timeout=settings.grounding_timeout_seconds,
+        max_retries=0,
+    )
 
 
 def get_validation_service(
+    grounding_model: Annotated[ChatOpenAI, Depends(get_grounding_model)],
     open_ai_model: ChatOpenAI = Depends(get_open_ai_model),
 ) -> ValidationService:
-    return ValidationService.from_model(open_ai_model)
+    return ValidationService.from_model(open_ai_model, grounding_model=grounding_model)

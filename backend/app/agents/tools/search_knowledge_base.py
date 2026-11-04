@@ -94,24 +94,41 @@ def search_knowledge_base(
             "le affermazioni contestate e usa il tentativo di verifica rimasto.",
             [],
         )
-    if context.search_count >= context.max_searches:
-        return (
-            "Budget di ricerche esaurito. Usa i chunk già disponibili per "
-            "una risposta PARZIALE verificata, senza ripetere query.",
-            [],
-        )
-    context.search_count += 1
     search_config = get_search_config(depth_search)
+    search_key = (query, depth_search)
+    with context.search_lock:
+        if search_key in context.search_requests:
+            return (
+                (
+                    "Questa query è già stata richiesta con la stessa profondità. "
+                    "Usa i risultati già disponibili o cerca un aspetto diverso."
+                ),
+                [],
+            )
+        if context.search_count >= context.max_searches:
+            return (
+                "Budget di ricerche esaurito. Usa i chunk già disponibili per "
+                "una risposta PARZIALE verificata, senza ripetere query.",
+                [],
+            )
+        context.search_requests.add(search_key)
+        context.search_count += 1
 
-    retrieved: DocumentRetrievedChunks = context.retrieval_service.retrieve(
-        query=query,
-        score_threshold=search_config.score_threshold,
-        top_k=search_config.top_k,
-        rerank=True,  # ha effetto solo se RERANKER_MODEL è configurato
-    )
-    resources = deduplicate_chunks(retrieved)
-    new_resources, already_seen = context.register(resources)
-    context.require_grading(new_resources)
+    try:
+        retrieved: DocumentRetrievedChunks = context.retrieval_service.retrieve(
+            query=query,
+            score_threshold=search_config.score_threshold,
+            top_k=search_config.top_k,
+            rerank=True,  # ha effetto solo se RERANKER_MODEL è configurato
+        )
+        resources = deduplicate_chunks(retrieved)
+    except Exception:
+        with context.search_lock:
+            context.search_requests.discard(search_key)
+        raise
+    with context.search_lock:
+        new_resources, already_seen = context.register(resources)
+        context.require_grading(new_resources)
 
     if not resources:
         content = (
@@ -129,7 +146,9 @@ def search_knowledge_base(
         if any(looks_truncated(resource.text) for resource in new_resources):
             content += "\n\n" + TRUNCATED_NOTE
         if already_seen:
-            content += f"\n\n(Omessi {already_seen} chunk già restituiti in precedenza.)"
+            content += (
+                f"\n\n(Omessi {already_seen} chunk già restituiti in precedenza.)"
+            )
 
     # L'artifact contiene solo i chunk NUOVI: quelli già visti sono stati
     # restituiti (e quindi salvati) dalla ricerca precedente.

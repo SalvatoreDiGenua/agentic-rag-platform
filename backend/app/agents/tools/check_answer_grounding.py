@@ -1,8 +1,47 @@
-from langchain.tools import tool, ToolRuntime
+from time import monotonic
+
+from langchain.tools import ToolRuntime, tool
 from loguru import logger
 from pydantic import BaseModel, Field
+
+from ...models.document import DocumentRetrievedChunks
 from ...models.types import NonEmptyString
+from ...models.validation import GroundingVerdict
 from ..context import KnowledgeBaseContext, ignored_ids_note
+
+
+def _check_grounding(
+    context: KnowledgeBaseContext,
+    draft: str,
+    chunks: DocumentRetrievedChunks,
+    *,
+    phase: str,
+) -> GroundingVerdict:
+    started = monotonic()
+    if (
+        context.grounding_deadline is None
+        and context.grounding_timeout_seconds is not None
+    ):
+        context.grounding_deadline = started + context.grounding_timeout_seconds
+    timeout = None
+    if context.grounding_deadline is not None:
+        timeout = context.grounding_deadline - started
+        if timeout <= 0:
+            raise TimeoutError("Budget di grounding esaurito")
+
+    context.grounding_checks += 1
+    try:
+        return context.validation_service.check_grounding(
+            draft, chunks, timeout=timeout
+        )
+    finally:
+        logger.debug(
+            "check_answer_grounding: phase={} check={} elapsed_s={:.3f} passages={}",
+            phase,
+            context.grounding_checks,
+            monotonic() - started,
+            len(chunks),
+        )
 
 
 class CheckAnswerGroundingRequest(BaseModel):
@@ -37,6 +76,13 @@ def check_answer_grounding(
     chunk_ids: list[str] | None = None,
 ) -> str:
     context = runtime.context
+    with context.grounding_lock:
+        return _verify_draft(draft_answer, context, chunk_ids)
+
+
+def _verify_draft(
+    draft_answer: str, context: KnowledgeBaseContext, chunk_ids: list[str] | None
+) -> str:
     if context.has_verified_answer:
         return (
             "Una risposta è già stata verificata. Non chiamare altri tool: "
@@ -47,9 +93,7 @@ def check_answer_grounding(
         or context.grounding_checks >= context.max_grounding_checks
     ):
         context.mark_verification_failed("execution_limit_reached")
-        return (
-            "Limite di bozze/verifiche raggiunto. Concludi senza aggiungere fatti."
-        )
+        return "Limite di bozze/verifiche raggiunto. Concludi senza aggiungere fatti."
 
     if context.has_pending_grading:
         return (
@@ -71,10 +115,9 @@ def check_answer_grounding(
         )
 
     context.grounding_submissions += 1
-    context.grounding_checks += 1
     context.last_grounding_draft = draft_answer
     try:
-        verdict = context.validation_service.check_grounding(draft_answer, chunks)
+        verdict = _check_grounding(context, draft_answer, chunks, phase="draft")
     except Exception:
         logger.exception("check_answer_grounding: verifica fallita")
         context.mark_verification_failed("unavailable")
@@ -97,12 +140,17 @@ def check_answer_grounding(
         # agent's SECOND draft. Never trust the proposed text without a
         # separate positive check. The agent itself submits at most 2 drafts.
         candidate = (verdict.supported_answer or "").strip()
-        if candidate and candidate != draft_answer and context.grounding_checks < context.max_grounding_checks:
-            context.grounding_checks += 1
+        if (
+            candidate
+            and candidate != draft_answer
+            and context.grounding_checks < context.max_grounding_checks
+        ):
             try:
-                second = context.validation_service.check_grounding(candidate, chunks)
+                second = _check_grounding(context, candidate, chunks, phase="recovery")
             except Exception:
-                logger.exception("check_answer_grounding: verifica della risposta parziale fallita")
+                logger.exception(
+                    "check_answer_grounding: verifica della risposta parziale fallita"
+                )
                 context.mark_verification_failed("unavailable")
             else:
                 if second.grounded:
@@ -118,7 +166,10 @@ def check_answer_grounding(
                 context.last_unsupported_claims = list(second.unsupported_claims)
                 context.mark_verification_failed("grounding_failed")
 
-        claims = "\n".join(f"- {claim}" for claim in context.last_unsupported_claims) or "- (non specificate)"
+        claims = (
+            "\n".join(f"- {claim}" for claim in context.last_unsupported_claims)
+            or "- (non specificate)"
+        )
         remaining = min(
             context.max_grounding_submissions - context.grounding_submissions,
             context.max_grounding_checks - context.grounding_checks,

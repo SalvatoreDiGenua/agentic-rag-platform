@@ -1,5 +1,6 @@
 from collections.abc import Generator
 from contextlib import closing
+from datetime import datetime, timezone
 from uuid import UUID
 from ..models.agent_runtime import AgentRuntime
 from ..models.conversation import (
@@ -46,7 +47,7 @@ class ConversationService:
             role=role,
             resources=_resources,
             tool_activity=tool_activity or [],
-            created_at=None,
+            created_at=datetime.now(timezone.utc) if role == "assistant" else None,
             verification_status=verification_status,
         )
         return self.repository.add_message(
@@ -62,29 +63,41 @@ class ConversationService:
         try:
             result = self.agent.invoke({"messages": messages})["messages"]
         except Exception:
-            logger.exception("Agent invocation failed for conversation {}", conversation_id)
+            logger.exception(
+                "Agent invocation failed for conversation {}", conversation_id
+            )
             raise
         steps: dict[str, AgentToolStep] = {}
         for _ in collect_tool_updates(result, steps):
             pass
-        return user_message, self._save_agent_response(conversation_id, result, list(steps.values()))
+        return user_message, self._save_agent_response(
+            conversation_id, result, list(steps.values())
+        )
 
     def stream_message_with_agent(
         self,
         conversation_id: UUID,
         content: str,
-    ) -> Generator[AgentToolStep | tuple[ConversationMessage, ConversationMessage], None, None]:
+    ) -> Generator[
+        AgentToolStep | tuple[ConversationMessage, ConversationMessage], None, None
+    ]:
         user_message, messages = self._start_turn(conversation_id, content)
         steps: dict[str, AgentToolStep] = {}
-        with closing(self.agent.stream({"messages": messages}, stream_mode="values")) as stream:
+        with closing(
+            self.agent.stream({"messages": messages}, stream_mode="values")
+        ) as stream:
             for state in stream:
                 messages = state["messages"]
                 yield from collect_tool_updates(messages, steps)
-        assistant = self._save_agent_response(conversation_id, messages, list(steps.values()))
+        assistant = self._save_agent_response(
+            conversation_id, messages, list(steps.values())
+        )
         yield user_message, assistant
 
     def _start_turn(
-        self, conversation_id: UUID, content: str,
+        self,
+        conversation_id: UUID,
+        content: str,
     ) -> tuple[ConversationMessage, list[BaseMessage]]:
         user_message = self.add_message(
             conversation_id=conversation_id,
@@ -104,7 +117,9 @@ class ConversationService:
         steps: list[AgentToolStep],
     ) -> ConversationMessage:
         self._log_agent_steps(messages)
-        assistant_content, resources = self._resolve_agent_response(conversation_id, messages)
+        assistant_content, resources = self._resolve_agent_response(
+            conversation_id, messages
+        )
         return self.add_message(
             conversation_id=conversation_id,
             role="assistant",
@@ -121,9 +136,7 @@ class ConversationService:
 
         Tiene separate le regole di verifica dalla gestione della conversazione.
         """
-        assistant_content, resources = self._extract_agent_response(
-            messages
-        )
+        assistant_content, resources = self._extract_agent_response(messages)
         context = self.agent.context
         if context.search_attempted or context.retrieved or context.pages_read:
             if context.has_verified_answer and context.verified_draft:
@@ -137,24 +150,33 @@ class ConversationService:
                     (
                         isinstance(message, ToolMessage)
                         and str(message.content).startswith("Tool call limit exceeded")
-                    ) or (
+                    )
+                    or (
                         isinstance(message, AIMessage)
                         and str(message.content).startswith("Model call limit exceeded")
                     )
                     for message in messages
                 )
                 if limit_hit and context.verification_status in (
-                    "not_required", "missing", "missing_evidence"
+                    "not_required",
+                    "missing",
+                    "missing_evidence",
                 ):
                     context.mark_verification_failed("execution_limit_reached")
-                if context.verification_status in ("not_required", "missing", "missing_evidence"):
+                if context.verification_status in (
+                    "not_required",
+                    "missing",
+                    "missing_evidence",
+                ):
                     usable, _ = context.resolve_evidence(None)
                     context.verification_status = (
                         "insufficient_evidence" if not usable else "missing"
                     )
                 elif context.verification_status in ("failed",):
                     context.verification_status = "grounding_failed"
-                assistant_content = best_effort_document_response(context, assistant_content)
+                assistant_content = best_effort_document_response(
+                    context, assistant_content
+                )
                 logger.warning(
                     "Document answer without positive grounding for conversation {} (status={}, checks={}, searches={})",
                     conversation_id,
@@ -164,12 +186,15 @@ class ConversationService:
                 )
         else:
             resources = [
-                resource for resource in resources
+                resource
+                for resource in resources
                 if resource.chunk_id not in context.rejected_chunk_ids
             ]
             if not str(assistant_content).strip():
                 context.mark_verification_failed("empty_response")
-                assistant_content = "Non sono riuscito a completare una risposta. Riprova."
+                assistant_content = (
+                    "Non sono riuscito a completare una risposta. Riprova."
+                )
 
         return str(assistant_content), resources
 

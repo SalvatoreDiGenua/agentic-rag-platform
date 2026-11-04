@@ -1,8 +1,13 @@
 from functools import lru_cache
+from typing import Annotated
+
 from fastapi import Depends
 from langchain.agents import create_agent
 from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_core.language_models import BaseChatModel
+
+from ..config import Settings
+from ..dependencies.config import get_settings
 from ..dependencies.open_ai_model import get_open_ai_model
 from ..dependencies.retrieval import get_retrieval_service
 from ..dependencies.validation import get_validation_service
@@ -66,6 +71,7 @@ def get_conversation_agent():
 
 
 def get_conversation_agent_runtime(
+    settings: Annotated[Settings, Depends(get_settings)],
     retrieval_service: RetrievalService = Depends(get_retrieval_service),
     validation_service: ValidationService = Depends(get_validation_service),
 ) -> AgentRuntime[KnowledgeBaseContext]:
@@ -73,6 +79,7 @@ def get_conversation_agent_runtime(
     context = KnowledgeBaseContext(
         retrieval_service=retrieval_service,
         validation_service=validation_service,
+        grounding_timeout_seconds=settings.grounding_timeout_seconds,
     )
     return AgentRuntime[KnowledgeBaseContext](
         agent=get_conversation_agent(), context=context
