@@ -352,7 +352,7 @@ def test_two_failed_grounding_checks_end_agent_without_more_model_calls():
     assert context.grounding_checks == 2
     assert context.verified_draft is None
     assert len(scripted.seen_calls) == 4
-    assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
+    assert "Risposta parziale" in result["messages"][-1].content
 
 
 def test_missing_evidence_ends_without_invoking_model_again():
@@ -367,7 +367,7 @@ def test_missing_evidence_ends_without_invoking_model_again():
 
     assert context.verification_status == "insufficient_evidence"
     assert len(scripted.seen_calls) == 2
-    assert "Non sono disponibili evidenze verificabili" in result["messages"][-1].content
+    assert "Non ho trovato passaggi sufficienti" in result["messages"][-1].content
 
 
 def test_grounding_verifier_unavailable_stops_without_false_success():
@@ -388,7 +388,7 @@ def test_grounding_verifier_unavailable_stops_without_false_success():
     assert context.verification_status == "unavailable"
     assert context.verified_draft is None
     assert len(scripted.seen_calls) == 3
-    assert "Il verificatore non è disponibile" in result["messages"][-1].content
+    assert "Risposta parziale" in result["messages"][-1].content
 
 
 
@@ -510,4 +510,4 @@ def test_negative_reserved_third_verification_cannot_return_proposed_answer():
     assert context.verification_status == "grounding_failed"
     assert len(model.seen_calls) == 4
     assert result["messages"][-1].content != proposed
-    assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
+    assert "Risposta parziale" in result["messages"][-1].content

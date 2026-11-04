@@ -145,7 +145,7 @@ def test_negative_grounding_never_restores_unverified_draft():
     )
     assert len(_guards(result)) == 1
     assert model.seen_calls
-    assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
+    assert "Risposta parziale" in result["messages"][-1].content
 
 
 def test_no_guard_when_nothing_was_retrieved():
@@ -178,7 +178,7 @@ def test_no_retry_when_the_automatic_check_is_unavailable():
     )
     assert _guards(result) == []
     assert len(model.seen_calls) == 3
-    assert "Il verificatore non è disponibile" in result["messages"][-1].content
+    assert "Risposta parziale" in result["messages"][-1].content
 
 
 def test_language_reminder_ignores_the_guard_message():
@@ -272,7 +272,7 @@ def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
     assert outputs[-1].startswith("Bozza NON verificata")
     assert context.verification_status == "grounding_failed"
     assert len(model.seen_calls) == 4  # includes mandatory relevance grade
-    assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
+    assert "Risposta parziale" in result["messages"][-1].content
 
 
 def test_guard_rejects_modified_numbers_even_when_word_overlap_is_high():

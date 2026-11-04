@@ -45,6 +45,7 @@ class KnowledgeBaseContext:
     verification_status: str = "not_required"
     search_attempted: bool = False
     search_count: int = 0
+    model_calls: int = 0
     max_searches: int = 2
     # Per-request budgeting and recovery; never shared between conversations.
     grounding_checks: int = 0

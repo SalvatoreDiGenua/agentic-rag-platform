@@ -10,6 +10,7 @@ from ..models.conversation import (
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ..repositories.conversation.repository import ConversationRepository
 from ..agents.context import KnowledgeBaseContext
+from ..agents.partial_response import partial_document_response
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from loguru import logger
 
@@ -114,23 +115,9 @@ class ConversationService:
                     )
                 elif context.verification_status in ("failed",):
                     context.verification_status = "grounding_failed"
-                if context.verification_status == "insufficient_evidence":
-                    assistant_content = (
-                        "Non ho trovato informazioni documentali sufficienti per "
-                        "rispondere. Prova una ricerca più specifica."
-                    )
-                elif context.verification_status == "execution_limit_reached":
-                    assistant_content = (
-                        "Non sono riuscito a completare la verifica entro "
-                        "il limite di esecuzione. Riprova più tardi."
-                    )
-                else:
-                    assistant_content = (
-                        "Non posso fornire una risposta verificata sulla base dei "
-                        "documenti disponibili. Riformula la domanda o riprova."
-                    )
+                assistant_content = partial_document_response(context)
                 logger.warning(
-                    "Rejected document answer for conversation {} (status={}, checks={}, searches={})",
+                    "Partial document answer for conversation {} (status={}, checks={}, searches={})",
                     conversation_id,
                     context.verification_status,
                     context.grounding_checks,

@@ -6,6 +6,9 @@ from langgraph.runtime import Runtime
 from loguru import logger
 
 from ..context import KnowledgeBaseContext
+from ..partial_response import partial_document_response
+
+MAX_MODEL_CALLS_PER_RUN = 12
 
 GUARD_SOURCE = "grounding_guard"
 CHECK_TOOL_NAME = "check_answer_grounding"
@@ -98,14 +101,24 @@ def finalize_grounded_response(
 ) -> dict[str, Any] | None:
     """End the agent as soon as the grounding tool has finished.
 
-    A positively checked draft is returned verbatim, with zero additional
-    model calls. Two negative checks terminate with an explicit failure.
+    A positively checked draft is returned verbatim. Exhausted budgets or an
+    unavailable checker terminate with source excerpts and an explicit caveat.
     """
     messages: list[AnyMessage] = state["messages"]
     if not messages:
         return None
     last = messages[-1]
+    if runtime.context.model_calls >= MAX_MODEL_CALLS_PER_RUN:
+        context = runtime.context
+        return {
+            "messages": [AIMessage(content=(
+                context.verified_draft if context.has_verified_answer
+                else partial_document_response(context)
+            ))],
+            "jump_to": "end",
+        }
     if not isinstance(last, ToolMessage) or last.name != CHECK_TOOL_NAME:
+        runtime.context.model_calls += 1
         return None
 
     context = runtime.context
@@ -119,11 +132,7 @@ def finalize_grounded_response(
         if context.verification_status == "missing_evidence":
             context.mark_verification_failed("insufficient_evidence")
         return {
-            "messages": [AIMessage(content=(
-                "Non sono disponibili evidenze verificabili per rispondere."
-                if context.verification_status == "insufficient_evidence"
-                else "Il verificatore non è disponibile. Riprova più tardi."
-            ))],
+            "messages": [AIMessage(content=partial_document_response(context))],
             "jump_to": "end",
         }
 
@@ -141,13 +150,11 @@ def finalize_grounded_response(
         )
         return {
             "messages": [
-                AIMessage(content=(
-                    "Non posso fornire una risposta verificata sulla base dei "
-                    "documenti disponibili. Riformula la domanda o riprova."
-                ))
+                AIMessage(content=partial_document_response(context))
             ],
             "jump_to": "end",
         }
+    runtime.context.model_calls += 1
     return None
 
 

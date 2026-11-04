@@ -99,7 +99,9 @@ def test_unverified_agent_answer_is_rejected_without_sources():
 
     _, assistant = service.add_message_with_agent(conversation_id, "Qual è il preavviso?")
 
-    assert "Non posso fornire una risposta verificata" in assistant.content
+    assert "Risposta parziale" in assistant.content
+    assert chunk.text in assistant.content
+    assert "sessanta giorni" not in assistant.content
     assert assistant.resources == []
 
 
@@ -153,7 +155,7 @@ def test_empty_search_cannot_return_unsupported_answer():
 
     assert context.verification_status == "insufficient_evidence"
     assert assistant.resources == []
-    assert "Non ho trovato informazioni documentali sufficienti" in assistant.content
+    assert "Non ho trovato passaggi sufficienti" in assistant.content
 
 
 def test_service_returns_verified_draft_if_model_stops_after_check_tool():
@@ -268,4 +270,4 @@ def test_negative_grounding_is_not_confused_with_missing_evidence():
 
     assert context.verification_status == "grounding_failed"
     assert assistant.resources == []
-    assert "Non posso fornire una risposta verificata" in assistant.content
+    assert "Risposta parziale" in assistant.content
