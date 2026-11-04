@@ -1,1 +1,37 @@
-:host { display: block; }
+:host {
+  display: block;
+}
+
+.account-trigger {
+  border: 1px solid var(--sys-outline);
+  background: var(--sys-surface);
+  color: var(--sys-on-surface);
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.account-trigger:hover,
+.account-trigger--open {
+  border-color: var(--sys-primary);
+  background: var(--sys-surface-muted);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sys-primary) 8%, transparent);
+}
+
+.account-trigger:focus-visible {
+  outline: 2px solid var(--sys-primary);
+  outline-offset: 3px;
+}
+
+.account-trigger__indicator {
+  /* Il bordo resta bianco anche quando il pulsante cambia colore. */
+  border-color: var(--sys-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-trigger {
+    transition: none;
+  }
+}
