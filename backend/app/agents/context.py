@@ -288,7 +288,7 @@ class KnowledgeBaseContext:
                     for chunk in self.retrieved.values()
                     if chunk.page_id == parsed
                 ]
-            usable = [
+            eligible_matches = [
                 source
                 for source in matches
                 if not (
@@ -297,10 +297,10 @@ class KnowledgeBaseContext:
                 )
                 and source.chunk_id not in self.pending_grade_ids
             ]
-            if not usable:
+            if not eligible_matches:
                 invalid.append(str(raw_id))
             else:
-                for source in usable:
+                for source in eligible_matches:
                     if source not in selected:
                         selected.append(source)
 
