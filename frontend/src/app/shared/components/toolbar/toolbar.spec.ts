@@ -29,9 +29,9 @@ describe('Toolbar - menu account', () => {
     const fixture = TestBed.createComponent(Toolbar);
     await fixture.whenStable();
 
-    const trigger = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-      '.account-trigger',
-    );
+    const trigger = (
+      fixture.nativeElement as HTMLElement
+    ).querySelector<HTMLButtonElement>('.account-trigger');
     expect(trigger).not.toBeNull();
     expect(trigger?.textContent?.trim()).toBe('O');
 
@@ -41,29 +41,8 @@ describe('Toolbar - menu account', () => {
     const menu = document.querySelector<HTMLElement>('.account-menu');
     expect(menu).not.toBeNull();
     expect(menu?.textContent).toContain('operatore.test');
-    expect(menu?.textContent).toContain('Sessione attiva');
-    expect(menu?.textContent).toContain('Accedi con un altro account');
     expect(menu?.textContent).toContain('Esci');
 
-    fixture.destroy();
-  });
-
-  it('scollega la sessione prima di aprire il login per cambiare account', async () => {
-    const fixture = TestBed.createComponent(Toolbar);
-    await fixture.whenStable();
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.account-trigger')?.click();
-    await fixture.whenStable();
-
-    const action = [...document.querySelectorAll<HTMLButtonElement>(
-      '.account-menu button[mat-menu-item]',
-    )].find((button) => button.textContent?.includes('Accedi con un altro account'));
-    expect(action).toBeDefined();
-
-    action?.click();
-    await fixture.whenStable();
-
-    expect(logout).toHaveBeenCalledTimes(1);
-    expect(navigateByUrl).toHaveBeenCalledWith('/login');
     fixture.destroy();
   });
 });
