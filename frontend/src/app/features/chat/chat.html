@@ -1,74 +1,44 @@
-<section
-  class="chat min-h-0 flex h-full flex-col overflow-hidden bg-background"
-  aria-label="Assistente chat"
->
+<section class="chat flex h-full min-h-0 flex-col" aria-label="Assistente chat">
   <app-chat-header [sending]="sending()" [queuedCount]="queuedCount()" />
-
-  <div
-    class="chat__body flex-1 overflow-y-auto"
-    aria-live="polite"
-    [attr.aria-busy]="sending()"
-  >
-    <div
-      class="max-w-4xl px-4 py-6 sm:px-6 mx-auto flex min-h-full w-full flex-col"
-    >
+  <div class="chat__body min-h-0 flex-1 overflow-y-auto bg-background/50" aria-live="polite" [attr.aria-busy]="sending()">
+    <div class="mx-auto flex min-h-full w-full max-w-[880px] flex-col px-4 py-6 sm:px-7 sm:py-8">
       @if (loading()) {
-        <div class="flex flex-1 items-center justify-center">
-          <div
-            class="gap-4 rounded-2xl border-slate-200 px-8 py-7 shadow-sm dark:border-slate-700 flex flex-col items-center border bg-surface"
-          >
-            <mat-progress-spinner mode="indeterminate" diameter="36" />
-            <div class="text-center">
-              <p class="text-sm font-medium text-slate-700 dark:text-slate-200">
-                Caricamento conversazione
-              </p>
-              <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Attendi qualche istante...
-              </p>
-            </div>
-          </div>
+        <div role="status" class="flex flex-1 flex-col items-center justify-center gap-3 text-muted">
+          <mat-progress-spinner mode="indeterminate" diameter="32" />
+          <p class="text-sm">Caricamento conversazione...</p>
         </div>
       } @else if (loadError()) {
         <div class="flex flex-1 items-center justify-center">
-          <div
-            class="max-w-md rounded-2xl border-red-200 bg-red-50 px-6 py-6 dark:border-red-900/60 dark:bg-red-950/30 flex flex-col items-center border text-center"
-            role="alert"
-          >
-            <div
-              class="mb-3 h-11 w-11 bg-red-100 text-red-600 dark:bg-red-900/50 dark:text-red-300 flex items-center justify-center rounded-full"
-              aria-hidden="true"
-            >
-              <mat-icon fontIcon="error_outline" />
-            </div>
-            <h2 class="text-sm font-semibold text-red-900 dark:text-red-200">
-              Impossibile caricare la conversazione
-            </h2>
-            <p class="mt-2 text-sm leading-6 text-red-700 dark:text-red-300">
-              {{ loadErrorMessage() }}
-            </p>
+          <div class="w-full max-w-md rounded-xl border border-border bg-surface p-6 text-center" role="alert">
+            <mat-icon fontIcon="error_outline" class="mb-3 text-error" aria-hidden="true" />
+            <h2 class="text-base font-semibold text-foreground">Impossibile caricare la conversazione</h2>
+            <p class="mt-2 text-sm leading-6 text-muted">{{ loadErrorMessage() }}</p>
           </div>
         </div>
       } @else if (messages().length === 0) {
-        <div class="flex flex-1 items-center justify-center">
-          <div class="max-w-lg mx-auto text-center">
-            <div
-              class="mb-6 h-16 w-16 rounded-2xl mx-auto flex items-center justify-center bg-primary/10 text-primary"
-              aria-hidden="true"
-            >
-              <mat-icon class="!h-8 !w-8 !text-[32px]">auto_awesome</mat-icon>
+        <div class="flex flex-1 flex-col justify-center py-10 sm:py-16">
+          <div class="mx-auto w-full max-w-[630px]">
+            <div class="mb-8 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-white" aria-hidden="true">
+              <mat-icon fontIcon="auto_awesome" class="!text-[27px]" />
             </div>
-            <h2
-              class="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 sm:text-3xl"
-            >
-              Come posso aiutarti?
+            <h2 class="max-w-lg text-3xl font-bold leading-tight tracking-[-0.035em] text-foreground sm:text-[42px]">
+              Dai valore ai tuoi documenti.
             </h2>
-            <p
-              class="mt-3 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400 sm:text-base mx-auto"
-            >
-              Scrivi una domanda per iniziare una nuova conversazione. Puoi
-              chiedermi informazioni, aiutarti a risolvere un problema oppure
-              semplicemente fare due chiacchiere
+            <p class="mt-5 max-w-lg text-base leading-7 text-muted">
+              Chiedi, esplora e confronta le informazioni nei PDF caricati. Le risposte possono includere i riferimenti alle fonti.
             </p>
+            <div class="mt-9 flex flex-col gap-2 border-t border-border pt-6 sm:flex-row sm:gap-3">
+              <button type="button" [disabled]="!canCompose()" (click)="sendMessage('Quali documenti sono disponibili?')"
+                class="inline-flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-60">
+                Quali documenti posso consultare?
+                <mat-icon fontIcon="north_east" class="!text-[18px]" aria-hidden="true" />
+              </button>
+              <button type="button" [disabled]="!canCompose()" (click)="sendMessage('Fornisci una panoramica degli argomenti presenti nei documenti.')"
+                class="inline-flex min-h-11 items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-60">
+                Esplora gli argomenti
+                <mat-icon fontIcon="north_east" class="!text-[18px]" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
       } @else {
@@ -76,16 +46,11 @@
       }
     </div>
   </div>
-
-  <div
-    class="border-slate-200/70 px-4 py-3 sm:px-6 sm:py-4 dark:border-slate-700/70 shrink-0 border-t bg-background"
-  >
-    <app-chat-composer
-      [canCompose]="canCompose()"
-      [processing]="sending()"
-      [queuedCount]="queuedCount()"
-      (sendMessage)="sendMessage($event)"
-      (cancelMessage)="cancelMessage()"
-    />
+  <div class="shrink-0 border-t border-border bg-surface px-4 pb-3 pt-4 sm:px-7 sm:pb-5">
+    <app-chat-composer [canCompose]="canCompose()" [processing]="sending()" [queuedCount]="queuedCount()"
+      (sendMessage)="sendMessage($event)" (cancelMessage)="cancelMessage()" />
+    <p class="mt-1 text-center text-[11px] text-muted">
+      Controlla sempre le informazioni importanti nei documenti originali.
+    </p>
   </div>
 </section>
