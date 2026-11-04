@@ -5,10 +5,12 @@ from ...models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ...database.conversation import (
     ConversationMessageChunkModel,
     ConversationMessageModel,
+    ConversationMessageToolTraceModel,
     ConversationModel,
 )
 from .repository import ConversationRepository
 from ...models.conversation import (
+    AgentToolStep,
     Conversation,
     ConversationMessage,
     ConversationMessages,
@@ -89,6 +91,10 @@ class PostgresConversationRepository(ConversationRepository):
             role=message.role,
             content=message.content,
         )
+        if message.tool_activity:
+            conversation_message_model.tool_trace = ConversationMessageToolTraceModel(
+                steps=[step.model_dump(mode="json") for step in message.tool_activity],
+            )
 
         try:
             self.session.add(conversation_message_model)
@@ -178,11 +184,13 @@ class PostgresConversationRepository(ConversationRepository):
                 )
             )
 
+        trace = conversation_message_model.tool_trace
         return ConversationMessage(
             id=conversation_message_model.id,
             conversation_id=conversation_message_model.conversation_id,
             content=conversation_message_model.content,
             role=conversation_message_model.role,
             resources=resources,
+            tool_activity=[AgentToolStep.model_validate(step) for step in trace.steps] if trace else [],
             created_at=conversation_message_model.created_at,
         )

@@ -1,3 +1,5 @@
+import type { AgentToolStep } from '../../api/model/agentToolStep';
+
 export interface ChatCitation {
   document_id: string;
   filename: string;
@@ -8,11 +10,13 @@ export interface ChatCitation {
 
 export interface ChatMessage {
   id: string;
+  persistedId?: string;
   role: 'user' | 'assistant';
   content: string;
   time: string;
   status: 'complete' | 'streaming' | 'queued' | 'error';
   citations?: ChatCitation[];
+  toolActivity?: AgentToolStep[];
 }
 
 export interface ChatHistoryItem {
@@ -25,5 +29,12 @@ export interface ChatHistoryItem {
 export type ChatStreamEvent =
   | { type: 'content'; delta: string }
   | { type: 'citations'; references: ChatCitation[] }
-  | { type: 'done'; conversation_id: string; verification_status: string }
+  | { type: 'tool_activity'; step: AgentToolStep }
+  | {
+      type: 'done';
+      conversation_id: string;
+      verification_status: string;
+      user_message_id?: string;
+      assistant_message_id?: string;
+    }
   | { type: 'error'; message: string };

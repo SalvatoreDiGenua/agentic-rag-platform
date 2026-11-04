@@ -54,6 +54,7 @@ function conversationMessageToChat(message: ConversationMessage): ChatMessage {
     content: message.content,
     time: message.created_at ?? new Date().toISOString(),
     status: 'complete',
+    toolActivity: message.tool_activity,
     citations: (message.resources ?? []).map((resource) => ({
       document_id: resource.document_id,
       filename: resource.document_name,
@@ -74,9 +75,10 @@ function mergeMessages(
     const index = server.findIndex(
       (s, i) =>
         !consumed.has(i) &&
-        s.role === m.role &&
-        s.content === m.content &&
-        m.status === 'complete',
+        m.status === 'complete' &&
+        (m.persistedId
+          ? s.id === m.persistedId
+          : s.role === m.role && s.content === m.content),
     );
     if (index < 0) return true;
     consumed.add(index);

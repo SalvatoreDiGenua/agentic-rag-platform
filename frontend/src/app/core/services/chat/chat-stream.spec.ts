@@ -1,6 +1,28 @@
 import { parseChatStreamEvent, readNdjsonLines } from './chat-stream';
 
 describe('chat stream transport', () => {
+  it('reads tool activity updates and rejects an invalid status', () => {
+    const step = {
+      call_id: 'call-1',
+      name: 'search_knowledge_base',
+      arguments: '{"query":"preavviso"}',
+      status: 'success',
+      result: 'Un risultato',
+    };
+
+    expect(
+      parseChatStreamEvent(JSON.stringify({ type: 'tool_activity', step })),
+    ).toEqual({ type: 'tool_activity', step });
+    expect(
+      parseChatStreamEvent(
+        JSON.stringify({
+          type: 'tool_activity',
+          step: { ...step, status: 'unknown' },
+        }),
+      ),
+    ).toBeNull();
+  });
+
   it('handles NDJSON across arbitrary byte boundaries', async () => {
     const text =
       '{"type":"content","delta":"ciao"}\n{"type":"done","conversation_id":"id","verification_status":"verified"}\n';

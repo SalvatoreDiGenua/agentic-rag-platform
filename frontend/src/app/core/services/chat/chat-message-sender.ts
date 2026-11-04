@@ -1,7 +1,7 @@
 import { inject, Service, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { ConversationsService } from '../../../api';
+import { AgentToolStep, ConversationsService } from '../../../api';
 import { ChatCitation, ChatMessage } from '../../models/chat';
 import { ChatStreamService } from './chat-stream';
 import { ChatHistoryStore } from '../../../shared/services/chat-history-store';
@@ -12,6 +12,7 @@ const NEW_CONVERSATION_KEY = '@new';
 
 interface QueuedTurn {
   content: string;
+  userId: string;
   assistantId: string;
   resolve: () => void;
 }
@@ -95,7 +96,12 @@ export class ChatMessageSender {
     worker.messages.push(user, assistant);
 
     return new Promise<void>((resolve) => {
-      worker.queue.push({ content: text, assistantId: assistant.id, resolve });
+      worker.queue.push({
+        content: text,
+        userId: user.id,
+        assistantId: assistant.id,
+        resolve,
+      });
       this.publish(worker);
       if (!worker.processing) void this.drainQueue(worker);
     });
@@ -185,7 +191,9 @@ export class ChatMessageSender {
 
         let assistantText = '';
         let citations: ChatCitation[] = [];
+        const toolActivity = new Map<string, AgentToolStep>();
         let completed = false;
+        let assistantPersistedId: string | undefined;
 
         try {
           for await (const event of this.stream.streamChat(
@@ -199,10 +207,19 @@ export class ChatMessageSender {
             } else if (event.type === 'citations') {
               citations = event.references;
               this.patch(worker, turn.assistantId, { citations });
+            } else if (event.type === 'tool_activity') {
+              toolActivity.set(event.step.call_id, event.step);
+              this.patch(worker, turn.assistantId, {
+                toolActivity: [...toolActivity.values()],
+              });
             } else if (event.type === 'error') {
               throw new Error(event.message);
             } else if (event.type === 'done') {
               completed = true;
+              assistantPersistedId = event.assistant_message_id;
+              this.patch(worker, turn.userId, {
+                persistedId: event.user_message_id,
+              });
             }
           }
 
@@ -214,6 +231,7 @@ export class ChatMessageSender {
             content: assistantText,
             status: 'complete',
             citations,
+            persistedId: assistantPersistedId,
           });
           this.history.refresh();
         } catch (error: unknown) {

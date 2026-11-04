@@ -1,5 +1,6 @@
 from datetime import datetime
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, text
+from sqlalchemy.dialects.postgresql import JSONB
 from ..models.conversation import MessageRole
 from .base import Base
 from uuid import UUID
@@ -67,6 +68,22 @@ class ConversationMessageModel(Base):
         back_populates="message",
         cascade="all, delete-orphan",
     )
+
+    tool_trace: Mapped["ConversationMessageToolTraceModel | None"] = relationship(
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class ConversationMessageToolTraceModel(Base):
+    __tablename__ = "conversation_message_tool_traces"
+
+    message_id: Mapped[UUID] = mapped_column(
+        ForeignKey("conversation_messages.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    steps: Mapped[list[dict[str, str | None]]] = mapped_column(JSONB, nullable=False)
 
 
 class ConversationMessageChunkModel(Base):

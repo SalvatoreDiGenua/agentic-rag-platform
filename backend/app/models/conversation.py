@@ -8,12 +8,21 @@ from .types import NonEmptyString
 MessageRole = Literal["user", "assistant"]
 
 
+class AgentToolStep(BaseModel):
+    call_id: str
+    name: str
+    arguments: str
+    status: Literal["running", "success", "error"]
+    result: str | None
+
+
 class ConversationMessage(BaseModel):
     id: UUID | None
     conversation_id: UUID
     role: MessageRole
     content: NonEmptyString
     resources: DocumentRetrievedChunks = Field(default_factory=list)
+    tool_activity: list[AgentToolStep] = Field(default_factory=list)
     created_at: datetime | None
 
 
