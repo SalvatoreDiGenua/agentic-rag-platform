@@ -1,5 +1,18 @@
-:host { display: block; }
-.chat__field { --mdc-outlined-text-field-container-shape: .875rem; }
-.chat__field ::ng-deep .mat-mdc-form-field-subscript-wrapper { min-height: 18px; }
-.chat__field textarea { max-height: 180px; resize: vertical; }
-@media (max-width: 640px) { .chat__field ::ng-deep .mat-mdc-form-field-subscript-wrapper { display: none; } }
+:host {
+  display: block;
+}
+.chat__field {
+  --mdc-outlined-text-field-container-shape: 0.875rem;
+}
+.chat__field ::ng-deep .mat-mdc-form-field-subscript-wrapper {
+  min-height: 18px;
+}
+.chat__field textarea {
+  max-height: 180px;
+  resize: vertical;
+}
+@media (max-width: 640px) {
+  .chat__field ::ng-deep .mat-mdc-form-field-subscript-wrapper {
+    display: none;
+  }
+}

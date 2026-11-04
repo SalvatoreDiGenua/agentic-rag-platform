@@ -61,7 +61,10 @@ body {
 }
 
 /* Il contenuto dell'app rimane leggibile anche su display piccoli. */
-button, a { -webkit-tap-highlight-color: transparent; }
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
 
 /*
  * Il pannello viene renderizzato dal CDK fuori dal componente toolbar.
