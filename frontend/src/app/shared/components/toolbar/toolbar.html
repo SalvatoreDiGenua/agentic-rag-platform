@@ -1,21 +1,91 @@
-<mat-toolbar class="!flex !h-[68px] !min-h-[68px] !items-center !gap-3 !border-b !border-border !bg-surface !px-4 sm:!px-6">
-  <button matIconButton type="button" aria-label="Apri o chiudi il menu di navigazione" (click)="toggleShellDrawer()">
+<mat-toolbar
+  class="!gap-3 !px-4 sm:!px-6 !flex !h-[68px] !min-h-[68px] !items-center !border-b !border-border !bg-surface"
+>
+  <button
+    matIconButton
+    type="button"
+    aria-label="Apri o chiudi il menu di navigazione"
+    (click)="toggleShellDrawer()"
+  >
     <mat-icon fontIcon="menu" />
   </button>
-  <div class="flex min-w-0 flex-1 items-center gap-3">
-    <div class="hidden h-8 w-px bg-border sm:block" aria-hidden="true"></div>
+
+  <div class="min-w-0 gap-3 flex flex-1 items-center">
+    <div class="h-8 sm:block hidden w-px bg-border" aria-hidden="true"></div>
     <div class="min-w-0">
-      <p class="truncate text-sm font-semibold text-foreground">Area di lavoro</p>
-      <p class="hidden text-xs text-muted sm:block">Ricerca e conversazioni sui tuoi documenti</p>
+      <p class="text-sm font-semibold truncate text-foreground">
+        Area di lavoro
+      </p>
+      <p class="text-xs sm:block hidden text-muted">
+        Ricerca e conversazioni sui tuoi documenti
+      </p>
     </div>
   </div>
-  <div class="flex items-center gap-3">
-    <button mat-icon-button type="button" [matMenuTriggerFor]="userMenu" class="!h-11 !w-11" aria-label="Apri il menu utente">
+
+  <div class="gap-3 flex items-center">
+    <!-- Il trigger e l'avatar hanno superfici separate: l'hover non copre l'iniziale. -->
+    <button
+      type="button"
+      class="account-trigger h-12 w-12 relative flex shrink-0 items-center justify-center rounded-full"
+      [class.account-trigger--open]="accountTrigger.menuOpen"
+      [matMenuTriggerFor]="accountMenu"
+      #accountTrigger="matMenuTrigger"
+      aria-label="Apri il menu del tuo account"
+    >
       <app-avatar [username]="auth.user()?.id ?? ''" />
+      <span
+        aria-hidden="true"
+        class="account-trigger__indicator bottom-0.5 right-0.5 h-2.5 w-2.5 absolute rounded-full border-2 border-surface bg-success"
+      ></span>
     </button>
   </div>
-  <mat-menu #userMenu="matMenu" xPosition="before">
-    <button mat-menu-item disabled><mat-icon>person</mat-icon><span>{{ auth.user()?.id }}</span></button>
-    <button mat-menu-item type="button" (click)="logout()"><mat-icon>logout</mat-icon><span>Esci</span></button>
+
+  <!-- MatMenu mantiene il popup ancorato al trigger e gestisce focus, Escape e click esterno. -->
+  <mat-menu
+    #accountMenu="matMenu"
+    class="account-menu"
+    xPosition="before"
+    yPosition="below"
+    [overlapTrigger]="false"
+    aria-label="Dettagli e azioni dell'account"
+  >
+    <div class="px-5 pb-4 pt-5">
+      <div class="min-w-0 gap-3 flex items-center">
+        <app-avatar [username]="auth.user()?.id ?? ''" />
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-medium text-muted">Account connesso</p>
+          <p
+            class="mt-1 text-sm font-bold truncate text-foreground"
+            [title]="auth.user()?.id ?? ''"
+          >
+            {{ auth.user()?.id ?? 'Utente' }}
+          </p>
+        </div>
+      </div>
+      <div
+        class="mt-4 gap-2 px-3 py-1.5 text-xs font-medium inline-flex items-center rounded-full bg-background text-muted"
+      >
+        <span
+          aria-hidden="true"
+          class="h-1.5 w-1.5 rounded-full bg-success"
+        ></span>
+        Sessione attiva
+      </div>
+    </div>
+
+    <div class="mx-5 border-t border-border" role="separator"></div>
+
+    <button mat-menu-item type="button" (click)="logout()">
+      <mat-icon fontIcon="switch_account" aria-hidden="true" />
+      <span>Accedi con un altro account</span>
+    </button>
+    <button mat-menu-item type="button" (click)="logout()">
+      <mat-icon fontIcon="logout" aria-hidden="true" />
+      <span>Esci</span>
+    </button>
+
+    <div class="px-5 py-3 border-t border-border text-[11px] text-muted">
+      Agentic RAG · Area personale
+    </div>
   </mat-menu>
 </mat-toolbar>
