@@ -40,8 +40,8 @@ export class ChatMessageSender {
   private readonly router = inject(Router);
   private readonly snackbar = inject(SnackbarService);
 
-  // Angular keeps the /shell/chat component alive when only chat_id changes.
-  // Each conversation therefore needs its own worker and reactive state.
+  // Angular riutilizza il componente quando cambia chat_id: ogni conversazione
+  // mantiene una propria coda, senza bloccare i messaggi delle altre.
   private readonly workers = new Map<string, ConversationWorker>();
   private readonly snapshots = signal<Record<string, ConversationSnapshot>>({});
 
@@ -57,7 +57,7 @@ export class ChatMessageSender {
     return this.snapshots()[this.keyFor(chatId)]?.queuedCount ?? 0;
   }
 
-  /** Stop only the currently viewed conversation, never background chats. */
+  /** Interrompe solo la conversazione richiesta, non quelle in background. */
   cancel(chatId: string | undefined): void {
     const worker = this.workers.get(this.keyFor(chatId));
     if (!worker?.processing) return;
@@ -68,8 +68,8 @@ export class ChatMessageSender {
   }
 
   /**
-   * Different conversations run independently, while turns in a given
-   * conversation are serialized to preserve RAG history and grounding.
+   * Le chat sono indipendenti; i turni della stessa chat sono serializzati
+   * per preservare l'ordine della cronologia usata dal grounding RAG.
    */
   send(content: string, chatId: string | undefined): Promise<void> {
     const text = content.trim();
@@ -117,7 +117,7 @@ export class ChatMessageSender {
     }));
   }
 
-  /** Move the unsaved draft to its real ID without leaking it into "New chat". */
+  /** Associa la bozza al nuovo ID senza mostrarla più in "Nuova chat". */
   private attachId(worker: ConversationWorker, id: string): void {
     const oldKey = worker.key;
     this.workers.delete(oldKey);
@@ -155,8 +155,8 @@ export class ChatMessageSender {
 
           if (worker.cancelled) return;
 
-          // Do not steal focus if the user switched to an existing chat while
-          // the POST /conversations request was being processed.
+          // Non cambiare pagina se l'utente ha aperto un'altra chat durante
+          // la creazione della nuova conversazione.
           const currentUrl = this.router.parseUrl(this.router.url);
           if (
             this.router.url.split('?')[0] === '/shell/chat' &&
@@ -182,7 +182,6 @@ export class ChatMessageSender {
         const controller = new AbortController();
         worker.controller = controller;
         this.patch(worker, turn.assistantId, { status: 'streaming' });
-        this.publish(worker);
 
         let assistantText = '';
         let citations: ChatCitation[] = [];
@@ -207,21 +206,16 @@ export class ChatMessageSender {
             }
           }
 
-          if (controller.signal.aborted) {
-            this.patch(worker, turn.assistantId, {
-              content: 'Risposta interrotta.',
-              status: 'error',
-            });
-          } else if (!completed) {
-            throw new Error('Stream terminato senza conferma.');
-          } else {
-            this.patch(worker, turn.assistantId, {
-              content: assistantText,
-              status: 'complete',
-              citations,
-            });
-            this.history.refresh();
-          }
+          // Il backend deve confermare la fine: un'interruzione non è un successo.
+          if (controller.signal.aborted) throw new Error('Invio annullato.');
+          if (!completed) throw new Error('Stream terminato senza conferma.');
+
+          this.patch(worker, turn.assistantId, {
+            content: assistantText,
+            status: 'complete',
+            citations,
+          });
+          this.history.refresh();
         } catch (error: unknown) {
           if (controller.signal.aborted) {
             this.patch(worker, turn.assistantId, {

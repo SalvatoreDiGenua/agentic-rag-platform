@@ -16,8 +16,8 @@ export class ChatStreamService {
   ): AsyncGenerator<ChatStreamEvent> {
     let response: Response;
     try {
-      // HttpClient's generated streamMessage method buffers and JSON-decodes
-      // responses. Fetch keeps the NDJSON body incremental and abortable.
+      // Il client OpenAPI accumula la risposta; fetch consente di leggere
+      // gli eventi NDJSON man mano e di interrompere la richiesta.
       const payload: StreamMessageRequest = { query };
       response = await fetch(
         `${this.configuration.basePath}/conversations/${encodeURIComponent(conversationId)}/messages/stream`,
@@ -56,6 +56,7 @@ export async function* readNdjsonLines(
   body: ReadableStream<Uint8Array>,
 ): AsyncGenerator<string> {
   const reader = body.getReader();
+  // Il decoder conserva i caratteri UTF-8 spezzati tra pacchetti di rete.
   const decoder = new TextDecoder();
   let buffer = '';
   try {
@@ -112,8 +113,35 @@ function isChatCitation(value: unknown): value is ChatCitation {
     typeof r['document_id'] === 'string' &&
     typeof r['filename'] === 'string' &&
     typeof r['page_number'] === 'number' &&
+    Number.isInteger(r['page_number']) &&
+    r['page_number'] > 0 &&
     typeof r['text_quote'] === 'string' &&
-    Array.isArray(r['bounding_regions'])
+    Array.isArray(r['bounding_regions']) &&
+    r['bounding_regions'].every(isBoundingRegion)
+  );
+}
+
+function isBoundingRegion(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const region = value as Record<string, unknown>;
+  const page = region['page_number'];
+  const rects = region['rects_in'];
+
+  // Non inoltriamo coordinate malformate al visualizzatore PDF.
+  return (
+    typeof page === 'number' &&
+    Number.isInteger(page) &&
+    page > 0 &&
+    Array.isArray(rects) &&
+    rects.every(
+      (rect: unknown) =>
+        Array.isArray(rect) &&
+        rect.length === 4 &&
+        rect.every(
+          (coordinate: unknown) =>
+            typeof coordinate === 'number' && Number.isFinite(coordinate),
+        ),
+    )
   );
 }
 

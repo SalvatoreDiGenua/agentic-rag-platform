@@ -37,36 +37,7 @@
     }
   }
 
-  &__upload-progress {
-    flex-shrink: 0;
-  }
 
-  &__upload-status {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-
-    padding: 0.75rem 1.5rem;
-
-    background: color-mix(in srgb, var(--mat-sys-primary) 7%, transparent);
-
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
-
-    mat-icon {
-      color: var(--mat-sys-primary);
-    }
-
-    div {
-      display: flex;
-      flex-direction: column;
-      gap: 0.125rem;
-    }
-
-    span {
-      font-size: 0.8125rem;
-      opacity: 0.65;
-    }
-  }
 
   &__content {
     flex: 1 1 auto;
@@ -114,52 +85,9 @@
     }
   }
 
-  &__file-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
 
-    width: 2.5rem;
-    height: 2.5rem;
 
-    flex-shrink: 0;
 
-    border-radius: 0.5rem;
-
-    background: color-mix(in srgb, var(--mat-sys-error) 10%, transparent);
-
-    color: var(--mat-sys-error);
-  }
-
-  &__value {
-    font-variant-numeric: tabular-nums;
-  }
-
-  &__status {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-
-    padding: 0.25rem 0.625rem;
-
-    border-radius: 999px;
-
-    background: color-mix(in srgb, var(--mat-sys-primary) 9%, transparent);
-
-    color: var(--mat-sys-primary);
-
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-
-  &__status-dot {
-    width: 0.375rem;
-    height: 0.375rem;
-
-    border-radius: 50%;
-
-    background: currentColor;
-  }
 
   &__loading,
   &__empty {
@@ -198,28 +126,6 @@
     background: var(--mat-sys-surface-container);
   }
 
-  &__empty-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    width: 4rem;
-    height: 4rem;
-
-    margin-bottom: 0.5rem;
-
-    border-radius: 1rem;
-
-    background: color-mix(in srgb, var(--mat-sys-primary) 8%, transparent);
-
-    color: var(--mat-sys-primary);
-
-    mat-icon {
-      font-size: 2rem;
-      width: 2rem;
-      height: 2rem;
-    }
-  }
 
   &__empty h2 {
     margin: 0;
