@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from loguru import logger
 from ..models.types import NonEmptyString
 from ..models.document import Document
-from ..dependencies.conversation import get_conversation_service
+from ..dependencies.conversation import get_conversation_repository, get_conversation_service
 from ..dependencies.document import get_document_service
 from ..models.conversation import (
     AgentToolStep,
@@ -18,6 +18,7 @@ from ..models.conversation import (
     Conversations,
     ConversationMessageResponse,
 )
+from ..repositories.conversation.repository import ConversationRepository
 from ..services.conversation import ConversationService
 from ..services.document import DocumentService
 
@@ -101,9 +102,9 @@ async def stream_message(
     tags=["conversations"],
 )
 def create_conversation(
-    conversation_service: ConversationService = Depends(get_conversation_service),
+    repository: ConversationRepository = Depends(get_conversation_repository),
 ) -> Conversation:
-    return conversation_service.create()
+    return repository.create()
 
 
 @router.get(
@@ -113,9 +114,9 @@ def create_conversation(
     tags=["conversations"],
 )
 def get_all_conversations(
-    conversation_service: ConversationService = Depends(get_conversation_service),
+    repository: ConversationRepository = Depends(get_conversation_repository),
 ) -> Conversations:
-    return conversation_service.get_all()
+    return repository.get_all()
 
 
 @router.get(
@@ -125,9 +126,9 @@ def get_all_conversations(
 )
 def get_conversation(
     conversation_id: UUID,
-    conversation_service: ConversationService = Depends(get_conversation_service),
+    repository: ConversationRepository = Depends(get_conversation_repository),
 ) -> Conversation:
-    conversation = conversation_service.get(conversation_id)
+    conversation = repository.get(conversation_id)
 
     if conversation is None:
         raise HTTPException(
@@ -145,9 +146,9 @@ def get_conversation(
 )
 def delete_conversation(
     conversation_id: UUID,
-    conversation_service: ConversationService = Depends(get_conversation_service),
+    repository: ConversationRepository = Depends(get_conversation_repository),
 ) -> bool:
-    return conversation_service.delete(conversation_id)
+    return repository.delete(conversation_id)
 
 
 @router.post(

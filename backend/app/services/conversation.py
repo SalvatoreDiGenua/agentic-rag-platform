@@ -4,8 +4,6 @@ from uuid import UUID
 from ..models.agent_runtime import AgentRuntime
 from ..models.conversation import (
     AgentToolStep,
-    Conversation,
-    Conversations,
     ConversationMessage,
     ConversationMessages,
     MessageRole,
@@ -28,15 +26,6 @@ class ConversationService:
         self.repository = repository
         self.agent = agent
         self.history_window = history_window
-
-    def create(self) -> Conversation:
-        return self.repository.create()
-
-    def get_all(self) -> Conversations:
-        return self.repository.get_all()
-
-    def get(self, conversation_id: UUID) -> Conversation | None:
-        return self.repository.get(conversation_id)
 
     def add_message(
         self,
@@ -192,9 +181,6 @@ class ConversationService:
                 assistant_content = "Non sono riuscito a completare una risposta. Riprova."
 
         return str(assistant_content), resources
-
-    def delete(self, conversation_id: UUID) -> bool:
-        return self.repository.delete(conversation_id=conversation_id)
 
     def exists(self, conversation_id: UUID) -> bool:
         return self.repository.exists(conversation_id=conversation_id)
