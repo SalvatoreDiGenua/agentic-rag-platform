@@ -16,4 +16,18 @@ export class ChatMessage {
 
   readonly isUser = computed(() => this.message().role === 'user');
   readonly isAssistant = computed(() => this.message().role === 'assistant');
+  readonly verificationBadge = computed(() => {
+    const { role, status, verificationStatus } = this.message();
+    if (role !== 'assistant' || status !== 'complete') return null;
+    if (
+      !verificationStatus ||
+      verificationStatus === 'verified' ||
+      verificationStatus === 'not_required'
+    ) {
+      return null;
+    }
+    return verificationStatus === 'partial_verified'
+      ? 'Copertura parziale'
+      : 'Risposta non verificata';
+  });
 }

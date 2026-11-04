@@ -128,7 +128,7 @@ def test_even_small_additions_are_not_returned_unverified():
     assert len(model.seen_calls) == 3
 
 
-def test_negative_grounding_never_restores_unverified_draft():
+def test_negative_grounding_returns_the_latest_submitted_draft():
     from app.models.validation import GroundingVerdict
     bad_judge = make_validation_service(
         verdict=GroundingVerdict(grounded=False, unsupported_claims=["una penale inesistente"])
@@ -145,7 +145,7 @@ def test_negative_grounding_never_restores_unverified_draft():
     )
     assert len(_guards(result)) == 1
     assert model.seen_calls
-    assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
+    assert _final(result) == "Il preavviso è di trenta giorni."
 
 
 def test_no_guard_when_nothing_was_retrieved():
@@ -178,7 +178,7 @@ def test_no_retry_when_the_automatic_check_is_unavailable():
     )
     assert _guards(result) == []
     assert len(model.seen_calls) == 3
-    assert "Il verificatore non è disponibile" in result["messages"][-1].content
+    assert _final(result) == "Trenta giorni."
 
 
 def test_language_reminder_ignores_the_guard_message():
@@ -263,7 +263,7 @@ def test_real_log_scenario_page_read_is_visible_to_the_verifier():
 def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
     failing = make_validation_service(verdict=GroundingVerdict(grounded=False, unsupported_claims=["x"]))
     context = _context(validation=failing)
-    checks = [_check(f"bozza {i}", f"g{i}") for i in range(4)]  # il limite è 3: la quarta è bloccata
+    checks = [_check(f"bozza {i}", f"g{i}") for i in range(4)]
 
     result, model = _run([*GRADED_SEARCH, *checks, AIMessage(content="risposta")], context)
 
@@ -272,14 +272,10 @@ def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
     assert outputs[-1].startswith("Bozza NON verificata")
     assert context.verification_status == "grounding_failed"
     assert len(model.seen_calls) == 4  # includes mandatory relevance grade
-    assert "Non posso fornire una risposta verificata" in result["messages"][-1].content
+    assert _final(result) == "bozza 1"
 
 
 def test_guard_rejects_modified_numbers_even_when_word_overlap_is_high():
     draft = "La durata del preavviso contrattuale è di trenta giorni lavorativi."
     changed = "La durata del preavviso contrattuale è di sessanta giorni lavorativi."
     assert evaluate_final_answer(_messages("Bozza VERIFICATA: ok", draft), changed) == "changed"
-
-
-def test_tool_limit_is_not_misreported_as_success():
-    assert evaluate_final_answer(_messages("Tool call limit exceeded", "testo"), "testo") == "unavailable"

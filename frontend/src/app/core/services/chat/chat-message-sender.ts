@@ -185,7 +185,7 @@ export class ChatMessageSender {
 
         let assistantText = '';
         let citations: ChatCitation[] = [];
-        let completed = false;
+        let verificationStatus: string | undefined;
 
         try {
           for await (const event of this.stream.streamChat(
@@ -202,18 +202,21 @@ export class ChatMessageSender {
             } else if (event.type === 'error') {
               throw new Error(event.message);
             } else if (event.type === 'done') {
-              completed = true;
+              verificationStatus = event.verification_status;
             }
           }
 
           // Il backend deve confermare la fine: un'interruzione non è un successo.
           if (controller.signal.aborted) throw new Error('Invio annullato.');
-          if (!completed) throw new Error('Stream terminato senza conferma.');
+          if (verificationStatus === undefined) {
+            throw new Error('Stream terminato senza conferma.');
+          }
 
           this.patch(worker, turn.assistantId, {
             content: assistantText,
             status: 'complete',
             citations,
+            verificationStatus,
           });
           this.history.refresh();
         } catch (error: unknown) {

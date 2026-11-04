@@ -84,7 +84,7 @@ def test_history_window_keeps_last_messages_and_starts_with_user():
     assert len(contents) <= 4
 
 
-def test_unverified_agent_answer_is_rejected_without_sources():
+def test_unverified_agent_answer_is_saved_with_status_and_without_sources():
     conversation_id = uuid4()
     chunk = make_chunk("Il preavviso è di trenta giorni.", 0.9)
     context = make_context()
@@ -99,7 +99,8 @@ def test_unverified_agent_answer_is_rejected_without_sources():
 
     _, assistant = service.add_message_with_agent(conversation_id, "Qual è il preavviso?")
 
-    assert "Non posso fornire una risposta verificata" in assistant.content
+    assert assistant.content == "La risposta è sessanta giorni."
+    assert assistant.verification_status == "missing"
     assert assistant.resources == []
 
 
@@ -153,7 +154,7 @@ def test_empty_search_cannot_return_unsupported_answer():
 
     assert context.verification_status == "insufficient_evidence"
     assert assistant.resources == []
-    assert "Non ho trovato informazioni documentali sufficienti" in assistant.content
+    assert "Non ho trovato passaggi sufficienti" in assistant.content
 
 
 def test_service_returns_verified_draft_if_model_stops_after_check_tool():
@@ -268,4 +269,5 @@ def test_negative_grounding_is_not_confused_with_missing_evidence():
 
     assert context.verification_status == "grounding_failed"
     assert assistant.resources == []
-    assert "Non posso fornire una risposta verificata" in assistant.content
+    assert assistant.content == "bozza non verificata"
+    assert assistant.verification_status == "grounding_failed"
