@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "clean": "npx rimraf .angular dist out-tsc",
-    "generate:api": "openapi-generator-cli generate -i http://localhost:8000/openapi.json -g typescript-angular -o src/app/api --additional-properties=supportsES6=true,stringEnums=true"
+    "generate:api": "openapi-generator-cli generate -i http://localhost:8000/openapi.json -g typescript-angular -o src/app/api --additional-properties=supportsES6=true,stringEnums=true",
+    "build:seo": "npm run build && node scripts/prepare-seo.mjs"
   },
   "dependencies": {
     "@angular/cdk": "^22.2.0",
