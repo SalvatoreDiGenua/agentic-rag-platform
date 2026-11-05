@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MarkdownComponent } from 'ngx-markdown';
+import { AGENT_LABELS } from '../../../../core/models/agent';
 import { ChatMessage as ChatMessageModel } from '../../../../core/models/chat';
 import { ChatCitations } from '../chat-citations/chat-citations';
 import { ChatToolActivity } from '../chat-tool-activity/chat-tool-activity';
@@ -20,6 +21,7 @@ import { ChatToolActivity } from '../chat-tool-activity/chat-tool-activity';
 })
 export class ChatMessage {
   readonly message = input.required<ChatMessageModel>();
+  protected readonly agentLabels = AGENT_LABELS;
 
   readonly isUser = computed(() => this.message().role === 'user');
   readonly isAssistant = computed(() => this.message().role === 'assistant');

@@ -102,6 +102,7 @@ async def stream_message(
                     ),
                     "verification_status": assistant_message.verification_status
                     or "not_required",
+                    "agent_type": assistant_message.agent_type,
                 }
             )
         except Exception:

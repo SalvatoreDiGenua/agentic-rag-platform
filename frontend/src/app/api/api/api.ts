@@ -1,3 +1,5 @@
+export * from './agentSettings.service';
+import { AgentSettingsService } from './agentSettings.service';
 export * from './auth.service';
 import { AuthService } from './auth.service';
 export * from './chat.service';
@@ -11,6 +13,7 @@ import { HealthService } from './health.service';
 export * from './retrieval.service';
 import { RetrievalService } from './retrieval.service';
 export const APIS = [
+  AgentSettingsService,
   AuthService,
   ChatService,
   ConversationsService,

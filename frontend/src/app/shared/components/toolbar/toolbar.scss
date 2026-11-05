@@ -13,8 +13,7 @@
     box-shadow 150ms ease;
 }
 
-.account-trigger:hover,
-.account-trigger--open {
+.account-trigger:hover {
   border-color: var(--sys-primary);
   background: var(--sys-surface-muted);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--sys-primary) 8%, transparent);

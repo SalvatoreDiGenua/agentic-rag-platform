@@ -1,4 +1,5 @@
 from typing import Any, Literal
+
 from langchain.agents import AgentState
 from langchain.agents.middleware import AgentMiddleware, after_model, hook_config
 from langchain_core.language_models import BaseChatModel
@@ -7,7 +8,10 @@ from langgraph.runtime import Runtime
 from loguru import logger
 
 from ..context import KnowledgeBaseContext
-from ..partial_response import best_effort_document_response, synthesize_document_response
+from ..partial_response import (
+    best_effort_document_response,
+    synthesize_document_response,
+)
 
 MAX_MODEL_CALLS_PER_RUN = 12
 
@@ -50,7 +54,9 @@ def evaluate_final_answer(messages: list[AnyMessage], final_answer: str) -> Verd
 
     content = str(last_check.content)
     if content.startswith("La verifica automatica non è disponibile"):
-        logger.warning("grounding_guard: verifica non disponibile, nessun nuovo tentativo")
+        logger.warning(
+            "grounding_guard: verifica non disponibile, nessun nuovo tentativo"
+        )
         return "unavailable"
     if content.startswith("Bozza NON verificata"):
         return "failed"
@@ -92,6 +98,53 @@ def is_guard_message(message: AnyMessage) -> bool:
     )
 
 
+def prepare_model_call(
+    model: BaseChatModel, messages: list[AnyMessage], context: KnowledgeBaseContext
+) -> AIMessage | None:
+    if not messages:
+        return None
+    last = messages[-1]
+    model_limit_hit = context.model_calls >= MAX_MODEL_CALLS_PER_RUN
+    after_check = isinstance(last, ToolMessage) and last.name == CHECK_TOOL_NAME
+    if (model_limit_hit or after_check) and context.has_verified_answer:
+        return AIMessage(content=context.verified_draft or "")
+
+    if model_limit_hit:
+        if context.verification_status in (
+            "not_required",
+            "missing",
+            "missing_evidence",
+        ):
+            context.mark_verification_failed("execution_limit_reached")
+        if not context.last_grounding_draft or context.has_pending_grading:
+            question = next(
+                (
+                    m.text
+                    for m in reversed(messages)
+                    if isinstance(m, HumanMessage) and not is_guard_message(m)
+                ),
+                "",
+            )
+            context.fallback_answer = synthesize_document_response(
+                model, context, question
+            )
+    elif after_check:
+        if context.verification_status == "missing_evidence":
+            context.mark_verification_failed("insufficient_evidence")
+        elif (
+            context.verification_status != "unavailable"
+            and context.grounding_checks < context.max_grounding_checks
+            and context.grounding_submissions < context.max_grounding_submissions
+        ):
+            context.model_calls += 1
+            return None
+    else:
+        context.model_calls += 1
+        return None
+
+    return AIMessage(content=best_effort_document_response(context))
+
+
 class GroundingFinalizer(AgentMiddleware):
     def __init__(self, model: BaseChatModel):
         self.model = model
@@ -100,72 +153,38 @@ class GroundingFinalizer(AgentMiddleware):
     def before_model(
         self, state: AgentState, runtime: Runtime[KnowledgeBaseContext]
     ) -> dict[str, Any] | None:
-        messages = state["messages"]
-        if not messages:
-            return None
-        context = runtime.context
-        last = messages[-1]
-        model_limit_hit = context.model_calls >= MAX_MODEL_CALLS_PER_RUN
-        after_check = isinstance(last, ToolMessage) and last.name == CHECK_TOOL_NAME
-        if (model_limit_hit or after_check) and context.has_verified_answer:
-            return {"messages": [AIMessage(content=context.verified_draft or "")], "jump_to": "end"}
-
-        if model_limit_hit:
-            if context.verification_status in ("not_required", "missing", "missing_evidence"):
-                context.mark_verification_failed("execution_limit_reached")
-            if not context.last_grounding_draft or context.has_pending_grading:
-                question = next((m.text for m in reversed(messages)
-                                 if isinstance(m, HumanMessage) and not is_guard_message(m)), "")
-                context.fallback_answer = synthesize_document_response(self.model, context, question)
-        elif after_check:
-            if context.verification_status == "missing_evidence":
-                context.mark_verification_failed("insufficient_evidence")
-            elif (
-                context.verification_status != "unavailable"
-                and context.grounding_checks < context.max_grounding_checks
-                and context.grounding_submissions < context.max_grounding_submissions
-            ):
-                context.model_calls += 1
-                return None
-        else:
-            context.model_calls += 1
-            return None
-
-        return {"messages": [AIMessage(content=best_effort_document_response(context))], "jump_to": "end"}
+        answer = prepare_model_call(self.model, state["messages"], runtime.context)
+        if answer is not None:
+            return {"messages": [answer], "jump_to": "end"}
+        return None
 
 
-@after_model(can_jump_to=["model"], name="GroundingGuard")
-def grounding_guard(
-    state: AgentState, runtime: Runtime[KnowledgeBaseContext]
-) -> dict[str, Any] | None:
+def guard_final_answer(
+    messages: list[AnyMessage], context: KnowledgeBaseContext
+) -> AIMessage | HumanMessage | None:
     """Rimanda al modello (una volta) chi sta per rispondere senza verifica positiva.
 
     Scatta solo se: il modello sta dando la risposta finale (nessun tool call) e
     in questa richiesta sono stati recuperati chunk non scartati dal giudice.
     Per saluti o domande senza ricerca non fa nulla.
     """
-    messages: list[AnyMessage] = state["messages"]
     last = messages[-1]
     if not isinstance(last, AIMessage) or last.tool_calls:
         return None
 
-    usable_chunks, _ = runtime.context.resolve(None)
+    usable_chunks, _ = context.resolve(None)
     if not usable_chunks:
         return None
 
     verdict = evaluate_final_answer(messages, last.text)
-    if verdict == "changed" and runtime.context.has_verified_answer:
+    if verdict == "changed" and context.has_verified_answer:
         # A positive judge result covers the *draft*, not an independently
         # rephrased final answer. Replace the last AI message by ID in the
         # LangGraph message reducer rather than asking the model again.
-        verified_draft = runtime.context.verified_draft
+        verified_draft = context.verified_draft
         if verified_draft and evaluate_final_answer(messages, verified_draft) == "ok":
             logger.info("grounding_guard: restored exact positively verified draft")
-            return {
-                "messages": [
-                    last.model_copy(update={"content": verified_draft})
-                ]
-            }
+            return last.model_copy(update={"content": verified_draft})
 
     if verdict in ("ok", "unavailable"):
         return None
@@ -179,12 +198,19 @@ def grounding_guard(
         return None
 
     logger.info("grounding_guard: risposta rimandata al modello ({})", verdict)
-    return {
-        "messages": [
-            HumanMessage(
-                content=GUARD_MESSAGES[verdict] + GUARD_SUFFIX,
-                additional_kwargs={"source": GUARD_SOURCE},
-            )
-        ],
-        "jump_to": "model",
-    }
+    return HumanMessage(
+        content=GUARD_MESSAGES[verdict] + GUARD_SUFFIX,
+        additional_kwargs={"source": GUARD_SOURCE},
+    )
+
+
+@after_model(can_jump_to=["model"], name="GroundingGuard")
+def grounding_guard(
+    state: AgentState, runtime: Runtime[KnowledgeBaseContext]
+) -> dict[str, Any] | None:
+    update = guard_final_answer(state["messages"], runtime.context)
+    if isinstance(update, HumanMessage):
+        return {"messages": [update], "jump_to": "model"}
+    if update is not None:
+        return {"messages": [update]}
+    return None

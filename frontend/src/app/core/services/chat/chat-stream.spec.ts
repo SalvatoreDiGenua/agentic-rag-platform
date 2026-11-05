@@ -25,7 +25,7 @@ describe('chat stream transport', () => {
 
   it('handles NDJSON across arbitrary byte boundaries', async () => {
     const text =
-      '{"type":"content","delta":"ciao"}\n{"type":"done","conversation_id":"id","verification_status":"verified"}\n';
+      '{"type":"content","delta":"ciao"}\n{"type":"done","conversation_id":"id","verification_status":"verified","agent_type":"langgraph"}\n';
     const bytes = new TextEncoder().encode(text);
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -46,6 +46,7 @@ describe('chat stream transport', () => {
       type: 'done',
       conversation_id: 'id',
       verification_status: 'verified',
+      agent_type: 'langgraph',
     });
   });
   it('ignores malformed events, never treating them as trusted citations', () => {

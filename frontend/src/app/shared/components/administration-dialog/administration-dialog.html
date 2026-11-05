@@ -1,0 +1,77 @@
+<h2 mat-dialog-title>Pannello di amministrazione</h2>
+
+<mat-dialog-content>
+  <div class="gap-3 min-w-0 flex items-center">
+    <app-avatar [username]="auth.user()?.id ?? ''" />
+    <div class="min-w-0">
+      <p class="text-xs font-medium text-muted">Account connesso</p>
+      <p class="text-sm font-semibold break-all text-foreground">
+        {{ auth.user()?.id ?? 'Utente' }}
+      </p>
+    </div>
+  </div>
+
+  <section class="mt-5 pt-4 border-t border-border">
+    <h3 id="active-agent-label" class="text-sm font-semibold text-foreground">
+      Agente per le conversazioni
+    </h3>
+    <p id="active-agent-help" class="mt-1 text-sm text-muted">
+      La scelta vale per i prossimi messaggi di tutte le conversazioni.
+    </p>
+
+    @if (settings.isLoading()) {
+      <p class="mt-3 text-sm text-muted" role="status">
+        Caricamento dell’impostazione…
+      </p>
+    } @else if (settings.error()) {
+      <p class="mt-3 text-sm text-error" role="alert">
+        Impossibile caricare l’agente attivo.
+      </p>
+      <button matButton type="button" (click)="settings.reload()">
+        Riprova
+      </button>
+    } @else {
+      <mat-radio-group
+        class="mt-2 gap-x-4 flex flex-wrap"
+        aria-labelledby="active-agent-label"
+        aria-describedby="active-agent-help"
+        [value]="selectedAgent()"
+        [disabled]="saving() || auth.isLoggingOut()"
+        (change)="selectedAgent.set($event.value)"
+      >
+        @for (agent of agentTypes; track agent) {
+          <mat-radio-button [value]="agent">
+            {{ agentLabels[agent] }}
+          </mat-radio-button>
+        }
+      </mat-radio-group>
+    }
+    @if (saveFailed()) {
+      <p class="mt-2 text-sm text-error" role="alert">
+        Impossibile salvare la scelta. Riprova.
+      </p>
+    }
+  </section>
+</mat-dialog-content>
+
+<mat-dialog-actions class="gap-2 flex-wrap">
+  <button
+    matButton
+    type="button"
+    [disabled]="auth.isLoggingOut() || saving()"
+    (click)="logout()"
+  >
+    <mat-icon fontIcon="logout" aria-hidden="true" />
+    Esci
+  </button>
+  <span class="flex-1"></span>
+  <button matButton mat-dialog-close type="button">Chiudi</button>
+  <button
+    matButton="filled"
+    type="button"
+    [disabled]="!canSave()"
+    (click)="save()"
+  >
+    {{ saving() ? 'Salvataggio…' : 'Salva' }}
+  </button>
+</mat-dialog-actions>

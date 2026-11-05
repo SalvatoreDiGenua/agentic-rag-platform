@@ -1,5 +1,6 @@
-from langchain.tools import tool, ToolRuntime
+from langchain.tools import ToolRuntime, tool
 
+from ...models.document import DocumentSummaries
 from ..context import KnowledgeBaseContext
 
 
@@ -12,7 +13,19 @@ from ..context import KnowledgeBaseContext
                 """,
 )
 def list_documents(runtime: ToolRuntime[KnowledgeBaseContext]) -> str:
-    documents = runtime.context.retrieval_service.list_documents()
+    return format_document_catalog(runtime.context.retrieval_service.list_documents())
+
+
+def format_document_catalog(
+    documents: DocumentSummaries, *, english: bool = False
+) -> str:
+    if english:
+        if not documents:
+            return "There are no documents in the knowledge base."
+        return "Documents in the knowledge base:\n" + "\n".join(
+            f"- {document.name} ({document.page_count} pages)" for document in documents
+        )
+
     if not documents:
         return "La knowledge base è vuota: non ci sono documenti caricati."
 

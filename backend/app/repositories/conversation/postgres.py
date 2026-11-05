@@ -90,6 +90,7 @@ class PostgresConversationRepository(ConversationRepository):
             role=message.role,
             content=message.content,
             verification_status=message.verification_status,
+            agent_type=message.agent_type,
             created_at=message.created_at,
         )
         if message.tool_activity:
@@ -197,4 +198,5 @@ class PostgresConversationRepository(ConversationRepository):
             else [],
             created_at=conversation_message_model.created_at,
             verification_status=conversation_message_model.verification_status,
+            agent_type=conversation_message_model.agent_type,
         )

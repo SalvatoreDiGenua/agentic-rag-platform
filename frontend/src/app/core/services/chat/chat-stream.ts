@@ -1,6 +1,7 @@
 import { inject, Service } from '@angular/core';
 import {
   AgentToolStep,
+  AgentType,
   Configuration,
   StreamMessageRequest,
 } from '../../../api';
@@ -99,11 +100,16 @@ export function parseChatStreamEvent(line: string): ChatStreamEvent | null {
     record['type'] === 'done' &&
     typeof record['conversation_id'] === 'string' &&
     typeof record['verification_status'] === 'string'
-  )
+  ) {
+    const agentType = record['agent_type'];
     return {
       type: 'done',
       conversation_id: record['conversation_id'],
       verification_status: record['verification_status'],
+      ...((agentType === AgentType.Langchain ||
+        agentType === AgentType.Langgraph) && {
+        agent_type: agentType,
+      }),
       ...(typeof record['user_message_id'] === 'string' && {
         user_message_id: record['user_message_id'],
       }),
@@ -114,6 +120,7 @@ export function parseChatStreamEvent(line: string): ChatStreamEvent | null {
         assistant_created_at: record['assistant_created_at'],
       }),
     };
+  }
   if (record['type'] === 'citations' && Array.isArray(record['references'])) {
     const references = record['references'].filter(isChatCitation);
     return { type: 'citations', references };

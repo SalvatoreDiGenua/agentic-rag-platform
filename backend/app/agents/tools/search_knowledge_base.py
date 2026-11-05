@@ -1,6 +1,8 @@
-from langchain.tools import tool, ToolRuntime
-from pydantic import BaseModel
 from typing import Literal
+
+from langchain.tools import ToolRuntime, tool
+from pydantic import BaseModel
+
 from ...models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ...models.types import NonEmptyString
 from ...services.chunk_utils import deduplicate_chunks, looks_truncated
@@ -85,7 +87,14 @@ def search_knowledge_base(
     depth_search: SearchKnowledgeBaseSearchMode,
     runtime: ToolRuntime[KnowledgeBaseContext],
 ) -> SearchKnowledgeBaseResponse:
-    context = runtime.context
+    return retrieve_chunks(query, depth_search, runtime.context)
+
+
+def retrieve_chunks(
+    query: str,
+    depth_search: SearchKnowledgeBaseSearchMode,
+    context: KnowledgeBaseContext,
+) -> SearchKnowledgeBaseResponse:
     context.search_attempted = True
     if context.grounding_checks:
         return (

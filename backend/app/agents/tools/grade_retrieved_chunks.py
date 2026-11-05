@@ -1,6 +1,7 @@
-from langchain.tools import tool, ToolRuntime
+from langchain.tools import ToolRuntime, tool
 from loguru import logger
 from pydantic import BaseModel, Field
+
 from ...models.types import NonEmptyString
 from ..context import KnowledgeBaseContext, ignored_ids_note
 
@@ -68,7 +69,12 @@ def grade_retrieved_chunks(
     runtime: ToolRuntime[KnowledgeBaseContext],
     chunk_ids: list[str] | None = None,
 ) -> str:
-    context = runtime.context
+    return grade_retrieval(question, runtime.context, chunk_ids)
+
+
+def grade_retrieval(
+    question: str, context: KnowledgeBaseContext, chunk_ids: list[str] | None = None
+) -> str:
     chunks, invalid_ids = context.resolve(chunk_ids)
     # The model may give only a subset of IDs; always include ALL pending
     # results so it cannot skip grading unrelated relaxed-search matches.

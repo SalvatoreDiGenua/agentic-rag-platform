@@ -3,13 +3,23 @@ from typing import Literal
 from uuid import UUID
 from pydantic import BaseModel, Field
 from ..models.document import DocumentRetrievedChunks
+from .agent_settings import AgentType
 from .types import NonEmptyString
 
 MessageRole = Literal["user", "assistant"]
 VerificationStatus = Literal[
-    "verified", "partial_verified", "not_required", "failed", "grounding_failed",
-    "insufficient_evidence", "execution_limit_reached", "unavailable", "missing",
-    "missing_evidence", "final_mismatch", "empty_response",
+    "verified",
+    "partial_verified",
+    "not_required",
+    "failed",
+    "grounding_failed",
+    "insufficient_evidence",
+    "execution_limit_reached",
+    "unavailable",
+    "missing",
+    "missing_evidence",
+    "final_mismatch",
+    "empty_response",
 ]
 
 
@@ -30,6 +40,7 @@ class ConversationMessage(BaseModel):
     tool_activity: list[AgentToolStep] = Field(default_factory=list)
     created_at: datetime | None
     verification_status: VerificationStatus | None = None
+    agent_type: AgentType | None = None
 
 
 type ConversationMessages = list[ConversationMessage]

@@ -1,10 +1,10 @@
-from collections.abc import Iterator, Sequence
 import json
+from collections.abc import Iterator, Mapping, Sequence
+from typing import Literal
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
 from ..models.conversation import AgentToolStep
-
 
 _PUBLIC_ARGUMENTS = {
     "list_documents": (),
@@ -30,20 +30,46 @@ def _preview(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + "\n[… anteprima abbreviata]"
 
 
-def _result(name: str, message: ToolMessage) -> str:
-    if message.status == "error":
-        return "Il tool ha restituito un errore."
-    if name == "check_answer_grounding":
+def start_tool_step(
+    name: str, call_id: str, arguments: Mapping[str, object]
+) -> AgentToolStep:
+    public = {
+        key: arguments[key]
+        for key in _PUBLIC_ARGUMENTS.get(name, ())
+        if key in arguments
+    }
+    return AgentToolStep(
+        call_id=call_id,
+        name=name,
+        arguments=_preview(json.dumps(public, ensure_ascii=False, indent=2), 2000),
+        status="running",
+        result=None,
+    )
+
+
+def finish_tool_step(
+    step: AgentToolStep, text: str, *, status: Literal["success", "error"] = "success"
+) -> AgentToolStep:
+    if status == "error":
+        result = "Il tool ha restituito un errore."
+    elif step.name == "check_answer_grounding":
         # The grounding tool may quote claims from a rejected draft.
-        return next(
-            (label for prefix, label in _GROUNDING_VERDICTS.items() if message.text.startswith(prefix)),
+        result = next(
+            (
+                label
+                for prefix, label in _GROUNDING_VERDICTS.items()
+                if text.startswith(prefix)
+            ),
             "Controllo di grounding completato.",
         )
-    return _preview(message.text, 8000)
+    else:
+        result = _preview(text, 8000)
+    return step.model_copy(update={"status": status, "result": result})
 
 
 def collect_tool_updates(
-    messages: Sequence[BaseMessage], steps: dict[str, AgentToolStep],
+    messages: Sequence[BaseMessage],
+    steps: dict[str, AgentToolStep],
 ) -> Iterator[AgentToolStep]:
     """Project only public tool activity from a graph snapshot."""
     for message in messages:
@@ -52,27 +78,13 @@ def collect_tool_updates(
                 call_id = call["id"]
                 if not call_id or call_id in steps:
                     continue
-                args = {
-                    key: call["args"][key]
-                    for key in _PUBLIC_ARGUMENTS.get(call["name"], ())
-                    if key in call["args"]
-                }
-                step = AgentToolStep(
-                    call_id=call_id,
-                    name=call["name"],
-                    arguments=_preview(json.dumps(args, ensure_ascii=False, indent=2), 2000),
-                    status="running",
-                    result=None,
-                )
+                step = start_tool_step(call["name"], call_id, call["args"])
                 steps[call_id] = step
                 yield step
         elif isinstance(message, ToolMessage):
             step = steps.get(message.tool_call_id)
             if step is None or step.status != "running":
                 continue
-            finished = step.model_copy(update={
-                "status": message.status,
-                "result": _result(step.name, message),
-            })
+            finished = finish_tool_step(step, message.text, status=message.status)
             steps[step.call_id] = finished
             yield finished

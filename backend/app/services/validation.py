@@ -47,7 +47,7 @@ dalle chiamate che consumano quel valore.
 Considera soltanto i passaggi effettivamente inclusi nella richiesta di verifica."""
 
 
-def _format_numbered(chunks: DocumentRetrievedChunks) -> str:
+def format_numbered_passages(chunks: DocumentRetrievedChunks) -> str:
     return "\n\n".join(
         f"[{number}] (da: {chunk.document_name})\n{chunk.text}"
         for number, chunk in enumerate(chunks, start=1)
@@ -92,7 +92,7 @@ class ValidationService:
                 ("system", GRADER_SYSTEM_PROMPT),
                 (
                     "human",
-                    f"Domanda:\n{question}\n\nPassaggi:\n{_format_numbered(chunks)}",
+                    f"Domanda:\n{question}\n\nPassaggi:\n{format_numbered_passages(chunks)}",
                 ),
             ]
         )
@@ -116,7 +116,7 @@ class ValidationService:
                 ("system", GROUNDING_SYSTEM_PROMPT),
                 (
                     "human",
-                    f"Bozza di risposta:\n{answer}\n\nPassaggi:\n{_format_numbered(chunks)}",
+                    f"Bozza di risposta:\n{answer}\n\nPassaggi:\n{format_numbered_passages(chunks)}",
                 ),
             ],
             **options,

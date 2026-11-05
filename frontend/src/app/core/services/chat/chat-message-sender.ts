@@ -2,7 +2,7 @@ import { inject, Service, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AgentToolStep, ConversationsService } from '../../../api';
-import { ChatCitation, ChatMessage } from '../../models/chat';
+import { ChatCitation, ChatMessage, ChatStreamEvent } from '../../models/chat';
 import { ChatStreamService } from './chat-stream';
 import { ChatHistoryStore } from '../../../shared/services/chat-history-store';
 import { getApiErrorMessage } from '../api-error/api-error-message';
@@ -192,9 +192,7 @@ export class ChatMessageSender {
         let assistantText = '';
         let citations: ChatCitation[] = [];
         const toolActivity = new Map<string, AgentToolStep>();
-        let assistantPersistedId: string | undefined;
-        let assistantCreatedAt: string | undefined;
-        let verificationStatus: string | undefined;
+        let completion: Extract<ChatStreamEvent, { type: 'done' }> | undefined;
 
         try {
           for await (const event of this.stream.streamChat(
@@ -216,9 +214,7 @@ export class ChatMessageSender {
             } else if (event.type === 'error') {
               throw new Error(event.message);
             } else if (event.type === 'done') {
-              verificationStatus = event.verification_status;
-              assistantPersistedId = event.assistant_message_id;
-              assistantCreatedAt = event.assistant_created_at;
+              completion = event;
               this.patch(worker, turn.userId, {
                 persistedId: event.user_message_id,
               });
@@ -227,17 +223,18 @@ export class ChatMessageSender {
 
           // Il backend deve confermare la fine: un'interruzione non è un successo.
           if (controller.signal.aborted) throw new Error('Invio annullato.');
-          if (verificationStatus === undefined) {
+          if (!completion) {
             throw new Error('Stream terminato senza conferma.');
           }
 
           this.patch(worker, turn.assistantId, {
             content: assistantText,
             status: 'complete',
-            time: assistantCreatedAt ?? new Date().toISOString(),
+            time: completion.assistant_created_at ?? new Date().toISOString(),
             citations,
-            persistedId: assistantPersistedId,
-            verificationStatus,
+            persistedId: completion.assistant_message_id,
+            verificationStatus: completion.verification_status,
+            agentType: completion.agent_type,
           });
           this.history.refresh();
         } catch (error: unknown) {

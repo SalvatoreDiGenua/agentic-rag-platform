@@ -2,6 +2,7 @@ from collections.abc import Generator
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 from langchain_core.runnables import Runnable, RunnableConfig
+from .agent_settings import AgentType
 
 C = TypeVar("C")
 
@@ -10,6 +11,7 @@ C = TypeVar("C")
 class AgentRuntime(Generic[C]):
     agent: Runnable[Any, Any]
     context: C
+    agent_type: AgentType = AgentType.LANGCHAIN
 
     def invoke(
         self,
@@ -31,5 +33,8 @@ class AgentRuntime(Generic[C]):
         **kwargs: Any,
     ) -> Generator[Any, None, None]:
         yield from self.agent.stream(
-            input, config=config, context=self.context, **kwargs,
+            input,
+            config=config,
+            context=self.context,
+            **kwargs,
         )

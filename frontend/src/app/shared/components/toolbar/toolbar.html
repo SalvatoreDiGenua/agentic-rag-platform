@@ -27,10 +27,9 @@
     <button
       type="button"
       class="account-trigger h-12 w-12 relative flex shrink-0 items-center justify-center rounded-full"
-      [class.account-trigger--open]="accountTrigger.menuOpen"
-      [matMenuTriggerFor]="accountMenu"
-      #accountTrigger="matMenuTrigger"
-      aria-label="Apri il menu del tuo account"
+      aria-haspopup="dialog"
+      aria-label="Apri il pannello di amministrazione"
+      (click)="openAdministration()"
     >
       <app-avatar [username]="auth.user()?.id ?? ''" />
       <span
@@ -39,45 +38,4 @@
       ></span>
     </button>
   </div>
-
-  <!-- MatMenu mantiene il popup ancorato al trigger e gestisce focus, Escape e click esterno. -->
-  <mat-menu
-    #accountMenu="matMenu"
-    class="account-menu"
-    xPosition="before"
-    yPosition="below"
-    [overlapTrigger]="false"
-    aria-label="Dettagli e azioni dell'account"
-  >
-    <div class="px-5 pb-4 pt-5">
-      <div class="min-w-0 gap-3 flex items-center">
-        <app-avatar [username]="auth.user()?.id ?? ''" />
-        <div class="min-w-0 flex-1">
-          <p class="text-xs font-medium text-muted">Account connesso</p>
-          <p
-            class="mt-1 text-sm font-bold truncate text-foreground"
-            [title]="auth.user()?.id ?? ''"
-          >
-            {{ auth.user()?.id ?? 'Utente' }}
-          </p>
-        </div>
-      </div>
-    </div>
-
-    <div class="mx-5 border-t border-border" role="separator"></div>
-
-    <button
-      mat-menu-item
-      type="button"
-      [disabled]="auth.isLoggingOut()"
-      (click)="logout()"
-    >
-      <mat-icon fontIcon="logout" aria-hidden="true" />
-      <span>Esci</span>
-    </button>
-
-    <div class="px-5 py-3 border-t border-border text-[11px] text-muted">
-      Agentic RAG · Area personale
-    </div>
-  </mat-menu>
 </mat-toolbar>

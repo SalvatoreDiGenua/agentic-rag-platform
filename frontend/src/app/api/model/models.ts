@@ -1,4 +1,6 @@
+export * from './agentSettings';
 export * from './agentToolStep';
+export * from './agentType';
 export * from './authUserResponse';
 export * from './chatResponse';
 export * from './claimEvidence';
