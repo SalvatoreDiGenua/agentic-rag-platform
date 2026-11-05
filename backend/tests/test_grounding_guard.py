@@ -1,6 +1,6 @@
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from app.agents.conversational_rag import build_conversation_agent
+from app.agents.langchaing_rag import build_langchain_conversation_agent
 from app.agents.middleware.grounding_guard import (
     GUARD_SOURCE,
     evaluate_final_answer,
@@ -16,10 +16,14 @@ from tests.helpers import (
     tool_call_message,
 )
 
-SEARCH = tool_call_message("search_knowledge_base", {"query": "preavviso", "depth_search": "normal"}, "s1")
+SEARCH = tool_call_message(
+    "search_knowledge_base", {"query": "preavviso", "depth_search": "normal"}, "s1"
+)
 GRADED_SEARCH = [
     SEARCH,
-    tool_call_message("grade_retrieved_chunks", {"question": "Qual è il preavviso?"}, "grade1"),
+    tool_call_message(
+        "grade_retrieved_chunks", {"question": "Qual è il preavviso?"}, "grade1"
+    ),
 ]
 
 
@@ -29,13 +33,16 @@ def _check(draft: str, call_id: str = "g1") -> AIMessage:
 
 def _run(script, context, question="Qual è il preavviso?"):
     model = ScriptedChatModel(responses=script)
-    agent = build_conversation_agent(model)
+    agent = build_langchain_conversation_agent(model)
     result = agent.invoke({"messages": [HumanMessage(question)]}, context=context)
     return result, model
 
 
 def _context(**kwargs):
-    return make_context(FakeRetrievalService([make_chunk("Il preavviso è di trenta giorni.", 0.9)]), **kwargs)
+    return make_context(
+        FakeRetrievalService([make_chunk("Il preavviso è di trenta giorni.", 0.9)]),
+        **kwargs,
+    )
 
 
 def _guards(result):
@@ -51,7 +58,12 @@ def _final(result) -> str:
 
 def test_answer_without_any_check_is_sent_back_and_then_verified():
     result, model = _run(
-        [*GRADED_SEARCH, AIMessage(content="Trenta giorni."), _check("Trenta giorni."), AIMessage(content="Trenta giorni.")],
+        [
+            *GRADED_SEARCH,
+            AIMessage(content="Trenta giorni."),
+            _check("Trenta giorni."),
+            AIMessage(content="Trenta giorni."),
+        ],
         _context(),
     )
 
@@ -63,7 +75,9 @@ def test_answer_without_any_check_is_sent_back_and_then_verified():
 
 
 def test_rewrite_after_failed_check_must_be_rechecked():
-    failing = make_validation_service(verdict=GroundingVerdict(grounded=False, unsupported_claims=["(2008)"]))
+    failing = make_validation_service(
+        verdict=GroundingVerdict(grounded=False, unsupported_claims=["(2008)"])
+    )
     result, _ = _run(
         [
             *GRADED_SEARCH,
@@ -84,7 +98,9 @@ def test_final_answer_that_differs_from_verified_draft_is_restored_without_new_m
         [
             *GRADED_SEARCH,
             _check("Trenta giorni."),
-            AIMessage(content="Trenta giorni, più una penale del dieci per cento e il foro di Napoli."),
+            AIMessage(
+                content="Trenta giorni, più una penale del dieci per cento e il foro di Napoli."
+            ),
         ],
         _context(),
     )
@@ -96,7 +112,11 @@ def test_final_answer_that_differs_from_verified_draft_is_restored_without_new_m
 
 def test_guard_retries_only_once_when_the_model_insists():
     result, model = _run(
-        [*GRADED_SEARCH, AIMessage(content="Prima risposta."), AIMessage(content="Seconda risposta.")],
+        [
+            *GRADED_SEARCH,
+            AIMessage(content="Prima risposta."),
+            AIMessage(content="Seconda risposta."),
+        ],
         _context(),
     )
 
@@ -120,7 +140,11 @@ def test_verified_answer_passes_without_interruptions():
 def test_even_small_additions_are_not_returned_unverified():
     draft = "Il preavviso è di trenta giorni lavorativi come previsto dal contratto sottoscritto dalle parti."
     result, model = _run(
-        [*GRADED_SEARCH, _check(draft), AIMessage(content=draft + " Fonte: manuale.pdf")],
+        [
+            *GRADED_SEARCH,
+            _check(draft),
+            AIMessage(content=draft + " Fonte: manuale.pdf"),
+        ],
         _context(),
     )
     assert _guards(result) == []
@@ -130,8 +154,11 @@ def test_even_small_additions_are_not_returned_unverified():
 
 def test_negative_grounding_returns_the_latest_submitted_draft():
     from app.models.validation import GroundingVerdict
+
     bad_judge = make_validation_service(
-        verdict=GroundingVerdict(grounded=False, unsupported_claims=["una penale inesistente"])
+        verdict=GroundingVerdict(
+            grounded=False, unsupported_claims=["una penale inesistente"]
+        )
     )
     result, model = _run(
         [
@@ -149,7 +176,9 @@ def test_negative_grounding_returns_the_latest_submitted_draft():
 
 
 def test_no_guard_when_nothing_was_retrieved():
-    result, _ = _run([AIMessage(content="Ciao! Come posso aiutarti?")], _context(), question="ciao")
+    result, _ = _run(
+        [AIMessage(content="Ciao! Come posso aiutarti?")], _context(), question="ciao"
+    )
     assert _guards(result) == []
 
 
@@ -183,7 +212,12 @@ def test_no_retry_when_the_automatic_check_is_unavailable():
 
 def test_language_reminder_ignores_the_guard_message():
     result, model = _run(
-        [*GRADED_SEARCH, AIMessage(content="Thirty days."), _check("Thirty days."), AIMessage(content="Thirty days.")],
+        [
+            *GRADED_SEARCH,
+            AIMessage(content="Thirty days."),
+            _check("Thirty days."),
+            AIMessage(content="Thirty days."),
+        ],
         _context(),
         question="What is the notice period?",
     )
@@ -198,19 +232,48 @@ def test_language_reminder_ignores_the_guard_message():
 
 
 def _messages(check_content: str | None, draft: str = "bozza di prova"):
-    messages = [HumanMessage("q"), tool_call_message("check_answer_grounding", {"draft_answer": draft}, "g1")]
+    messages = [
+        HumanMessage("q"),
+        tool_call_message("check_answer_grounding", {"draft_answer": draft}, "g1"),
+    ]
     if check_content is not None:
-        messages.append(ToolMessage(content=check_content, tool_call_id="g1", name="check_answer_grounding"))
+        messages.append(
+            ToolMessage(
+                content=check_content, tool_call_id="g1", name="check_answer_grounding"
+            )
+        )
     return messages
 
 
 def test_evaluate_final_answer_cases():
     assert evaluate_final_answer([HumanMessage("q")], "risposta") == "missing"
-    assert evaluate_final_answer(_messages("Bozza VERIFICATA: ok"), "bozza di prova") == "ok"
-    assert evaluate_final_answer(_messages("Bozza NON verificata. ..."), "bozza di prova") == "failed"
-    assert evaluate_final_answer(_messages("Nessun chunk con cui confrontare la bozza"), "bozza di prova") == "missing"
-    assert evaluate_final_answer(_messages("Bozza VERIFICATA: ok"), "tutt altro testo completamente diverso") == "changed"
-    assert evaluate_final_answer(_messages("La verifica automatica non è disponibile in questo momento."), "x") == "unavailable"
+    assert (
+        evaluate_final_answer(_messages("Bozza VERIFICATA: ok"), "bozza di prova")
+        == "ok"
+    )
+    assert (
+        evaluate_final_answer(_messages("Bozza NON verificata. ..."), "bozza di prova")
+        == "failed"
+    )
+    assert (
+        evaluate_final_answer(
+            _messages("Nessun chunk con cui confrontare la bozza"), "bozza di prova"
+        )
+        == "missing"
+    )
+    assert (
+        evaluate_final_answer(
+            _messages("Bozza VERIFICATA: ok"), "tutt altro testo completamente diverso"
+        )
+        == "changed"
+    )
+    assert (
+        evaluate_final_answer(
+            _messages("La verifica automatica non è disponibile in questo momento."),
+            "x",
+        )
+        == "unavailable"
+    )
 
 
 # ---------- regressione sul log reale: pagina letta + refuso + limite ----------
@@ -228,19 +291,30 @@ def test_real_log_scenario_page_read_is_visible_to_the_verifier():
     from tests.helpers import page_details
 
     page_id = uuid4()
-    truncated_chunk = make_chunk("Abstract. La catena più lunga è la prova... nodes that are not cooperating to", 0.65, page_id=page_id)
+    truncated_chunk = make_chunk(
+        "Abstract. La catena più lunga è la prova... nodes that are not cooperating to",
+        0.65,
+        page_id=page_id,
+    )
     full_page = "Abstract. ... The network itself requires minimal structure. Messages are broadcast on a best effort basis."
-    retrieval = FakeRetrievalService([truncated_chunk], pages={page_id: page_details(page_id, full_page)})
+    retrieval = FakeRetrievalService(
+        [truncated_chunk], pages={page_id: page_details(page_id, full_page)}
+    )
 
     def checker(messages):
         ok = "minimal structure" in messages[1][1]
-        return GroundingVerdict(grounded=ok, unsupported_claims=[] if ok else ["struttura della rete"])
+        return GroundingVerdict(
+            grounded=ok, unsupported_claims=[] if ok else ["struttura della rete"]
+        )
 
     from app.models.validation import RelevanceGrade
+
     validation = ValidationService(
-        RunnableLambda(lambda _: RelevanceGrade(
-            relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
-        )),
+        RunnableLambda(
+            lambda _: RelevanceGrade(
+                relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
+            )
+        ),
         RunnableLambda(checker),
     )
     context = make_context(retrieval, validation)
@@ -249,7 +323,11 @@ def test_real_log_scenario_page_read_is_visible_to_the_verifier():
         [
             *GRADED_SEARCH,
             tool_call_message("read_page", {"page_id": str(page_id)}, "r1"),
-            tool_call_message("check_answer_grounding", {"draft_answer": draft, "chunk_ids": [str(truncated_chunk.chunk_id)]}, "g1"),
+            tool_call_message(
+                "check_answer_grounding",
+                {"draft_answer": draft, "chunk_ids": [str(truncated_chunk.chunk_id)]},
+                "g1",
+            ),
             AIMessage(content=draft),
         ],
         context,
@@ -261,14 +339,27 @@ def test_real_log_scenario_page_read_is_visible_to_the_verifier():
 
 
 def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
-    failing = make_validation_service(verdict=GroundingVerdict(grounded=False, unsupported_claims=["x"]))
+    failing = make_validation_service(
+        verdict=GroundingVerdict(grounded=False, unsupported_claims=["x"])
+    )
     context = _context(validation=failing)
     checks = [_check(f"bozza {i}", f"g{i}") for i in range(4)]
 
-    result, model = _run([*GRADED_SEARCH, *checks, AIMessage(content="risposta")], context)
+    result, model = _run(
+        [*GRADED_SEARCH, *checks, AIMessage(content="risposta")], context
+    )
 
     outputs = [m.content for m in result["messages"] if isinstance(m, ToolMessage)]
-    assert len([m for m in result["messages"] if isinstance(m, ToolMessage) and m.name == "check_answer_grounding"]) == 2
+    assert (
+        len(
+            [
+                m
+                for m in result["messages"]
+                if isinstance(m, ToolMessage) and m.name == "check_answer_grounding"
+            ]
+        )
+        == 2
+    )
     assert outputs[-1].startswith("Bozza NON verificata")
     assert context.verification_status == "grounding_failed"
     assert len(model.seen_calls) == 4  # includes mandatory relevance grade
@@ -278,4 +369,7 @@ def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
 def test_guard_rejects_modified_numbers_even_when_word_overlap_is_high():
     draft = "La durata del preavviso contrattuale è di trenta giorni lavorativi."
     changed = "La durata del preavviso contrattuale è di sessanta giorni lavorativi."
-    assert evaluate_final_answer(_messages("Bozza VERIFICATA: ok", draft), changed) == "changed"
+    assert (
+        evaluate_final_answer(_messages("Bozza VERIFICATA: ok", draft), changed)
+        == "changed"
+    )

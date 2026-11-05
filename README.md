@@ -116,7 +116,7 @@ richiesta API, compresi i dati del multipart.
   [Retrieval](backend/app/services/retrieval.py)
 - L’agente LangChain usa gli strumenti di ricerca e lettura delle pagine,
   valuta i passaggi e verifica la risposta rispetto alle fonti.
-  [Agente conversazionale](backend/app/agents/conversational_rag.py)
+  [Agente LangChain](backend/app/agents/langchaing_rag.py)
 - Le API di documenti, retrieval e conversazioni richiedono una sessione con
   cookie firmato e HttpOnly. [Route FastAPI](backend/app/api/)
 

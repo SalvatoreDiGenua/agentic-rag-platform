@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 
-from app.agents.conversational_rag import build_conversation_agent
+from app.agents.langchaing_rag import build_langchain_conversation_agent
 from app.agents.langgraph_rag import build_langgraph_conversation_agent
 from app.api import conversations
 from app.dependencies.conversation import get_conversation_service
@@ -41,7 +41,7 @@ def test_ndjson_stream_contains_tool_activity_before_the_final_answer_and_verdic
         ]
     )
     service = Service(
-        repository, AgentRuntime(build_conversation_agent(model), context)
+        repository, AgentRuntime(build_langchain_conversation_agent(model), context)
     )
     api = FastAPI()
     api.include_router(conversations.router, prefix="/conversations")

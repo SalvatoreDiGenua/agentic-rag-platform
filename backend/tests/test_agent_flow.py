@@ -3,7 +3,7 @@
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from app.agents.conversational_rag import build_conversation_agent
+from app.agents.langchaing_rag import build_langchain_conversation_agent
 from app.models.validation import RelevanceGrade
 from tests.helpers import (
     FakeRetrievalService,
@@ -16,7 +16,7 @@ from tests.helpers import (
 
 
 def _run(script, context, question="Qual è il preavviso?"):
-    agent = build_conversation_agent(ScriptedChatModel(responses=script))
+    agent = build_langchain_conversation_agent(ScriptedChatModel(responses=script))
     return agent.invoke({"messages": [HumanMessage(question)]}, context=context)
 
 
@@ -141,7 +141,7 @@ def test_search_tool_call_limit_blocks_extra_searches_but_run_continues():
 
 
 def test_same_compiled_agent_keeps_requests_isolated():
-    agent = build_conversation_agent(
+    agent = build_langchain_conversation_agent(
         ScriptedChatModel(
             responses=[
                 tool_call_message(
@@ -322,7 +322,7 @@ def test_unix_filesystem_log_auto_recovers_supported_partial_answer():
             ),
         ]
     )
-    agent = build_conversation_agent(scripted)
+    agent = build_langchain_conversation_agent(scripted)
     result = agent.invoke(
         {"messages": [HumanMessage("come funziona il filesystem di unix")]},
         context=context,
@@ -429,7 +429,7 @@ def test_two_failed_grounding_checks_end_agent_without_more_model_calls():
             ),
         ]
     )
-    result = build_conversation_agent(scripted).invoke(
+    result = build_langchain_conversation_agent(scripted).invoke(
         {"messages": [HumanMessage("domanda")]},
         context=context,
     )
@@ -465,7 +465,7 @@ def test_two_premature_grounding_calls_leave_budget_for_the_graded_draft():
             tool_call_message("check_answer_grounding", {"draft_answer": draft}, "c3"),
         ]
     )
-    result = build_conversation_agent(scripted).invoke(
+    result = build_langchain_conversation_agent(scripted).invoke(
         {"messages": [HumanMessage(question)]}, context=context
     )
 
@@ -488,7 +488,7 @@ def test_missing_evidence_ends_without_invoking_model_again():
             ),
         ]
     )
-    result = build_conversation_agent(scripted).invoke(
+    result = build_langchain_conversation_agent(scripted).invoke(
         {"messages": [HumanMessage("domanda non documentata")]}, context=context
     )
 
@@ -520,7 +520,7 @@ def test_grounding_verifier_unavailable_stops_without_false_success():
             ),
         ]
     )
-    result = build_conversation_agent(scripted).invoke(
+    result = build_langchain_conversation_agent(scripted).invoke(
         {"messages": [HumanMessage("Cosa dice il testo?")]}, context=context
     )
 
@@ -617,7 +617,7 @@ def test_last_negative_draft_supported_answer_uses_reserved_third_verification()
             tool_call_message("check_answer_grounding", {"draft_answer": second}, "c2"),
         ]
     )
-    result = build_conversation_agent(model).invoke(
+    result = build_langchain_conversation_agent(model).invoke(
         {"messages": [HumanMessage("come funziona il filesystem di unix")]},
         context=context,
     )
@@ -679,7 +679,7 @@ def test_negative_reserved_third_verification_cannot_return_proposed_answer():
             ),
         ]
     )
-    result = build_conversation_agent(model).invoke(
+    result = build_langchain_conversation_agent(model).invoke(
         {"messages": [HumanMessage("Come funziona Unix?")]}, context=context
     )
 

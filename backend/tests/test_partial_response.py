@@ -1,6 +1,9 @@
 from langchain_core.messages import AIMessage, HumanMessage
 
-from app.agents.conversational_rag import build_conversation_agent, MAX_MODEL_CALLS_PER_RUN
+from app.agents.langchaing_rag import (
+    MAX_MODEL_CALLS_PER_RUN,
+    build_langchain_conversation_agent,
+)
 from app.agents.partial_response import best_effort_document_response
 from tests.helpers import make_context, make_chunk, ScriptedChatModel, tool_call_message
 
@@ -12,11 +15,16 @@ def test_runaway_tools_end_with_a_synthesis_of_graded_evidence():
     context.register([chunk, pending])
     context.require_grading([pending])
     answer = "I documenti descrivono i sistemi operativi."
-    model = ScriptedChatModel(responses=[
-        *[tool_call_message("list_documents", {}, f"loop{i}") for i in range(MAX_MODEL_CALLS_PER_RUN)],
-        AIMessage(content=answer),
-    ])
-    result = build_conversation_agent(model).invoke(
+    model = ScriptedChatModel(
+        responses=[
+            *[
+                tool_call_message("list_documents", {}, f"loop{i}")
+                for i in range(MAX_MODEL_CALLS_PER_RUN)
+            ],
+            AIMessage(content=answer),
+        ]
+    )
+    result = build_langchain_conversation_agent(model).invoke(
         {"messages": [HumanMessage("Fornisci una panoramica degli argomenti")]},
         context=context,
     )
@@ -33,7 +41,9 @@ def test_runaway_tools_end_with_a_synthesis_of_graded_evidence():
 
 def test_missing_draft_never_returns_document_excerpts():
     context = make_context()
-    good, rejected, pending = [make_chunk(text) for text in ("utile", "scartato", "non valutato")]
+    good, rejected, pending = [
+        make_chunk(text) for text in ("utile", "scartato", "non valutato")
+    ]
     context.register([good, rejected, pending])
     context.rejected_chunk_ids.add(rejected.chunk_id)
     context.require_grading([pending])
@@ -45,4 +55,6 @@ def test_missing_draft_never_returns_document_excerpts():
 
 
 def test_partial_response_without_evidence_explains_missing_information():
-    assert "Non ho trovato passaggi sufficienti" in best_effort_document_response(make_context())
+    assert "Non ho trovato passaggi sufficienti" in best_effort_document_response(
+        make_context()
+    )

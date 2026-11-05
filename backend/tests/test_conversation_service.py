@@ -14,7 +14,9 @@ class FakeConversationRepository:
         self.messages = list(history or [])
 
     def add_message(self, conversation_id, message):
-        saved = message.model_copy(update={"id": uuid4(), "created_at": datetime.now(timezone.utc)})
+        saved = message.model_copy(
+            update={"id": uuid4(), "created_at": datetime.now(timezone.utc)}
+        )
         self.messages.append(saved)
         return saved
 
@@ -34,27 +36,37 @@ class FakeAgent:
 
 def _message(role, content, conversation_id):
     return ConversationMessage(
-        id=uuid4(), conversation_id=conversation_id, role=role, content=content,
-        resources=[], created_at=datetime.now(timezone.utc),
+        id=uuid4(),
+        conversation_id=conversation_id,
+        role=role,
+        content=content,
+        resources=[],
+        created_at=datetime.now(timezone.utc),
     )
 
 
 def test_tool_activity_is_yielded_before_completion_and_saved_with_the_answer():
-    from app.agents.conversational_rag import build_conversation_agent
+    from app.agents.langchaing_rag import build_langchain_conversation_agent
 
     repository = FakeConversationRepository()
-    model = ScriptedChatModel(responses=[
-        tool_call_message("list_documents", {}, "list-1"),
-        AIMessage(content="Risposta finale"),
-    ])
+    model = ScriptedChatModel(
+        responses=[
+            tool_call_message("list_documents", {}, "list-1"),
+            AIMessage(content="Risposta finale"),
+        ]
+    )
     service = ConversationService(
         repository=repository,
-        agent=AgentRuntime(build_conversation_agent(model), make_context()),
+        agent=AgentRuntime(build_langchain_conversation_agent(model), make_context()),
     )
 
     stream = service.stream_message_with_agent(uuid4(), "Quali documenti ci sono?")
     started = next(stream)
-    assert (started.call_id, started.name, started.status) == ("list-1", "list_documents", "running")
+    assert (started.call_id, started.name, started.status) == (
+        "list-1",
+        "list_documents",
+        "running",
+    )
     finished = next(stream)
     assert finished.call_id == started.call_id
     assert finished.status == "success"
@@ -68,11 +80,17 @@ def test_tool_activity_is_yielded_before_completion_and_saved_with_the_answer():
 def test_grounding_activity_keeps_the_verdict_and_excludes_the_draft():
     conversation_id = uuid4()
     draft = "Bozza privata con affermazioni non verificate"
-    agent = FakeAgent([
-        tool_call_message("check_answer_grounding", {"draft_answer": draft}, "grounding"),
-        ToolMessage(content=f"Bozza NON verificata.\n{draft}", tool_call_id="grounding"),
-        AIMessage(content="Risposta finale"),
-    ])
+    agent = FakeAgent(
+        [
+            tool_call_message(
+                "check_answer_grounding", {"draft_answer": draft}, "grounding"
+            ),
+            ToolMessage(
+                content=f"Bozza NON verificata.\n{draft}", tool_call_id="grounding"
+            ),
+            AIMessage(content="Risposta finale"),
+        ]
+    )
     service = ConversationService(
         repository=FakeConversationRepository(),
         agent=AgentRuntime(agent, make_context()),
@@ -90,7 +108,17 @@ def test_rejected_chunks_are_not_saved_as_resources():
     context.rejected_chunk_ids.add(bad.chunk_id)
     agent = FakeAgent(
         [
-            AIMessage(content="", tool_calls=[{"name": "search_knowledge_base", "args": {}, "id": "1", "type": "tool_call"}]),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "search_knowledge_base",
+                        "args": {},
+                        "id": "1",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
             ToolMessage(content="...", tool_call_id="1", artifact=[good, bad]),
             AIMessage(content="Risposta finale"),
         ]
@@ -110,7 +138,9 @@ def test_history_window_keeps_last_messages_and_starts_with_user():
     conversation_id = uuid4()
     history = []
     for i in range(10):  # u0 a0 u1 a1 ... u4 a4
-        history.append(_message("user" if i % 2 == 0 else "assistant", f"m{i}", conversation_id))
+        history.append(
+            _message("user" if i % 2 == 0 else "assistant", f"m{i}", conversation_id)
+        )
     agent = FakeAgent([AIMessage(content="ok")])
     service = ConversationService(
         repository=FakeConversationRepository(history),
@@ -133,15 +163,19 @@ def test_unverified_agent_answer_is_saved_with_status_and_without_sources():
     chunk = make_chunk("Il preavviso è di trenta giorni.", 0.9)
     context = make_context()
     context.register([chunk])
-    agent = FakeAgent([
-        AIMessage(content="La risposta è sessanta giorni."),
-    ])
+    agent = FakeAgent(
+        [
+            AIMessage(content="La risposta è sessanta giorni."),
+        ]
+    )
     service = ConversationService(
         repository=FakeConversationRepository(),
         agent=AgentRuntime(agent=agent, context=context),
     )
 
-    _, assistant = service.add_message_with_agent(conversation_id, "Qual è il preavviso?")
+    _, assistant = service.add_message_with_agent(
+        conversation_id, "Qual è il preavviso?"
+    )
 
     assert assistant.content == "La risposta è sessanta giorni."
     assert assistant.verification_status == "missing"
@@ -150,35 +184,44 @@ def test_unverified_agent_answer_is_saved_with_status_and_without_sources():
 
 def test_successful_grounding_persists_only_verified_retrieved_chunks():
     conversation_id = uuid4()
-    good, noise = make_chunk("Il preavviso è di trenta giorni.", 0.9), make_chunk("Mensa.", 0.5)
+    good, noise = (
+        make_chunk("Il preavviso è di trenta giorni.", 0.9),
+        make_chunk("Mensa.", 0.5),
+    )
     draft = "Il preavviso è di trenta giorni."
     context = make_context()
     context.register([good, noise])
     context.rejected_chunk_ids.add(noise.chunk_id)
     context.mark_verified(draft, [good])
-    agent = FakeAgent([
-        AIMessage(
-            content="",
-            tool_calls=[{
-                "name": "check_answer_grounding",
-                "args": {"draft_answer": draft},
-                "id": "check1",
-                "type": "tool_call",
-            }],
-        ),
-        ToolMessage(
-            content="Bozza VERIFICATA: ogni affermazione è supportata.",
-            tool_call_id="check1",
-            name="check_answer_grounding",
-        ),
-        AIMessage(content=draft),
-    ])
+    agent = FakeAgent(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "check_answer_grounding",
+                        "args": {"draft_answer": draft},
+                        "id": "check1",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            ToolMessage(
+                content="Bozza VERIFICATA: ogni affermazione è supportata.",
+                tool_call_id="check1",
+                name="check_answer_grounding",
+            ),
+            AIMessage(content=draft),
+        ]
+    )
     service = ConversationService(
         repository=FakeConversationRepository(),
         agent=AgentRuntime(agent=agent, context=context),
     )
 
-    _, assistant = service.add_message_with_agent(conversation_id, "Qual è il preavviso?")
+    _, assistant = service.add_message_with_agent(
+        conversation_id, "Qual è il preavviso?"
+    )
 
     assert assistant.content == draft
     assert [chunk.chunk_id for chunk in assistant.resources] == [good.chunk_id]
@@ -194,7 +237,9 @@ def test_empty_search_cannot_return_unsupported_answer():
         agent=AgentRuntime(agent=agent, context=context),
     )
 
-    _, assistant = service.add_message_with_agent(conversation_id, "Qual è il preavviso?")
+    _, assistant = service.add_message_with_agent(
+        conversation_id, "Qual è il preavviso?"
+    )
 
     assert context.verification_status == "insufficient_evidence"
     assert assistant.resources == []
@@ -208,19 +253,26 @@ def test_service_returns_verified_draft_if_model_stops_after_check_tool():
     context.register([chunk])
     context.mark_verified("Unix e un sistema operativo interattivo.", [chunk])
     draft = context.verified_draft
-    agent = FakeAgent([
-        AIMessage(content="", tool_calls=[{
-            "name": "check_answer_grounding",
-            "args": {"draft_answer": draft},
-            "id": "g1",
-            "type": "tool_call",
-        }]),
-        ToolMessage(
-            content="Bozza VERIFICATA: ogni affermazione e supportata.",
-            name="check_answer_grounding",
-            tool_call_id="g1",
-        ),
-    ])
+    agent = FakeAgent(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "check_answer_grounding",
+                        "args": {"draft_answer": draft},
+                        "id": "g1",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            ToolMessage(
+                content="Bozza VERIFICATA: ogni affermazione e supportata.",
+                name="check_answer_grounding",
+                tool_call_id="g1",
+            ),
+        ]
+    )
     service = ConversationService(
         repository=FakeConversationRepository(),
         agent=AgentRuntime(agent=agent, context=context),
@@ -254,18 +306,29 @@ def test_service_uses_verified_draft_when_final_answer_changes():
     context.register([chunk])
     draft = "Unix e multiutente."
     context.mark_verified(draft, [chunk])
-    agent = FakeAgent([
-        AIMessage(content="", tool_calls=[{
-            "name": "check_answer_grounding",
-            "args": {"draft_answer": draft},
-            "id": "g1", "type": "tool_call",
-        }]),
-        ToolMessage(
-            content="Bozza VERIFICATA: ogni affermazione e supportata.",
-            name="check_answer_grounding", tool_call_id="g1",
-        ),
-        AIMessage(content="Unix e multiutente e include funzionalita non documentate."),
-    ])
+    agent = FakeAgent(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "check_answer_grounding",
+                        "args": {"draft_answer": draft},
+                        "id": "g1",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            ToolMessage(
+                content="Bozza VERIFICATA: ogni affermazione e supportata.",
+                name="check_answer_grounding",
+                tool_call_id="g1",
+            ),
+            AIMessage(
+                content="Unix e multiutente e include funzionalita non documentate."
+            ),
+        ]
+    )
     service = ConversationService(
         repository=FakeConversationRepository(),
         agent=AgentRuntime(agent=agent, context=context),
@@ -287,7 +350,10 @@ def test_partial_verified_answer_and_resources_are_saved_without_rewriting():
     context.mark_verified("Unix usa cartelle gerarchiche.", [evidence])
     service = ConversationService(
         repository=FakeConversationRepository(),
-        agent=AgentRuntime(agent=FakeAgent([AIMessage(content="Testo NON verificato")]), context=context),
+        agent=AgentRuntime(
+            agent=FakeAgent([AIMessage(content="Testo NON verificato")]),
+            context=context,
+        ),
     )
 
     _, assistant = service.add_message_with_agent(conversation_id, "filesystem unix")
@@ -306,7 +372,10 @@ def test_negative_grounding_is_not_confused_with_missing_evidence():
     context.mark_verification_failed("grounding_failed")
     service = ConversationService(
         repository=FakeConversationRepository(),
-        agent=AgentRuntime(agent=FakeAgent([AIMessage(content="bozza non verificata")]), context=context),
+        agent=AgentRuntime(
+            agent=FakeAgent([AIMessage(content="bozza non verificata")]),
+            context=context,
+        ),
     )
 
     _, assistant = service.add_message_with_agent(conversation_id, "filesystem unix")

@@ -30,7 +30,7 @@ from .prompts import CONVERSATION_SYSTEM_PROMPT
 from .rag_tools import CONVERSATION_TOOLS, TOOL_RUN_LIMITS
 
 
-def build_conversation_agent(model: BaseChatModel):
+def build_langchain_conversation_agent(model: BaseChatModel):
     """Costruisce (e compila) l'agent. Non dipende dalla richiesta corrente:
     i servizi con stato per richiesta arrivano a runtime tramite il `context`."""
     return create_agent(
@@ -53,9 +53,9 @@ def build_conversation_agent(model: BaseChatModel):
 
 
 @lru_cache
-def get_conversation_agent():
+def get_langchain_conversation_agent():
     """L'agent compilato è uguale per tutte le richieste: si costruisce una volta."""
-    return build_conversation_agent(get_open_ai_model())
+    return build_langchain_conversation_agent(get_open_ai_model())
 
 
 def get_conversation_agent_runtime(
@@ -68,7 +68,7 @@ def get_conversation_agent_runtime(
     agent = (
         get_langgraph_conversation_agent()
         if agent_type == AgentType.LANGGRAPH
-        else get_conversation_agent()
+        else get_langchain_conversation_agent()
     )
     context = KnowledgeBaseContext(
         retrieval_service=retrieval_service,

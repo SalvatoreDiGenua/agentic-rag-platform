@@ -73,7 +73,7 @@ def client(monkeypatch):
     config.get_settings.cache_clear()
     database.get_engine.cache_clear()
 
-    from app.agents import conversational_rag, langgraph_rag
+    from app.agents import langchaing_rag, langgraph_rag
     from app.database.initialize_db import create_tables
     from app.dependencies.embedding import get_embedding_service
     from app.dependencies.reranker import get_reranker_service
@@ -101,9 +101,9 @@ def client(monkeypatch):
             ]
         )
 
-    conversational_rag.get_conversation_agent.cache_clear()
+    langchaing_rag.get_langchain_conversation_agent.cache_clear()
     monkeypatch.setattr(
-        conversational_rag,
+        langchaing_rag,
         "get_open_ai_model",
         lambda: model(
             "preavviso del contratto",
@@ -139,7 +139,7 @@ def client(monkeypatch):
             yield client
     finally:
         app.dependency_overrides.clear()
-        conversational_rag.get_conversation_agent.cache_clear()
+        langchaing_rag.get_langchain_conversation_agent.cache_clear()
         langgraph_rag.get_langgraph_conversation_agent.cache_clear()
         with Session(engine) as session:
             session.execute(text("DELETE FROM conversations"))
