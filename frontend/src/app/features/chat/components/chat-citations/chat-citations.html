@@ -5,10 +5,7 @@
     aria-label="Apri il dettaglio delle citazioni"
     (click)="openDetails()"
   >
-    @for (
-      citation of visibleCitations();
-      track citation.document_id + citation.page_number + citation.filename
-    ) {
+    @for (citation of visibleCitations(); track $index) {
       <span
         class="-mr-1.5 size-8 font-bold tracking-tight text-on-primary shadow-sm flex shrink-0 items-center justify-center rounded-full border-2 border-[var(--sys-surface)] bg-primary text-[10px] uppercase"
         [matTooltip]="citation.filename"

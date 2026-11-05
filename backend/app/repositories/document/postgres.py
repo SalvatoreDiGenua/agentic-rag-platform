@@ -1,6 +1,13 @@
 from uuid import UUID
-from sqlalchemy import func, select
-from ...database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
+
+from sqlalchemy import func, literal, select
+from sqlalchemy.orm import Session
+
+from ...database.document import (
+    DocumentChunkModel,
+    DocumentModel,
+    DocumentPageModel,
+)
 from ...models.document import (
     Document,
     DocumentChunk,
@@ -16,7 +23,6 @@ from ...models.document import (
     DocumentVectors,
 )
 from .repository import DocumentRepository
-from sqlalchemy.orm import Session
 
 
 class PostgresDocumentRepository(DocumentRepository):
@@ -46,6 +52,33 @@ class PostgresDocumentRepository(DocumentRepository):
         )
 
         try:
+            pages = {
+                page.id: page
+                for page in document_pages
+                if page.document_id == document.id
+            }
+            parents: list[DocumentChunkModel] = []
+            leaves: list[DocumentChunkModel] = []
+            for chunk in document_chunks:
+                model = self._chunk_model(chunk, pages)
+                if chunk.embedding is None:
+                    if chunk.id is None or chunk.parent_id is not None:
+                        raise ValueError(
+                            "A parent chunk must have its own ID and no parent."
+                        )
+                    parents.append(model)
+                else:
+                    leaves.append(model)
+
+            parent_ids = {parent.id for parent in parents}
+            if any(
+                leaf.parent_id is not None and leaf.parent_id not in parent_ids
+                for leaf in leaves
+            ):
+                raise ValueError(
+                    "The parent and chunk must belong to the uploaded document."
+                )
+
             self.session.add(document_model)
             self.session.add_all(
                 DocumentPageModel(
@@ -56,16 +89,10 @@ class PostgresDocumentRepository(DocumentRepository):
                 )
                 for page in document_pages
             )
-            self.session.add_all(
-                DocumentChunkModel(
-                    id=chunk.id,
-                    page_id=chunk.page_id,
-                    chunk_index=chunk.chunk_index,
-                    text=chunk.text,
-                    embedding=chunk.embedding,
-                )
-                for chunk in document_chunks
-            )
+            if parents:
+                self.session.add_all(parents)
+                self.session.flush()
+            self.session.add_all(leaves)
             self.session.flush()
             self.session.refresh(document_model)
             saved_document = self._to_domain_document(document_model)
@@ -75,6 +102,36 @@ class PostgresDocumentRepository(DocumentRepository):
             raise
 
         return saved_document
+
+    @staticmethod
+    def _chunk_model(
+        chunk: DocumentChunk, pages: dict[UUID, DocumentPage]
+    ) -> DocumentChunkModel:
+        if chunk.page_id not in pages:
+            raise ValueError("The chunk page must belong to the uploaded document.")
+        if chunk.source_spans and chunk.source_spans[0].page_id != chunk.page_id:
+            raise ValueError("The chunk page must match its first source span.")
+        for span in chunk.source_spans:
+            page = pages.get(span.page_id)
+            if (
+                page is None
+                or span.page_number != page.page_number
+                or span.end_offset > len(page.text)
+                or span.text != page.text[span.start_offset : span.end_offset]
+            ):
+                raise ValueError(
+                    "The chunk source must match the indexed page excerpt."
+                )
+
+        return DocumentChunkModel(
+            id=chunk.id,
+            page_id=chunk.page_id,
+            chunk_index=chunk.chunk_index,
+            text=chunk.text,
+            embedding=chunk.embedding,
+            parent_id=chunk.parent_id,
+            source_spans=[span.model_dump(mode="json") for span in chunk.source_spans],
+        )
 
     def delete(self, document_id: UUID) -> bool:
         document_model = self.session.get(
@@ -101,6 +158,7 @@ class PostgresDocumentRepository(DocumentRepository):
             .select_from(DocumentChunkModel)
             .join(DocumentPageModel, DocumentChunkModel.page_id == DocumentPageModel.id)
             .join(DocumentModel, DocumentPageModel.document_id == DocumentModel.id)
+            .where(DocumentChunkModel.embedding.is_not(None))
             .order_by(
                 DocumentModel.name.asc(),
                 DocumentPageModel.page_number.asc(),
@@ -125,7 +183,40 @@ class PostgresDocumentRepository(DocumentRepository):
     ) -> DocumentRetrievedChunks:
         distance = DocumentChunkModel.embedding.cosine_distance(embedding)
         score = (1 - distance).label("score")
+        hits = (
+            select(DocumentChunkModel.id.label("chunk_id"), score)
+            .where(DocumentChunkModel.embedding.is_not(None), score >= score_threshold)
+            .order_by(distance.asc())
+            .limit(top_k)
+            .subquery()
+        )
         query = (
+            self._retrieved_chunks_query(hits.c.score)
+            .join(hits, hits.c.chunk_id == DocumentChunkModel.id)
+            .order_by(hits.c.score.desc())
+        )
+        return [
+            DocumentRetrievedChunk(**row)
+            for row in self.session.execute(query).mappings()
+        ]
+
+    def get_parent_chunks(
+        self, parent_ids: list[UUID]
+    ) -> dict[UUID, DocumentRetrievedChunk]:
+        if not parent_ids:
+            return {}
+        query = self._retrieved_chunks_query(literal(0.0).label("score")).where(
+            DocumentChunkModel.id.in_(parent_ids),
+            DocumentChunkModel.embedding.is_(None),
+        )
+        return {
+            row["chunk_id"]: DocumentRetrievedChunk(**row)
+            for row in self.session.execute(query).mappings()
+        }
+
+    @staticmethod
+    def _retrieved_chunks_query(score):
+        return (
             select(
                 DocumentModel.id.label("document_id"),
                 DocumentModel.name.label("document_name"),
@@ -133,6 +224,8 @@ class PostgresDocumentRepository(DocumentRepository):
                 DocumentPageModel.page_number.label("page_number"),
                 DocumentChunkModel.id.label("chunk_id"),
                 DocumentChunkModel.text.label("text"),
+                DocumentChunkModel.parent_id,
+                DocumentChunkModel.source_spans,
                 score,
             )
             .select_from(DocumentChunkModel)
@@ -144,26 +237,7 @@ class PostgresDocumentRepository(DocumentRepository):
                 DocumentModel,
                 DocumentPageModel.document_id == DocumentModel.id,
             )
-            .where(score >= score_threshold)
-            .order_by(distance.asc())
-            .limit(top_k)
         )
-
-        rows = self.session.execute(query).mappings().all()
-        chunks = [
-            DocumentRetrievedChunk(
-                document_id=row["document_id"],
-                document_name=row["document_name"],
-                page_id=row["page_id"],
-                page_number=row["page_number"],
-                chunk_id=row["chunk_id"],
-                text=row["text"],
-                score=row["score"],
-            )
-            for row in rows
-        ]
-
-        return chunks
 
     def list_documents(self) -> DocumentSummaries:
         query = (
@@ -228,41 +302,12 @@ class PostgresDocumentRepository(DocumentRepository):
 
         return self._to_domain_document_page(document_page_model)
 
-    def __insert_document_page(self, document_page: DocumentPage) -> DocumentPage:
-        document_page_model = DocumentPageModel(
-            id=document_page.id,
-            document_id=document_page.document_id,
-            page_number=document_page.page_number,
-            text=document_page.text,
-        )
-
-        self.session.add(document_page_model)
-        self.session.flush()
-        self.session.refresh(document_page_model)
-
-        return self._to_domain_document_page(document_page_model)
-
     def get_document_chunk(self, chunk_id: UUID) -> DocumentChunk | None:
         query = select(DocumentChunkModel).where(DocumentChunkModel.id == chunk_id)
 
         document_chunk_model = self.session.scalar(query)
         if document_chunk_model is None:
             return None
-
-        return self._to_domain_document_chunk(document_chunk_model)
-
-    def __insert_document_chunk(self, document_chunk: DocumentChunk) -> DocumentChunk:
-        document_chunk_model = DocumentChunkModel(
-            id=document_chunk.id,
-            page_id=document_chunk.page_id,
-            chunk_index=document_chunk.chunk_index,
-            text=document_chunk.text,
-            embedding=document_chunk.embedding,
-        )
-
-        self.session.add(document_chunk_model)
-        self.session.flush()
-        self.session.refresh(document_chunk_model)
 
         return self._to_domain_document_chunk(document_chunk_model)
 
@@ -293,4 +338,6 @@ class PostgresDocumentRepository(DocumentRepository):
             chunk_index=document_chunk_model.chunk_index,
             text=document_chunk_model.text,
             embedding=document_chunk_model.embedding,
+            parent_id=document_chunk_model.parent_id,
+            source_spans=document_chunk_model.source_spans,
         )

@@ -1,6 +1,9 @@
-from uuid import UUID, uuid4
-from pydantic import BaseModel, Field
 from datetime import datetime
+from typing import Self
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, Field, model_validator
+
 from .types import NonEmptyString
 
 
@@ -21,12 +24,30 @@ class DocumentPage(BaseModel):
 type DocumentPages = list[DocumentPage]
 
 
+class DocumentSourceSpan(BaseModel):
+    page_id: UUID
+    page_number: int = Field(ge=1)
+    start_offset: int = Field(ge=0)
+    end_offset: int = Field(gt=0)
+    text: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_offsets(self) -> Self:
+        if self.end_offset - self.start_offset != len(self.text):
+            raise ValueError(
+                "Source offsets must match the length of the page excerpt."
+            )
+        return self
+
+
 class DocumentChunk(BaseModel):
     id: UUID | None
     page_id: UUID
     chunk_index: int
     text: NonEmptyString
-    embedding: list[float]
+    embedding: list[float] | None
+    parent_id: UUID | None = None
+    source_spans: list[DocumentSourceSpan] = Field(default_factory=list)
 
 
 type DocumentChunks = list[DocumentChunk]
@@ -59,6 +80,8 @@ class DocumentRetrievedChunk(BaseModel):
     text: str
     score: float
     page_number: int | None = None
+    parent_id: UUID | None = None
+    source_spans: list[DocumentSourceSpan] = Field(default_factory=list)
 
 
 type DocumentRetrievedChunks = list[DocumentRetrievedChunk]

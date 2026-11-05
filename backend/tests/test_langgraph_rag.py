@@ -1,3 +1,4 @@
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -5,7 +6,9 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableLambda
 
 from app.agents.langgraph_rag import build_langgraph_conversation_agent
+from app.models.document import DocumentSourceSpan
 from app.models.validation import GroundingVerdict, RelevanceGrade, SupportedClaim
+from app.services.retrieval import RetrievalService
 from app.services.validation import ValidationService
 from tests.helpers import (
     FakeRetrievalService,
@@ -234,6 +237,71 @@ def test_truncated_relevant_chunks_on_the_same_page_trigger_one_read():
     assert len(reads) == 1 and str(page_id) in reads[0].arguments
     assert page_text in model.seen_calls[0][-1].text
     assert context.verification_status == "verified"
+
+
+def test_graph_grades_parent_context_and_keeps_its_page_spans():
+    parent_id = uuid4()
+    first_page, second_page = uuid4(), uuid4()
+    before = "Gli output vengono concatenati"
+    after = "e poi proiettati"
+    complete = f"{before} {after}"
+    first = make_chunk("Ogni testa calcola l’attenzione.").model_copy(
+        update={"parent_id": parent_id}
+    )
+    second = make_chunk("Le teste lavorano in parallelo.").model_copy(
+        update={"parent_id": parent_id}
+    )
+    parent = make_chunk(complete, score=0.0, page_id=first_page).model_copy(
+        update={
+            "chunk_id": parent_id,
+            "source_spans": [
+                DocumentSourceSpan(
+                    page_id=page_id,
+                    page_number=page_number,
+                    start_offset=0,
+                    end_offset=len(text),
+                    text=text,
+                )
+                for page_id, page_number, text in (
+                    (first_page, 4, before),
+                    (second_page, 5, after),
+                )
+            ],
+        }
+    )
+    repository = Mock()
+    repository.search.return_value = [second, first]
+    repository.get_parent_chunks.return_value = {parent_id: parent}
+    retrieval = RetrievalService(Mock(), repository)
+    grades = []
+
+    def grade(messages):
+        grades.append(messages[-1][1])
+        return RelevanceGrade(relevant_chunk_numbers=[1], covers_question=True)
+
+    validation = make_validation_service(
+        verdict=GroundingVerdict(
+            grounded=True,
+            supported_claims=[SupportedClaim(claim=complete, evidence_numbers=[1])],
+        )
+    )
+    validation.relevance_grader = RunnableLambda(grade)
+    context = make_context(retrieval, validation)
+    model = ScriptedChatModel(responses=[AIMessage(complete + ".")])
+
+    result = build_langgraph_conversation_agent(model).invoke(
+        {"messages": [HumanMessage("Come vengono combinati gli output delle teste?")]},
+        context=context,
+    )
+
+    assert complete in grades[0]
+    assert complete in model.seen_calls[0][-1].text
+    assert context.verified_retrieved_chunks() == [parent]
+    assert [step.name for step in result["tool_activity"]] == [
+        "search_knowledge_base",
+        "grade_retrieved_chunks",
+        "check_answer_grounding",
+    ]
 
 
 def test_rejected_draft_is_revised_within_the_grounding_budget():

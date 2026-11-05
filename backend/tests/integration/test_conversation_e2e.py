@@ -7,6 +7,7 @@ agent compilato (cache) -> tool -> RetrievalService -> repository Postgres.
 import json
 import os
 from urllib.parse import urlparse
+from uuid import uuid4
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -153,33 +154,99 @@ def client(monkeypatch):
 
 def _seed_document():
     from app.dependencies.database import get_engine
-    from app.models.document import Document, DocumentChunk, DocumentPage
+    from app.models.document import (
+        Document,
+        DocumentChunk,
+        DocumentPage,
+        DocumentSourceSpan,
+    )
     from app.repositories.document.postgres import PostgresDocumentRepository
 
     embedder = FakeEmbeddingService()
     with Session(get_engine()) as session:
         repo = PostgresDocumentRepository(session)
         document = Document(name="contratto.pdf", content=b"%PDF", uploaded_at=None)
-        texts = ["Il preavviso è di trenta giorni.", "La sede legale è a Milano."]
+        texts = [
+            "Il preavviso è di trenta giorni.",
+            "La sede legale si trova",
+            "a Milano.",
+        ]
         pages = [
             DocumentPage(document_id=document.id, page_number=i + 1, text=t)
             for i, t in enumerate(texts)
         ]
+        sede_page, next_page = pages[1:]
+        sede_spans = [
+            DocumentSourceSpan(
+                page_id=page.id,
+                page_number=page.page_number,
+                start_offset=0,
+                end_offset=len(page.text),
+                text=page.text,
+            )
+            for page in (sede_page, next_page)
+        ]
+        parent_id = uuid4()
+        first_leaf = "La sede legale"
+        second_leaf = f"{sede_page.text[3:]} {next_page.text}"
         chunks = [
             DocumentChunk(
                 id=None,
-                page_id=p.id,
+                page_id=pages[0].id,
                 chunk_index=0,
-                text=p.text,
-                embedding=embedder.embed(p.text),
-            )
-            for p in pages
+                text=pages[0].text,
+                embedding=embedder.embed(pages[0].text),
+            ),
+            DocumentChunk(
+                id=parent_id,
+                page_id=sede_page.id,
+                chunk_index=0,
+                text=f"{sede_page.text} {next_page.text}",
+                embedding=None,
+                source_spans=sede_spans,
+            ),
+            DocumentChunk(
+                id=None,
+                page_id=sede_page.id,
+                chunk_index=1,
+                text=first_leaf,
+                embedding=embedder.embed(first_leaf),
+                parent_id=parent_id,
+                source_spans=[
+                    DocumentSourceSpan(
+                        page_id=sede_page.id,
+                        page_number=sede_page.page_number,
+                        start_offset=0,
+                        end_offset=len(first_leaf),
+                        text=first_leaf,
+                    )
+                ],
+            ),
+            DocumentChunk(
+                id=None,
+                page_id=sede_page.id,
+                chunk_index=2,
+                text=second_leaf,
+                embedding=embedder.embed(second_leaf),
+                parent_id=parent_id,
+                source_spans=[
+                    DocumentSourceSpan(
+                        page_id=sede_page.id,
+                        page_number=sede_page.page_number,
+                        start_offset=3,
+                        end_offset=len(sede_page.text),
+                        text=sede_page.text[3:],
+                    ),
+                    sede_spans[1],
+                ],
+            ),
         ]
         repo.insert(document, pages, chunks)
+    return str(parent_id)
 
 
 def test_switching_agent_keeps_both_grounded_answers_in_the_same_conversation(client):
-    _seed_document()
+    parent_id = _seed_document()
 
     settings = client.put("/agent-settings", json={"active_agent": "langchain"})
     assert settings.json() == {"active_agent": "langchain"}
@@ -214,7 +281,23 @@ def test_switching_agent_keeps_both_grounded_answers_in_the_same_conversation(cl
     )
     assert any(event["type"] == "tool_activity" for event in events)
     citations = next(event for event in events if event["type"] == "citations")
-    assert [reference["page_number"] for reference in citations["references"]] == [2]
+    expected_fragments = [(2, "La sede legale si trova"), (3, "a Milano.")]
+    expected_resources = [
+        (parent_id, page_number, quote) for page_number, quote in expected_fragments
+    ]
+    assert [
+        (reference["page_number"], reference["text_quote"])
+        for reference in citations["references"]
+    ] == expected_fragments
+
+    response = client.post(
+        f"{path}/messages", data={"query": "In quale città è la sede legale?"}
+    )
+    assert response.status_code == 200, response.text
+    assert [
+        (resource["chunk_id"], resource["page_number"], resource["text"])
+        for resource in response.json()["assistant_message"]["resources"]
+    ] == expected_resources
 
     settings = client.put("/agent-settings", json={"active_agent": "langchain"})
     assert settings.json() == {"active_agent": "langchain"}
@@ -225,4 +308,12 @@ def test_switching_agent_keeps_both_grounded_answers_in_the_same_conversation(cl
         ("assistant", "langchain"),
         ("user", None),
         ("assistant", "langgraph"),
+        ("user", None),
+        ("assistant", "langgraph"),
     ]
+    assert saved["messages"][1]["resources"] == resources
+    for message in saved["messages"][3::2]:
+        assert [
+            (resource["chunk_id"], resource["page_number"], resource["text"])
+            for resource in message["resources"]
+        ] == expected_resources

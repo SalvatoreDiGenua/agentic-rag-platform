@@ -1,9 +1,11 @@
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
 from app.services.retrieval import RetrievalService
+from tests.helpers import make_chunk
 
 
 def _make_service(with_reranker: bool = True):
@@ -41,18 +43,46 @@ def test_reranking_uses_extra_candidates_but_returns_top_k():
     repository.search.assert_called_once_with(
         embedding=[0.2, 0.8], top_k=8, score_threshold=0.5
     )
-    reranker.rerank.assert_called_once_with(
-        "domanda", ["primo", "secondo"], top_n=4
-    )
+    reranker.rerank.assert_called_once_with("domanda", ["primo", "secondo"], top_n=4)
 
 
 def test_reranking_falls_back_to_vector_search_if_not_configured():
     service, _, repository, _ = _make_service(with_reranker=False)
 
-    assert service.retrieve("domanda", top_k=2, rerank=True) == [
-        "primo", "secondo"
-    ]
+    assert service.retrieve("domanda", top_k=2, rerank=True) == ["primo", "secondo"]
     assert repository.search.call_args.kwargs["top_k"] == 2
+
+
+def test_repeated_sibling_hits_promote_one_parent_at_first_hit():
+    service, _, repository, _ = _make_service()
+    parent_id = uuid4()
+    other_parent_id = uuid4()
+    first = make_chunk("Inizio.").model_copy(update={"parent_id": parent_id})
+    second = make_chunk("Continuazione.").model_copy(update={"parent_id": parent_id})
+    parent = make_chunk(
+        "Inizio. Continuazione. Contesto aggiuntivo.", score=0.0
+    ).model_copy(update={"chunk_id": parent_id})
+    other_first = make_chunk("Altro paragrafo.").model_copy(
+        update={"parent_id": other_parent_id}
+    )
+    other_second = make_chunk("Altro dettaglio.").model_copy(
+        update={"parent_id": other_parent_id}
+    )
+    repository.get_parent_chunks.return_value = {parent_id: parent}
+
+    result = service.expand_parent_context([second, other_first, first, other_second])
+
+    assert result == [parent, other_first, other_second]
+    repository.get_parent_chunks.assert_called_once_with([parent_id])
+
+
+def test_single_sibling_hit_keeps_only_the_retrieved_leaves():
+    service, _, repository, _ = _make_service()
+    leaf = make_chunk("Un passaggio.").model_copy(update={"parent_id": uuid4()})
+    legacy = make_chunk("Un altro passaggio.")
+
+    assert service.expand_parent_context([leaf, legacy]) == [leaf, legacy]
+    repository.get_parent_chunks.assert_not_called()
 
 
 @pytest.mark.parametrize(

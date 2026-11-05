@@ -1,10 +1,16 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
+from uuid import UUID
+
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from ..models.conversation import MessageRole
 from .base import Base
-from uuid import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+if TYPE_CHECKING:
+    from .document import DocumentChunkModel
 
 MESSAGE_AGENT_TYPE_CHECK = "agent_type IS NULL OR (role = 'assistant' AND agent_type IN ('langchain', 'langgraph'))"
 

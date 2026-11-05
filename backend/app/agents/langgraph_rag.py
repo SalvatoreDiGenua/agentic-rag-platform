@@ -190,7 +190,7 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
         _, step = _run_tool_step(
             "search_knowledge_base",
             {"query": query, "depth_search": depth},
-            lambda: retrieve_chunks(query, depth, context)[0],
+            lambda: retrieve_chunks(query, depth, context, expand_parents=True)[0],
         )
         return {"tool_activity": [step]}
 
@@ -225,7 +225,9 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
         context = runtime.context
         chunks, _ = context.resolve_evidence(None)
         pages = dict.fromkeys(
-            chunk.page_id for chunk in chunks if looks_truncated(chunk.text)
+            chunk.page_id
+            for chunk in chunks
+            if not chunk.source_spans and looks_truncated(chunk.text)
         )
         steps: list[AgentToolStep] = []
         for page_id in list(pages)[: TOOL_RUN_LIMITS["read_page"]]:
