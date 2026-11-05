@@ -1,11 +1,9 @@
 """Test del flusso completo con il VERO grafo dell'agent (create_agent + middleware
 + tool), ma con un modello finto che recita una sequenza di tool call."""
+
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from app.agents.conversational_rag import (
-    MAX_MODEL_CALLS_PER_RUN,
-    build_conversation_agent,
-)
+from app.agents.langchaing_rag import build_langchain_conversation_agent
 from app.models.validation import RelevanceGrade
 from tests.helpers import (
     FakeRetrievalService,
@@ -18,7 +16,7 @@ from tests.helpers import (
 
 
 def _run(script, context, question="Qual è il preavviso?"):
-    agent = build_conversation_agent(ScriptedChatModel(responses=script))
+    agent = build_langchain_conversation_agent(ScriptedChatModel(responses=script))
     return agent.invoke({"messages": [HumanMessage(question)]}, context=context)
 
 
@@ -35,9 +33,19 @@ def test_full_flow_search_grade_ground_answer():
     chunk = make_chunk("Il preavviso è di trenta giorni.", 0.9)
     context = make_context(FakeRetrievalService([chunk]))
     script = [
-        tool_call_message("search_knowledge_base", {"query": "preavviso", "depth_search": "normal"}, "c1"),
-        tool_call_message("grade_retrieved_chunks", {"question": "Qual è il preavviso?"}, "c2"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "Il preavviso è di trenta giorni."}, "c3"),
+        tool_call_message(
+            "search_knowledge_base",
+            {"query": "preavviso", "depth_search": "normal"},
+            "c1",
+        ),
+        tool_call_message(
+            "grade_retrieved_chunks", {"question": "Qual è il preavviso?"}, "c2"
+        ),
+        tool_call_message(
+            "check_answer_grounding",
+            {"draft_answer": "Il preavviso è di trenta giorni."},
+            "c3",
+        ),
         AIMessage(content="Il preavviso è di trenta giorni."),
     ]
 
@@ -64,16 +72,32 @@ def test_insufficient_coverage_leads_to_second_search_and_rejections_are_kept():
     retrieval = FakeRetrievalService([useful, noise, penalties])
     validation = make_validation_service(
         grade=RelevanceGrade(
-            relevant_chunk_numbers=[1], covers_question=False, missing_aspects=["penali"]
+            relevant_chunk_numbers=[1],
+            covers_question=False,
+            missing_aspects=["penali"],
         )
     )
     context = make_context(retrieval, validation)
     script = [
-        tool_call_message("search_knowledge_base", {"query": "preavviso", "depth_search": "normal"}, "c1"),
-        tool_call_message("grade_retrieved_chunks", {"question": "preavviso e penali?"}, "c2"),
-        tool_call_message("search_knowledge_base", {"query": "penali contratto", "depth_search": "relaxed"}, "c3"),
-        tool_call_message("grade_retrieved_chunks", {"question": "preavviso e penali?"}, "c3g"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "Risposta parziale."}, "c4"),
+        tool_call_message(
+            "search_knowledge_base",
+            {"query": "preavviso", "depth_search": "normal"},
+            "c1",
+        ),
+        tool_call_message(
+            "grade_retrieved_chunks", {"question": "preavviso e penali?"}, "c2"
+        ),
+        tool_call_message(
+            "search_knowledge_base",
+            {"query": "penali contratto", "depth_search": "relaxed"},
+            "c3",
+        ),
+        tool_call_message(
+            "grade_retrieved_chunks", {"question": "preavviso e penali?"}, "c3g"
+        ),
+        tool_call_message(
+            "check_answer_grounding", {"draft_answer": "Risposta parziale."}, "c4"
+        ),
         AIMessage(content="Risposta parziale."),
     ]
 
@@ -84,7 +108,9 @@ def test_insufficient_coverage_leads_to_second_search_and_rejections_are_kept():
     assert noise.chunk_id in context.rejected_chunk_ids
     assert useful.chunk_id not in context.rejected_chunk_ids
     # la seconda ricerca non ripete i chunk già visti
-    second_search_output = [m for m in result["messages"] if isinstance(m, ToolMessage)][2].content
+    second_search_output = [
+        m for m in result["messages"] if isinstance(m, ToolMessage)
+    ][2].content
     assert str(useful.chunk_id) not in second_search_output.split("(Omessi")[0]
     assert str(penalties.chunk_id) in second_search_output
 
@@ -93,11 +119,17 @@ def test_search_tool_call_limit_blocks_extra_searches_but_run_continues():
     chunk = make_chunk("Testo.", 0.9)
     context = make_context(FakeRetrievalService([chunk]))
     searches = [
-        tool_call_message("search_knowledge_base", {"query": f"q{i}", "depth_search": "normal"}, f"c{i}")
+        tool_call_message(
+            "search_knowledge_base",
+            {"query": f"q{i}", "depth_search": "normal"},
+            f"c{i}",
+        )
         for i in range(5)
     ]
     graded = tool_call_message("grade_retrieved_chunks", {"question": "testo?"}, "gg")
-    checked = tool_call_message("check_answer_grounding", {"draft_answer": "fine"}, "cg")
+    checked = tool_call_message(
+        "check_answer_grounding", {"draft_answer": "fine"}, "cg"
+    )
     result = _run([*searches, graded, checked, AIMessage(content="fine")], context)
 
     outputs = [m.content for m in result["messages"] if isinstance(m, ToolMessage)]
@@ -108,22 +140,15 @@ def test_search_tool_call_limit_blocks_extra_searches_but_run_continues():
     assert result["messages"][-1].content == "fine"
 
 
-# def test_model_call_limit_ends_runaway_loops():
-#     context = make_context()
-#     loop = [tool_call_message("list_documents", {}, f"c{i}") for i in range(MAX_MODEL_CALLS_PER_RUN + 5)]
-
-#     result = _run(loop, context)
-
-#     final = result["messages"][-1]
-#     assert isinstance(final, AIMessage) and not final.tool_calls
-#     assert len([m for m in result["messages"] if isinstance(m, AIMessage)]) <= MAX_MODEL_CALLS_PER_RUN + 1
-
-
 def test_same_compiled_agent_keeps_requests_isolated():
-    agent = build_conversation_agent(
+    agent = build_langchain_conversation_agent(
         ScriptedChatModel(
             responses=[
-                tool_call_message("search_knowledge_base", {"query": "a", "depth_search": "normal"}, "c1"),
+                tool_call_message(
+                    "search_knowledge_base",
+                    {"query": "a", "depth_search": "normal"},
+                    "c1",
+                ),
                 AIMessage(content="ok"),
             ]
         )
@@ -150,7 +175,11 @@ def test_failed_grounding_is_revised_into_supported_partial_answer():
     verified_drafts = []
 
     def check(messages):
-        answer = messages[1][1].split("Bozza di risposta:\n", 1)[1].split("\n\nPassaggi:", 1)[0]
+        answer = (
+            messages[1][1]
+            .split("Bozza di risposta:\n", 1)[1]
+            .split("\n\nPassaggi:", 1)[0]
+        )
         verified_drafts.append(answer)
         if answer == draft:
             return GroundingVerdict(
@@ -161,35 +190,32 @@ def test_failed_grounding_is_revised_into_supported_partial_answer():
         return GroundingVerdict(grounded=False, unsupported_claims=["altro"])
 
     validation = ValidationService(
-        RunnableLambda(lambda messages: RelevanceGrade(
-            relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
-        )),
+        RunnableLambda(
+            lambda messages: RelevanceGrade(
+                relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
+            )
+        ),
         RunnableLambda(check),
     )
     context = make_context(FakeRetrievalService([chunk]), validation)
     script = [
         tool_call_message(
-            "search_knowledge_base",
-            {"query": "unix", "depth_search": "normal"}, "sr1"
+            "search_knowledge_base", {"query": "unix", "depth_search": "normal"}, "sr1"
         ),
         tool_call_message(
             "grade_retrieved_chunks", {"question": "Descrivi Unix"}, "gr1"
         ),
-        tool_call_message(
-            "check_answer_grounding", {"draft_answer": draft}, "ck1"
-        ),
-        tool_call_message(
-            "check_answer_grounding", {"draft_answer": corrected}, "ck2"
-        ),
+        tool_call_message("check_answer_grounding", {"draft_answer": draft}, "ck1"),
+        tool_call_message("check_answer_grounding", {"draft_answer": corrected}, "ck2"),
         AIMessage(content=corrected),
     ]
 
     result = _run(script, context, question="Descrivi Unix")
 
     checks = [
-        message.content for message in result["messages"]
-        if isinstance(message, ToolMessage)
-        and message.name == "check_answer_grounding"
+        message.content
+        for message in result["messages"]
+        if isinstance(message, ToolMessage) and message.name == "check_answer_grounding"
     ]
     assert len(checks) == 2
     assert checks[0].startswith("Bozza NON verificata")
@@ -213,11 +239,13 @@ def test_unix_filesystem_log_auto_recovers_supported_partial_answer():
     chunks = [
         make_chunk(
             "UNIX files are organized as a rooted hierarchy of directories. "
-            "Each directory associates a file name with its i-number.", 0.83
+            "Each directory associates a file name with its i-number.",
+            0.83,
         ),
         make_chunk(
             "An i-number identifies an i-node in the i-list. The /dev directory "
-            "contains special files; mount attaches removable file systems.", 0.74
+            "contains special files; mount attaches removable file systems.",
+            0.74,
         ),
     ]
     drafted = (
@@ -231,7 +259,11 @@ def test_unix_filesystem_log_auto_recovers_supported_partial_answer():
     seen_drafts = []
 
     def verify(messages):
-        answer = messages[1][1].split("Bozza di risposta:\n", 1)[1].split("\n\nPassaggi:", 1)[0]
+        answer = (
+            messages[1][1]
+            .split("Bozza di risposta:\n", 1)[1]
+            .split("\n\nPassaggi:", 1)[0]
+        )
         seen_drafts.append(answer)
         if answer == drafted:
             return GroundingVerdict(
@@ -247,26 +279,50 @@ def test_unix_filesystem_log_auto_recovers_supported_partial_answer():
                     claim="Unix usa directory e mount.",
                     evidence_numbers=[1, 2],
                 )
-            ] if answer == partial else [],
+            ]
+            if answer == partial
+            else [],
         )
 
     validation = ValidationService(
-        RunnableLambda(lambda _: RelevanceGrade(
-            relevant_chunk_numbers=[1, 2],
-            covers_question=False,
-            missing_aspects=["gestione completa dei permessi"],
-        )),
+        RunnableLambda(
+            lambda _: RelevanceGrade(
+                relevant_chunk_numbers=[1, 2],
+                covers_question=False,
+                missing_aspects=["gestione completa dei permessi"],
+            )
+        ),
         RunnableLambda(verify),
     )
     context = make_context(FakeRetrievalService(chunks), validation)
-    scripted = ScriptedChatModel(responses=[
-        tool_call_message("search_knowledge_base", {"query": "unix filesystem", "depth_search": "normal"}, "sr1"),
-        tool_call_message("grade_retrieved_chunks", {"question": "come funziona il filesystem di unix"}, "g1"),
-        tool_call_message("search_knowledge_base", {"query": "unix inode mount", "depth_search": "relaxed"}, "sr2"),
-        tool_call_message("grade_retrieved_chunks", {"question": "come funziona il filesystem di unix"}, "g2"),
-        tool_call_message("check_answer_grounding", {"draft_answer": drafted}, "c1"),
-    ])
-    agent = build_conversation_agent(scripted)
+    scripted = ScriptedChatModel(
+        responses=[
+            tool_call_message(
+                "search_knowledge_base",
+                {"query": "unix filesystem", "depth_search": "normal"},
+                "sr1",
+            ),
+            tool_call_message(
+                "grade_retrieved_chunks",
+                {"question": "come funziona il filesystem di unix"},
+                "g1",
+            ),
+            tool_call_message(
+                "search_knowledge_base",
+                {"query": "unix inode mount", "depth_search": "relaxed"},
+                "sr2",
+            ),
+            tool_call_message(
+                "grade_retrieved_chunks",
+                {"question": "come funziona il filesystem di unix"},
+                "g2",
+            ),
+            tool_call_message(
+                "check_answer_grounding", {"draft_answer": drafted}, "c1"
+            ),
+        ]
+    )
+    agent = build_langchain_conversation_agent(scripted)
     result = agent.invoke(
         {"messages": [HumanMessage("come funziona il filesystem di unix")]},
         context=context,
@@ -293,7 +349,11 @@ def test_after_failed_check_search_is_blocked_and_final_attempt_remains():
     queries = []
 
     def check(messages):
-        draft = messages[1][1].split("Bozza di risposta:\n", 1)[1].split("\n\nPassaggi:", 1)[0]
+        draft = (
+            messages[1][1]
+            .split("Bozza di risposta:\n", 1)[1]
+            .split("\n\nPassaggi:", 1)[0]
+        )
         queries.append(draft)
         return GroundingVerdict(
             grounded=draft == corrected,
@@ -303,23 +363,38 @@ def test_after_failed_check_search_is_blocked_and_final_attempt_remains():
     context = make_context(
         FakeRetrievalService([chunk]),
         ValidationService(
-            RunnableLambda(lambda _: RelevanceGrade(
-                relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
-            )),
+            RunnableLambda(
+                lambda _: RelevanceGrade(
+                    relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
+                )
+            ),
             RunnableLambda(check),
         ),
     )
     script = [
-        tool_call_message("search_knowledge_base", {"query": "filesystem", "depth_search": "normal"}, "s1"),
-        tool_call_message("grade_retrieved_chunks", {"question": "Come funziona il filesystem?"}, "g1"),
+        tool_call_message(
+            "search_knowledge_base",
+            {"query": "filesystem", "depth_search": "normal"},
+            "s1",
+        ),
+        tool_call_message(
+            "grade_retrieved_chunks", {"question": "Come funziona il filesystem?"}, "g1"
+        ),
         tool_call_message("check_answer_grounding", {"draft_answer": initial}, "c1"),
-        tool_call_message("search_knowledge_base", {"query": "another query", "depth_search": "relaxed"}, "s2"),
+        tool_call_message(
+            "search_knowledge_base",
+            {"query": "another query", "depth_search": "relaxed"},
+            "s2",
+        ),
         tool_call_message("check_answer_grounding", {"draft_answer": corrected}, "c2"),
     ]
     result = _run(script, context, question="Come funziona il filesystem?")
 
-    search_outputs = [m.content for m in result["messages"]
-                      if isinstance(m, ToolMessage) and m.name == "search_knowledge_base"]
+    search_outputs = [
+        m.content
+        for m in result["messages"]
+        if isinstance(m, ToolMessage) and m.name == "search_knowledge_base"
+    ]
     assert len(search_outputs) == 2
     assert "fase di grounding" in search_outputs[-1]
     assert len(context.retrieval_service.calls) == 1
@@ -330,20 +405,31 @@ def test_after_failed_check_search_is_blocked_and_final_attempt_remains():
 
 def test_two_failed_grounding_checks_end_agent_without_more_model_calls():
     from app.models.validation import GroundingVerdict
+
     chunk = make_chunk("Solo fatti supportati.", 0.9)
     context = make_context(
         FakeRetrievalService([chunk]),
-        make_validation_service(verdict=GroundingVerdict(
-            grounded=False, unsupported_claims=["non documentato"]
-        )),
+        make_validation_service(
+            verdict=GroundingVerdict(
+                grounded=False, unsupported_claims=["non documentato"]
+            )
+        ),
     )
-    scripted = ScriptedChatModel(responses=[
-        tool_call_message("search_knowledge_base", {"query": "x", "depth_search": "normal"}, "s1"),
-        tool_call_message("grade_retrieved_chunks", {"question": "domanda"}, "g1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "bozza scorretta 1"}, "c1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "bozza scorretta 2"}, "c2"),
-    ])
-    result = build_conversation_agent(scripted).invoke(
+    scripted = ScriptedChatModel(
+        responses=[
+            tool_call_message(
+                "search_knowledge_base", {"query": "x", "depth_search": "normal"}, "s1"
+            ),
+            tool_call_message("grade_retrieved_chunks", {"question": "domanda"}, "g1"),
+            tool_call_message(
+                "check_answer_grounding", {"draft_answer": "bozza scorretta 1"}, "c1"
+            ),
+            tool_call_message(
+                "check_answer_grounding", {"draft_answer": "bozza scorretta 2"}, "c2"
+            ),
+        ]
+    )
+    result = build_langchain_conversation_agent(scripted).invoke(
         {"messages": [HumanMessage("domanda")]},
         context=context,
     )
@@ -360,14 +446,26 @@ def test_two_premature_grounding_calls_leave_budget_for_the_graded_draft():
     context = make_context(FakeRetrievalService([chunk]))
     question = "Avrei bisogno di una relazione su Unix."
     draft = "## Unix\n\nUnix è un sistema operativo multiutente."
-    scripted = ScriptedChatModel(responses=[
-        tool_call_message("search_knowledge_base", {"query": "unix", "depth_search": "normal"}, "s1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "prima della valutazione"}, "c1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "ancora prematura"}, "c2"),
-        tool_call_message("grade_retrieved_chunks", {"question": question}, "g1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": draft}, "c3"),
-    ])
-    result = build_conversation_agent(scripted).invoke(
+    scripted = ScriptedChatModel(
+        responses=[
+            tool_call_message(
+                "search_knowledge_base",
+                {"query": "unix", "depth_search": "normal"},
+                "s1",
+            ),
+            tool_call_message(
+                "check_answer_grounding",
+                {"draft_answer": "prima della valutazione"},
+                "c1",
+            ),
+            tool_call_message(
+                "check_answer_grounding", {"draft_answer": "ancora prematura"}, "c2"
+            ),
+            tool_call_message("grade_retrieved_chunks", {"question": question}, "g1"),
+            tool_call_message("check_answer_grounding", {"draft_answer": draft}, "c3"),
+        ]
+    )
+    result = build_langchain_conversation_agent(scripted).invoke(
         {"messages": [HumanMessage(question)]}, context=context
     )
 
@@ -378,11 +476,19 @@ def test_two_premature_grounding_calls_leave_budget_for_the_graded_draft():
 
 def test_missing_evidence_ends_without_invoking_model_again():
     context = make_context(FakeRetrievalService([]))
-    scripted = ScriptedChatModel(responses=[
-        tool_call_message("search_knowledge_base", {"query": "unknown", "depth_search": "normal"}, "s1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "fatto inventato"}, "c1"),
-    ])
-    result = build_conversation_agent(scripted).invoke(
+    scripted = ScriptedChatModel(
+        responses=[
+            tool_call_message(
+                "search_knowledge_base",
+                {"query": "unknown", "depth_search": "normal"},
+                "s1",
+            ),
+            tool_call_message(
+                "check_answer_grounding", {"draft_answer": "fatto inventato"}, "c1"
+            ),
+        ]
+    )
+    result = build_langchain_conversation_agent(scripted).invoke(
         {"messages": [HumanMessage("domanda non documentata")]}, context=context
     )
 
@@ -397,12 +503,24 @@ def test_grounding_verifier_unavailable_stops_without_false_success():
         FakeRetrievalService([chunk]),
         make_validation_service(verdict=RuntimeError("upstream unavailable")),
     )
-    scripted = ScriptedChatModel(responses=[
-        tool_call_message("search_knowledge_base", {"query": "testo", "depth_search": "normal"}, "s1"),
-        tool_call_message("grade_retrieved_chunks", {"question": "Cosa dice il testo?"}, "g1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "Il testo è documentato."}, "c1"),
-    ])
-    result = build_conversation_agent(scripted).invoke(
+    scripted = ScriptedChatModel(
+        responses=[
+            tool_call_message(
+                "search_knowledge_base",
+                {"query": "testo", "depth_search": "normal"},
+                "s1",
+            ),
+            tool_call_message(
+                "grade_retrieved_chunks", {"question": "Cosa dice il testo?"}, "g1"
+            ),
+            tool_call_message(
+                "check_answer_grounding",
+                {"draft_answer": "Il testo è documentato."},
+                "c1",
+            ),
+        ]
+    )
+    result = build_langchain_conversation_agent(scripted).invoke(
         {"messages": [HumanMessage("Cosa dice il testo?")]}, context=context
     )
 
@@ -410,7 +528,6 @@ def test_grounding_verifier_unavailable_stops_without_false_success():
     assert context.verified_draft is None
     assert len(scripted.seen_calls) == 3
     assert result["messages"][-1].content == "Il testo è documentato."
-
 
 
 def test_last_negative_draft_supported_answer_uses_reserved_third_verification():
@@ -421,10 +538,14 @@ def test_last_negative_draft_supported_answer_uses_reserved_third_verification()
     from app.services.validation import ValidationService
     from app.models.validation import GroundingVerdict, SupportedClaim
 
-    page_id = make_chunk("Unix directory contains file names and i-numbers.", 0.91).page_id
+    page_id = make_chunk(
+        "Unix directory contains file names and i-numbers.", 0.91
+    ).page_id
     chunk = make_chunk(
         "A directory entry associates a name and an i-number. Mount joins "
-        "the removable file hierarchy to the root tree.", 0.9, page_id=page_id
+        "the removable file hierarchy to the root tree.",
+        0.9,
+        page_id=page_id,
     )
     first = "Le directory Unix hanno inode. Ogni directory è un file speciale."
     second = (
@@ -438,10 +559,16 @@ def test_last_negative_draft_supported_answer_uses_reserved_third_verification()
     seen = []
 
     def judge(messages):
-        draft = messages[1][1].split("Bozza di risposta:\n", 1)[1].split("\n\nPassaggi:", 1)[0]
+        draft = (
+            messages[1][1]
+            .split("Bozza di risposta:\n", 1)[1]
+            .split("\n\nPassaggi:", 1)[0]
+        )
         seen.append(draft)
         if draft == first:
-            return GroundingVerdict(grounded=False, unsupported_claims=["file speciale"])
+            return GroundingVerdict(
+                grounded=False, unsupported_claims=["file speciale"]
+            )
         if draft == second:
             return GroundingVerdict(
                 grounded=False,
@@ -452,28 +579,45 @@ def test_last_negative_draft_supported_answer_uses_reserved_third_verification()
             grounded=draft == proposed,
             unsupported_claims=[] if draft == proposed else ["unexpected draft"],
             supported_claims=[
-                SupportedClaim(claim="Unix usa directory e mount.", evidence_numbers=[1])
-            ] if draft == proposed else [],
+                SupportedClaim(
+                    claim="Unix usa directory e mount.", evidence_numbers=[1]
+                )
+            ]
+            if draft == proposed
+            else [],
         )
 
     validation = ValidationService(
-        RunnableLambda(lambda _: RelevanceGrade(
-            relevant_chunk_numbers=[1], covers_question=False,
-            missing_aspects=["protezione"],
-        )),
+        RunnableLambda(
+            lambda _: RelevanceGrade(
+                relevant_chunk_numbers=[1],
+                covers_question=False,
+                missing_aspects=["protezione"],
+            )
+        ),
         RunnableLambda(judge),
     )
     context = make_context(FakeRetrievalService([chunk]), validation)
-    model = ScriptedChatModel(responses=[
-        tool_call_message("search_knowledge_base", {"query": "Unix filesystem", "depth_search": "normal"}, "s1"),
-        tool_call_message("grade_retrieved_chunks", {
-            "question": "Come funziona il filesystem di Unix?",
-            "chunk_ids": [str(page_id)],
-        }, "g1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": first}, "c1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": second}, "c2"),
-    ])
-    result = build_conversation_agent(model).invoke(
+    model = ScriptedChatModel(
+        responses=[
+            tool_call_message(
+                "search_knowledge_base",
+                {"query": "Unix filesystem", "depth_search": "normal"},
+                "s1",
+            ),
+            tool_call_message(
+                "grade_retrieved_chunks",
+                {
+                    "question": "Come funziona il filesystem di Unix?",
+                    "chunk_ids": [str(page_id)],
+                },
+                "g1",
+            ),
+            tool_call_message("check_answer_grounding", {"draft_answer": first}, "c1"),
+            tool_call_message("check_answer_grounding", {"draft_answer": second}, "c2"),
+        ]
+    )
+    result = build_langchain_conversation_agent(model).invoke(
         {"messages": [HumanMessage("come funziona il filesystem di unix")]},
         context=context,
     )
@@ -499,7 +643,8 @@ def test_negative_reserved_third_verification_cannot_return_proposed_answer():
         judge_calls.append(messages[1][1])
         if len(judge_calls) == 2:
             return GroundingVerdict(
-                grounded=False, unsupported_claims=["non supportato"],
+                grounded=False,
+                unsupported_claims=["non supportato"],
                 supported_answer=proposed,
             )
         return GroundingVerdict(grounded=False, unsupported_claims=["non supportato"])
@@ -508,19 +653,33 @@ def test_negative_reserved_third_verification_cannot_return_proposed_answer():
     context = make_context(
         FakeRetrievalService([chunk]),
         ValidationService(
-            RunnableLambda(lambda _: RelevanceGrade(
-                relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
-            )),
+            RunnableLambda(
+                lambda _: RelevanceGrade(
+                    relevant_chunk_numbers=[1], covers_question=True, missing_aspects=[]
+                )
+            ),
             RunnableLambda(judge),
         ),
     )
-    model = ScriptedChatModel(responses=[
-        tool_call_message("search_knowledge_base", {"query": "unix", "depth_search": "normal"}, "s1"),
-        tool_call_message("grade_retrieved_chunks", {"question": "Come funziona Unix?"}, "g1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "prima bozza"}, "c1"),
-        tool_call_message("check_answer_grounding", {"draft_answer": "seconda bozza"}, "c2"),
-    ])
-    result = build_conversation_agent(model).invoke(
+    model = ScriptedChatModel(
+        responses=[
+            tool_call_message(
+                "search_knowledge_base",
+                {"query": "unix", "depth_search": "normal"},
+                "s1",
+            ),
+            tool_call_message(
+                "grade_retrieved_chunks", {"question": "Come funziona Unix?"}, "g1"
+            ),
+            tool_call_message(
+                "check_answer_grounding", {"draft_answer": "prima bozza"}, "c1"
+            ),
+            tool_call_message(
+                "check_answer_grounding", {"draft_answer": "seconda bozza"}, "c2"
+            ),
+        ]
+    )
+    result = build_langchain_conversation_agent(model).invoke(
         {"messages": [HumanMessage("Come funziona Unix?")]}, context=context
     )
 

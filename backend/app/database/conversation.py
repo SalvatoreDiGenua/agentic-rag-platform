@@ -1,10 +1,18 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
+from uuid import UUID
+
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from ..models.conversation import MessageRole
 from .base import Base
-from uuid import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+if TYPE_CHECKING:
+    from .document import DocumentChunkModel
+
+MESSAGE_AGENT_TYPE_CHECK = "agent_type IS NULL OR (role = 'assistant' AND agent_type IN ('langchain', 'langgraph'))"
 
 
 class ConversationModel(Base):
@@ -37,6 +45,9 @@ class ConversationMessageModel(Base):
             "role IN ('user', 'assistant')",
             name="ck_conversation_message_role",
         ),
+        CheckConstraint(
+            MESSAGE_AGENT_TYPE_CHECK, name="ck_conversation_message_agent_type"
+        ),
         Index("ix_conversation_messages_conversation_id", "conversation_id"),
     )
 
@@ -54,6 +65,7 @@ class ConversationMessageModel(Base):
     role: Mapped[MessageRole] = mapped_column(nullable=False)
     content: Mapped[str] = mapped_column(nullable=False)
     verification_status: Mapped[str | None] = mapped_column(Text)
+    agent_type: Mapped[str | None] = mapped_column(Text)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

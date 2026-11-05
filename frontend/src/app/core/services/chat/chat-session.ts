@@ -56,6 +56,7 @@ function conversationMessageToChat(message: ConversationMessage): ChatMessage {
     status: 'complete',
     toolActivity: message.tool_activity,
     verificationStatus: message.verification_status ?? undefined,
+    agentType: message.agent_type ?? undefined,
     citations: (message.resources ?? []).map((resource) => ({
       document_id: resource.document_id,
       filename: resource.document_name,

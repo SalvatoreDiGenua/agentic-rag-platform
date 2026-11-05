@@ -8,6 +8,7 @@
  * Do not edit the class manually.
  */
 import { AgentToolStep } from './agentToolStep';
+import { AgentType } from './agentType';
 import { DocumentRetrievedChunk } from './documentRetrievedChunk';
 import { ConversationMessageResponseVerificationStatusEnum } from './conversationMessageResponse';
 
@@ -20,6 +21,7 @@ export interface ConversationMessage {
   tool_activity?: Array<AgentToolStep>;
   created_at: string | null;
   verification_status?: ConversationMessageResponseVerificationStatusEnum | null;
+  agent_type?: AgentType | null;
 }
 export enum ConversationMessageRoleEnum {
   User = 'user',

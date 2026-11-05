@@ -1,4 +1,5 @@
 import type { AgentToolStep } from '../../api/model/agentToolStep';
+import type { AgentType } from '../../api/model/agentType';
 
 export interface ChatCitation {
   document_id: string;
@@ -18,6 +19,7 @@ export interface ChatMessage {
   citations?: ChatCitation[];
   toolActivity?: AgentToolStep[];
   verificationStatus?: string;
+  agentType?: AgentType;
 }
 
 export interface ChatHistoryItem {
@@ -35,6 +37,7 @@ export type ChatStreamEvent =
       type: 'done';
       conversation_id: string;
       verification_status: string;
+      agent_type?: AgentType;
       user_message_id?: string;
       assistant_message_id?: string;
       assistant_created_at?: string;

@@ -1,4 +1,6 @@
+from abc import ABC, abstractmethod
 from uuid import UUID
+
 from ...models.document import (
     Document,
     DocumentChunk,
@@ -6,12 +8,11 @@ from ...models.document import (
     DocumentPage,
     DocumentPageDetails,
     DocumentPages,
+    DocumentRetrievedChunk,
     DocumentRetrievedChunks,
     DocumentSummaries,
     DocumentVector,
-    DocumentVectors,
 )
-from abc import ABC, abstractmethod
 
 
 class DocumentRepository(ABC):
@@ -36,6 +37,11 @@ class DocumentRepository(ABC):
     def search(
         self, embedding: list[float], top_k: int, score_threshold: float
     ) -> DocumentRetrievedChunks: ...
+
+    @abstractmethod
+    def get_parent_chunks(
+        self, parent_ids: list[UUID]
+    ) -> dict[UUID, DocumentRetrievedChunk]: ...
 
     @abstractmethod
     def get_document_page(self, page_id: UUID) -> DocumentPage | None: ...

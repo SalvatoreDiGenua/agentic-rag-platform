@@ -2,6 +2,7 @@
 README.md
 api.base.service.ts
 api.module.ts
+api/agentSettings.service.ts
 api/api.ts
 api/auth.service.ts
 api/chat.service.ts
@@ -13,6 +14,8 @@ configuration.ts
 encoder.ts
 git_push.sh
 index.ts
+model/agentSettings.ts
+model/agentType.ts
 model/authUserResponse.ts
 model/chatResponse.ts
 model/claimEvidence.ts

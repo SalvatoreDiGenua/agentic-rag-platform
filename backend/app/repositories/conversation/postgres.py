@@ -1,22 +1,39 @@
 from uuid import UUID
+
 from sqlalchemy import exists, select
-from ...database.document import DocumentChunkModel, DocumentPageModel
-from ...models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
+from sqlalchemy.orm import Session, selectinload
+
 from ...database.conversation import (
     ConversationMessageChunkModel,
     ConversationMessageModel,
     ConversationMessageToolTraceModel,
     ConversationModel,
 )
-from .repository import ConversationRepository
+from ...database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
 from ...models.conversation import (
     AgentToolStep,
     Conversation,
     ConversationMessage,
     ConversationMessages,
     Conversations,
+    citation_fragments,
 )
-from sqlalchemy.orm import Session, selectinload
+from ...models.document import (
+    DocumentRetrievedChunk,
+    DocumentRetrievedChunks,
+    DocumentSourceSpan,
+)
+from .repository import ConversationRepository
+
+_MESSAGE_RESOURCES = (
+    selectinload(ConversationMessageModel.chunk_links)
+    .joinedload(ConversationMessageChunkModel.chunk)
+    .load_only(DocumentChunkModel.text, DocumentChunkModel.source_spans)
+    .joinedload(DocumentChunkModel.page)
+    .load_only(DocumentPageModel.page_number)
+    .joinedload(DocumentPageModel.document)
+    .load_only(DocumentModel.name)
+)
 
 
 class PostgresConversationRepository(ConversationRepository):
@@ -36,7 +53,7 @@ class PostgresConversationRepository(ConversationRepository):
 
     def get_all(self) -> Conversations:
         query = select(ConversationModel).options(
-            selectinload(ConversationModel.messages)
+            selectinload(ConversationModel.messages).options(_MESSAGE_RESOURCES)
         )
 
         conversation_models = self.session.scalars(query).all()
@@ -49,7 +66,9 @@ class PostgresConversationRepository(ConversationRepository):
     def get(self, conversation_id: UUID) -> Conversation | None:
         query = (
             select(ConversationModel)
-            .options(selectinload(ConversationModel.messages))
+            .options(
+                selectinload(ConversationModel.messages).options(_MESSAGE_RESOURCES)
+            )
             .where(ConversationModel.id == conversation_id)
         )
 
@@ -85,12 +104,20 @@ class PostgresConversationRepository(ConversationRepository):
     def add_message(
         self, conversation_id: UUID, message: ConversationMessage
     ) -> ConversationMessage:
+        chunk_scores = {
+            resource.chunk_id: resource.score for resource in message.resources
+        }
         conversation_message_model = ConversationMessageModel(
             conversation_id=conversation_id,
             role=message.role,
             content=message.content,
             verification_status=message.verification_status,
+            agent_type=message.agent_type,
             created_at=message.created_at,
+            chunk_links=[
+                ConversationMessageChunkModel(chunk_id=chunk_id, score=score)
+                for chunk_id, score in chunk_scores.items()
+            ],
         )
         if message.tool_activity:
             conversation_message_model.tool_trace = ConversationMessageToolTraceModel(
@@ -99,13 +126,6 @@ class PostgresConversationRepository(ConversationRepository):
 
         try:
             self.session.add(conversation_message_model)
-            self.session.flush()
-
-            self.__add_conversation_message_chunks(
-                conversation_message_model=conversation_message_model,
-                document_retrieved_chunks=message.resources,
-            )
-
             self.session.commit()
             self.session.refresh(conversation_message_model)
 
@@ -118,12 +138,7 @@ class PostgresConversationRepository(ConversationRepository):
     def get_messages(self, conversation_id: UUID) -> ConversationMessages:
         query = (
             select(ConversationMessageModel)
-            .options(
-                selectinload(ConversationMessageModel.chunk_links)
-                .selectinload(ConversationMessageChunkModel.chunk)
-                .selectinload(DocumentChunkModel.page)
-                .selectinload(DocumentPageModel.document)
-            )
+            .options(_MESSAGE_RESOURCES)
             .where(ConversationMessageModel.conversation_id == conversation_id)
             .order_by(ConversationMessageModel.created_at.asc())
         )
@@ -134,20 +149,6 @@ class PostgresConversationRepository(ConversationRepository):
             self.__to_domain_conversation_message(conversation_message_model)
             for conversation_message_model in conversation_messsages_model
         ]
-
-    def __add_conversation_message_chunks(
-        self,
-        conversation_message_model: ConversationMessageModel,
-        document_retrieved_chunks: DocumentRetrievedChunks,
-    ) -> None:
-        for resource in document_retrieved_chunks:
-            conversation_message_chunk_model = ConversationMessageChunkModel(
-                message_id=conversation_message_model.id,
-                chunk_id=resource.chunk_id,
-                score=resource.score,
-            )
-
-            self.session.add(conversation_message_chunk_model)
 
     def __to_domain_conversation(
         self,
@@ -182,6 +183,10 @@ class PostgresConversationRepository(ConversationRepository):
                     chunk_id=chunk.id,
                     text=chunk.text,
                     score=link.score,
+                    source_spans=[
+                        DocumentSourceSpan.model_validate(span)
+                        for span in chunk.source_spans
+                    ],
                 )
             )
 
@@ -191,10 +196,11 @@ class PostgresConversationRepository(ConversationRepository):
             conversation_id=conversation_message_model.conversation_id,
             content=conversation_message_model.content,
             role=conversation_message_model.role,
-            resources=resources,
+            resources=list(citation_fragments(resources)),
             tool_activity=[AgentToolStep.model_validate(step) for step in trace.steps]
             if trace
             else [],
             created_at=conversation_message_model.created_at,
             verification_status=conversation_message_model.verification_status,
+            agent_type=conversation_message_model.agent_type,
         )

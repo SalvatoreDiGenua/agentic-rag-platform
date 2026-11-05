@@ -1,11 +1,17 @@
 """Regression tests for login, cookie tampering, expiry and protected routes."""
+
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
 from app.dependencies.config import get_settings
 from app.main import app
-from app.security.sessions import check_password, create_session, hash_password, verify_session
+from app.security.sessions import (
+    check_password,
+    create_session,
+    hash_password,
+    verify_session,
+)
 
 
 SECRET = "local-tests-very-long-session-signing-secret-123456"
@@ -38,9 +44,34 @@ def test_login_me_logout_and_protected_documents():
         with TestClient(app) as client:
             assert client.get("/auth/me").status_code == 401
             assert client.get("/documents").status_code == 401
-            assert client.post("/auth/login", json={"username": "operator", "password": "wrong"}).status_code == 401
-            assert client.post("/auth/login", json={"username": "operator", "password": "long secure test password"}, headers={"Origin": "https://untrusted.example"}).status_code == 403
-            response = client.post("/auth/login", json={"username": "operator", "password": "long secure test password"})
+            assert client.get("/agent-settings").status_code == 401
+            assert (
+                client.put(
+                    "/agent-settings", json={"active_agent": "langgraph"}
+                ).status_code
+                == 401
+            )
+            assert (
+                client.post(
+                    "/auth/login", json={"username": "operator", "password": "wrong"}
+                ).status_code
+                == 401
+            )
+            assert (
+                client.post(
+                    "/auth/login",
+                    json={
+                        "username": "operator",
+                        "password": "long secure test password",
+                    },
+                    headers={"Origin": "https://untrusted.example"},
+                ).status_code
+                == 403
+            )
+            response = client.post(
+                "/auth/login",
+                json={"username": "operator", "password": "long secure test password"},
+            )
             assert response.status_code == 200
             assert "httponly" in response.headers["set-cookie"].lower()
             assert response.json() == {"id": "operator"}

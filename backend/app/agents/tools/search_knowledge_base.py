@@ -1,6 +1,8 @@
-from langchain.tools import tool, ToolRuntime
-from pydantic import BaseModel
 from typing import Literal
+
+from langchain.tools import ToolRuntime, tool
+from pydantic import BaseModel
+
 from ...models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ...models.types import NonEmptyString
 from ...services.chunk_utils import deduplicate_chunks, looks_truncated
@@ -44,14 +46,21 @@ TRUNCATED_NOTE = (
 )
 
 
-def format_chunk(chunk: DocumentRetrievedChunk) -> str:
+def format_chunk(chunk: DocumentRetrievedChunk, *, parent_context: bool = False) -> str:
     # Il chunk_id è ciò che l'LLM passerà ai tool di validazione.
-    truncated = " | TRONCATO" if looks_truncated(chunk.text) else ""
+    truncated = (
+        " | TRONCATO" if not chunk.source_spans and looks_truncated(chunk.text) else ""
+    )
+    rank = (
+        "Contesto del chunk padre"
+        if parent_context
+        else f"score di similarità: {chunk.score:.3f}"
+    )
     return (
         f"[chunk_id: {chunk.chunk_id} | "
         f"Documento: {chunk.document_name} | "
         f"id pagina: {chunk.page_id} | "
-        f"score di similarità: {chunk.score:.3f}{truncated}]\n"
+        f"{rank}{truncated}]\n"
         f"{chunk.text}"
     )
 
@@ -85,7 +94,16 @@ def search_knowledge_base(
     depth_search: SearchKnowledgeBaseSearchMode,
     runtime: ToolRuntime[KnowledgeBaseContext],
 ) -> SearchKnowledgeBaseResponse:
-    context = runtime.context
+    return retrieve_chunks(query, depth_search, runtime.context)
+
+
+def retrieve_chunks(
+    query: str,
+    depth_search: SearchKnowledgeBaseSearchMode,
+    context: KnowledgeBaseContext,
+    *,
+    expand_parents: bool = False,
+) -> SearchKnowledgeBaseResponse:
     context.search_attempted = True
     if context.grounding_checks:
         return (
@@ -122,6 +140,9 @@ def search_knowledge_base(
             rerank=True,  # ha effetto solo se RERANKER_MODEL è configurato
         )
         resources = deduplicate_chunks(retrieved)
+        matched_ids = {chunk.chunk_id for chunk in resources}
+        if expand_parents and any(chunk.parent_id is not None for chunk in resources):
+            resources = context.retrieval_service.expand_parent_context(resources)
     except Exception:
         with context.search_lock:
             context.search_requests.discard(search_key)
@@ -142,8 +163,14 @@ def search_knowledge_base(
             f"depth_search, oppure rispondi con ciò che hai."
         )
     else:
-        content = "\n\n".join(format_chunk(resource) for resource in new_resources)
-        if any(looks_truncated(resource.text) for resource in new_resources):
+        content = "\n\n".join(
+            format_chunk(resource, parent_context=resource.chunk_id not in matched_ids)
+            for resource in new_resources
+        )
+        if any(
+            not resource.source_spans and looks_truncated(resource.text)
+            for resource in new_resources
+        ):
             content += "\n\n" + TRUNCATED_NOTE
         if already_seen:
             content += (

@@ -20,6 +20,13 @@
       [class.justify-end]="isUser()"
     >
       <span>{{ isUser() ? 'Tu' : 'Assistente' }}</span>
+      @if (isAssistant() && message().agentType; as agentType) {
+        <span
+          class="px-2 py-0.5 rounded-full border border-border bg-surface text-foreground"
+        >
+          {{ agentLabels[agentType] }}
+        </span>
+      }
       <time [attr.datetime]="message().time">
         {{ message().time | date: 'HH:mm' }}
       </time>

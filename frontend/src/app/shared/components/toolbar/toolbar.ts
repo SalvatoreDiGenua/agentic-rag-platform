@@ -2,11 +2,11 @@ import { Component, inject } from '@angular/core';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatMenuModule } from '@angular/material/menu';
-import { Router } from '@angular/router';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 
 import { Auth } from '../../../core/auth/auth';
 import { ShellService } from '../../../core/services/shell/shell';
+import { AdministrationDialog } from '../administration-dialog/administration-dialog';
 import { Avatar } from '../avatar/avatar';
 
 @Component({
@@ -17,26 +17,26 @@ import { Avatar } from '../avatar/avatar';
     MatToolbarModule,
     MatButtonModule,
     MatIconModule,
-    MatMenuModule,
+    MatDialogModule,
     Avatar,
   ],
 })
 export class Toolbar {
   protected readonly auth = inject(Auth);
 
-  private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
   private readonly shellService = inject(ShellService);
 
   public toggleShellDrawer(): void {
     this.shellService.isDrawerOpen.update((x) => !x);
   }
 
-  public async logout(): Promise<void> {
-    if (this.auth.isLoggingOut()) return;
-    try {
-      await this.auth.logout();
-    } finally {
-      await this.router.navigateByUrl('/login');
-    }
+  protected openAdministration(): void {
+    this.dialog.open(AdministrationDialog, {
+      width: '440px',
+      maxWidth: 'calc(100vw - 2rem)',
+      height: '350px',
+      autoFocus: 'first-heading',
+    });
   }
 }

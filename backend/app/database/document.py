@@ -1,10 +1,18 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
-from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint, text
-from .base import Base
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from pgvector.sqlalchemy import Vector
+from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint
+from sqlalchemy import text as sql_text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from ..constants import VECTOR_DIMENSIONS
+from .base import Base
+
+if TYPE_CHECKING:
+    from .conversation import ConversationMessageChunkModel
 
 
 class DocumentModel(Base):
@@ -18,7 +26,7 @@ class DocumentModel(Base):
     content: Mapped[bytes] = mapped_column(nullable=False)
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        server_default=text("CURRENT_TIMESTAMP"),
+        server_default=sql_text("CURRENT_TIMESTAMP"),
         nullable=False,
     )
 
@@ -85,7 +93,7 @@ class DocumentChunkModel(Base):
     id: Mapped[UUID] = mapped_column(
         primary_key=True,
         nullable=False,
-        server_default=text("uuidv4()"),
+        server_default=sql_text("uuidv4()"),
     )
     page_id: Mapped[UUID] = mapped_column(
         ForeignKey("document_pages.id", ondelete="CASCADE"),
@@ -93,9 +101,14 @@ class DocumentChunkModel(Base):
     )
     chunk_index: Mapped[int] = mapped_column(nullable=False)
     text: Mapped[str] = mapped_column(nullable=False)
-    embedding: Mapped[list[float]] = mapped_column(
-        Vector(VECTOR_DIMENSIONS),
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(VECTOR_DIMENSIONS))
+    parent_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("document_chunks.id", ondelete="SET NULL"), index=True
+    )
+    source_spans: Mapped[list[dict[str, str | int]]] = mapped_column(
+        JSONB,
         nullable=False,
+        server_default=sql_text("'[]'::jsonb"),
     )
 
     page: Mapped["DocumentPageModel"] = relationship(

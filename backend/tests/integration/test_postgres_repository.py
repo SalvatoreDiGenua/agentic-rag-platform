@@ -5,6 +5,7 @@ Si attivano solo se è impostata TEST_DATABASE_URL, ad esempio:
 Usa un database di prova, NON quello con i tuoi documenti: i test creano e
 cancellano righe.
 """
+
 import os
 from uuid import uuid4
 
@@ -18,10 +19,17 @@ pytestmark = pytest.mark.skipif(
 )
 
 if DATABASE_URL:
-    from app.database.base import Base
-    from app.database import conversation as _conversation  # noqa: F401  (registra i modelli)
+    from app.database import (
+        conversation as _conversation,  # noqa: F401  (registra i modelli)
+    )
     from app.database import document as _document  # noqa: F401
-    from app.models.document import Document, DocumentChunk, DocumentPage
+    from app.database.base import Base
+    from app.models.document import (
+        Document,
+        DocumentChunk,
+        DocumentPage,
+        DocumentSourceSpan,
+    )
     from app.repositories.document.postgres import PostgresDocumentRepository
 
 DIM = 768
@@ -55,14 +63,24 @@ def _insert(repo, name, pages):
         page = DocumentPage(document_id=document.id, page_number=number, text=page_text)
         page_models.append(page)
         chunk_models.append(
-            DocumentChunk(id=None, page_id=page.id, chunk_index=0, text=page_text, embedding=vector)
+            DocumentChunk(
+                id=None,
+                page_id=page.id,
+                chunk_index=0,
+                text=page_text,
+                embedding=vector,
+            )
         )
     return repo.insert(document, page_models, chunk_models), page_models
 
 
 def test_list_documents_returns_names_and_page_counts_without_content(session):
     repo = PostgresDocumentRepository(session)
-    _insert(repo, "contratto.pdf", [("p1", _vector(0)), ("p2", _vector(1)), ("p3", _vector(2))])
+    _insert(
+        repo,
+        "contratto.pdf",
+        [("p1", _vector(0)), ("p2", _vector(1)), ("p3", _vector(2))],
+    )
     _insert(repo, "manuale.pdf", [("solo pagina", _vector(3))])
 
     documents = {d.name: d.page_count for d in repo.list_documents()}
@@ -79,12 +97,18 @@ def test_list_documents_includes_documents_without_pages(session):
 
 def test_get_page_details_joins_document_name_and_page_number(session):
     repo = PostgresDocumentRepository(session)
-    _, pages = _insert(repo, "contratto.pdf", [("testo uno", _vector(0)), ("testo due", _vector(1))])
+    _, pages = _insert(
+        repo, "contratto.pdf", [("testo uno", _vector(0)), ("testo due", _vector(1))]
+    )
 
     details = repo.get_page_details(pages[1].id)
 
     assert details is not None
-    assert (details.document_name, details.page_number, details.text) == ("contratto.pdf", 2, "testo due")
+    assert (details.document_name, details.page_number, details.text) == (
+        "contratto.pdf",
+        2,
+        "testo due",
+    )
     assert repo.get_page_details(uuid4()) is None
 
 
@@ -115,3 +139,117 @@ def test_search_still_works_and_hnsw_index_is_usable(session):
         )
     )
     assert "ix_document_chunks_embedding_hnsw" in plan
+
+
+def test_search_and_parent_lookup_preserve_cross_page_source_spans(session):
+    repo = PostgresDocumentRepository(session)
+    document = Document(name="manuale.pdf", content=b"%PDF", uploaded_at=None)
+    first_page = DocumentPage(
+        document_id=document.id, page_number=4, text="A. Caffè ☕ alla"
+    )
+    next_page = DocumentPage(
+        document_id=document.id, page_number=5, text="mattina. Altro testo."
+    )
+    parent_id = uuid4()
+    spans = [
+        DocumentSourceSpan(
+            page_id=first_page.id,
+            page_number=4,
+            start_offset=3,
+            end_offset=len(first_page.text),
+            text="Caffè ☕ alla",
+        ),
+        DocumentSourceSpan(
+            page_id=next_page.id,
+            page_number=5,
+            start_offset=0,
+            end_offset=len("mattina."),
+            text="mattina.",
+        ),
+    ]
+    first_chunk = DocumentChunk(
+        id=None,
+        page_id=first_page.id,
+        chunk_index=0,
+        text="Caffè ☕ alla mattina.",
+        embedding=_vector(0),
+        parent_id=parent_id,
+        source_spans=spans,
+    )
+    sibling = DocumentChunk(
+        id=None,
+        page_id=next_page.id,
+        chunk_index=0,
+        text="Altro testo.",
+        embedding=_vector(1),
+        parent_id=parent_id,
+        source_spans=[
+            DocumentSourceSpan(
+                page_id=next_page.id,
+                page_number=5,
+                start_offset=len("mattina. "),
+                end_offset=len(next_page.text),
+                text="Altro testo.",
+            ),
+        ],
+    )
+    parent = DocumentChunk(
+        id=parent_id,
+        page_id=first_page.id,
+        chunk_index=1,
+        text=f"{first_page.text} {next_page.text}",
+        embedding=None,
+        source_spans=[
+            DocumentSourceSpan(
+                page_id=page.id,
+                page_number=page.page_number,
+                start_offset=0,
+                end_offset=len(page.text),
+                text=page.text,
+            )
+            for page in [first_page, next_page]
+        ],
+    )
+    repo.insert(document, [first_page, next_page], [first_chunk, sibling, parent])
+
+    (hit,) = repo.search(_vector(0), top_k=5, score_threshold=0.5)
+    assert hit.parent_id == parent_id
+    assert hit.source_spans == spans
+    stored = repo.get_document_chunk(hit.chunk_id)
+    assert stored is not None and stored.source_spans == spans
+    parents = repo.get_parent_chunks([parent_id, hit.chunk_id, uuid4()])
+    assert set(parents) == {parent_id}
+    assert parents[parent_id].text == parent.text
+    assert parents[parent_id].score == 0.0
+    assert parents[parent_id].source_spans == parent.source_spans
+    assert len(repo.get_all_vector()) == 2
+    assert repo.delete(document.id)
+    assert repo.get_document_chunk(parent_id) is None
+    assert repo.get_document_chunk(hit.chunk_id) is None
+
+
+def test_mismatched_source_span_rolls_back_upload(session):
+    repo = PostgresDocumentRepository(session)
+    document = Document(name="manuale.pdf", content=b"%PDF", uploaded_at=None)
+    page = DocumentPage(document_id=document.id, page_number=1, text="testo")
+    chunk = DocumentChunk(
+        id=None,
+        page_id=page.id,
+        chunk_index=0,
+        text="falso",
+        embedding=_vector(0),
+        source_spans=[
+            DocumentSourceSpan(
+                page_id=page.id,
+                page_number=1,
+                start_offset=0,
+                end_offset=5,
+                text="falso",
+            ),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="must match the indexed page"):
+        repo.insert(document, [page], [chunk])
+
+    assert repo.get(document.id) is None

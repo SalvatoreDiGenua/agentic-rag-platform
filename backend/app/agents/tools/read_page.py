@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from langchain.tools import tool, ToolRuntime
+from langchain.tools import ToolRuntime, tool
 from pydantic import BaseModel, Field
 
 from ..context import KnowledgeBaseContext
@@ -24,7 +24,11 @@ class ReadPageRequest(BaseModel):
     args_schema=ReadPageRequest,
 )
 def read_page(page_id: str, runtime: ToolRuntime[KnowledgeBaseContext]) -> str:
-    if runtime.context.grounding_checks:
+    return read_document_page(page_id, runtime.context)
+
+
+def read_document_page(page_id: str, context: KnowledgeBaseContext) -> str:
+    if context.grounding_checks:
         return (
             "La fase di verifica è già iniziata: la lettura di nuove pagine "
             "non è consentita. Formula una risposta più breve usando le "
@@ -35,7 +39,7 @@ def read_page(page_id: str, runtime: ToolRuntime[KnowledgeBaseContext]) -> str:
     except ValueError:
         return f"id pagina non valido: {page_id!r}. Copialo dai risultati di ricerca."
 
-    page = runtime.context.retrieval_service.get_page(parsed_id)
+    page = context.retrieval_service.get_page(parsed_id)
     if page is None:
         return f"Nessuna pagina trovata con id {page_id}."
 
@@ -44,7 +48,7 @@ def read_page(page_id: str, runtime: ToolRuntime[KnowledgeBaseContext]) -> str:
     if truncated:
         text = text[:MAX_PAGE_CHARS]
 
-    runtime.context.register_page(page, text)
+    context.register_page(page, text)
 
     footer = (
         f"\n[... pagina troncata a {MAX_PAGE_CHARS} caratteri ...]" if truncated else ""

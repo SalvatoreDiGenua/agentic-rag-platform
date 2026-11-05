@@ -20,6 +20,7 @@ from ..models.conversation import (
     Conversation,
     Conversations,
     ConversationMessageResponse,
+    citation_fragments,
 )
 from ..repositories.conversation.repository import ConversationRepository
 from ..services.conversation import ConversationService
@@ -85,7 +86,7 @@ async def stream_message(
                             "text_quote": resource.text,
                             "bounding_regions": [],
                         }
-                        for resource in assistant_message.resources
+                        for resource in citation_fragments(assistant_message.resources)
                     ],
                 }
             )
@@ -102,6 +103,7 @@ async def stream_message(
                     ),
                     "verification_status": assistant_message.verification_status
                     or "not_required",
+                    "agent_type": assistant_message.agent_type,
                 }
             )
         except Exception:

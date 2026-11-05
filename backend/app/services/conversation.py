@@ -2,7 +2,15 @@ from collections.abc import Generator
 from contextlib import closing
 from datetime import datetime, timezone
 from uuid import UUID
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+from loguru import logger
+
+from ..agents.context import KnowledgeBaseContext
+from ..agents.partial_response import best_effort_document_response
+from ..agents.tool_activity import collect_tool_updates
 from ..models.agent_runtime import AgentRuntime
+from ..models.agent_settings import AgentType
 from ..models.conversation import (
     AgentToolStep,
     ConversationMessage,
@@ -12,11 +20,6 @@ from ..models.conversation import (
 )
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ..repositories.conversation.repository import ConversationRepository
-from ..agents.context import KnowledgeBaseContext
-from ..agents.partial_response import best_effort_document_response
-from ..agents.tool_activity import collect_tool_updates
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
-from loguru import logger
 
 
 class ConversationService:
@@ -38,6 +41,7 @@ class ConversationService:
         resources: DocumentRetrievedChunks | None = None,
         tool_activity: list[AgentToolStep] | None = None,
         verification_status: VerificationStatus | None = None,
+        agent_type: AgentType | None = None,
     ) -> ConversationMessage:
         _resources = list(resources) if resources else []
         conversation_message = ConversationMessage(
@@ -49,6 +53,7 @@ class ConversationService:
             tool_activity=tool_activity or [],
             created_at=datetime.now(timezone.utc) if role == "assistant" else None,
             verification_status=verification_status,
+            agent_type=agent_type,
         )
         return self.repository.add_message(
             conversation_id=conversation_id, message=conversation_message
@@ -61,17 +66,21 @@ class ConversationService:
     ) -> tuple[ConversationMessage, ConversationMessage]:
         user_message, messages = self._start_turn(conversation_id, content)
         try:
-            result = self.agent.invoke({"messages": messages})["messages"]
+            result = self.agent.invoke({"messages": messages})
         except Exception:
             logger.exception(
                 "Agent invocation failed for conversation {}", conversation_id
             )
             raise
-        steps: dict[str, AgentToolStep] = {}
-        for _ in collect_tool_updates(result, steps):
-            pass
+        messages = result["messages"]
+        activity = result.get("tool_activity")
+        if activity is None:
+            steps: dict[str, AgentToolStep] = {}
+            for _ in collect_tool_updates(messages, steps):
+                pass
+            activity = list(steps.values())
         return user_message, self._save_agent_response(
-            conversation_id, result, list(steps.values())
+            conversation_id, messages, activity
         )
 
     def stream_message_with_agent(
@@ -83,12 +92,22 @@ class ConversationService:
     ]:
         user_message, messages = self._start_turn(conversation_id, content)
         steps: dict[str, AgentToolStep] = {}
+        native_activity = self.agent.agent_type == AgentType.LANGGRAPH
+        stream_mode = ["values", "custom"] if native_activity else "values"
         with closing(
-            self.agent.stream({"messages": messages}, stream_mode="values")
+            self.agent.stream({"messages": messages}, stream_mode=stream_mode)
         ) as stream:
-            for state in stream:
-                messages = state["messages"]
-                yield from collect_tool_updates(messages, steps)
+            for update in stream:
+                if not native_activity:
+                    messages = update["messages"]
+                    yield from collect_tool_updates(messages, steps)
+                    continue
+                mode, data = update
+                if mode == "values":
+                    messages = data["messages"]
+                elif isinstance(data, AgentToolStep):
+                    steps[data.call_id] = data
+                    yield data
         assistant = self._save_agent_response(
             conversation_id, messages, list(steps.values())
         )
@@ -116,7 +135,10 @@ class ConversationService:
         messages: list[BaseMessage],
         steps: list[AgentToolStep],
     ) -> ConversationMessage:
-        self._log_agent_steps(messages)
+        logger.info(
+            "Agent conversation, tool chiamati: {}",
+            [step.name for step in steps] or "nessuno",
+        )
         assistant_content, resources = self._resolve_agent_response(
             conversation_id, messages
         )
@@ -127,6 +149,7 @@ class ConversationService:
             resources=resources,
             tool_activity=steps,
             verification_status=self.agent.context.verification_status,
+            agent_type=self.agent.agent_type,
         )
 
     def _resolve_agent_response(
@@ -259,14 +282,3 @@ class ConversationService:
             )
             for message in window
         ]
-
-    def _log_agent_steps(self, messages: list) -> None:
-        """Registra la sequenza di tool chiamati dall'agent: utile per vedere
-        se ha davvero seguito il flusso cerca -> valuta -> verifica."""
-        steps = [
-            tool_call["name"]
-            for message in messages
-            if isinstance(message, AIMessage)
-            for tool_call in message.tool_calls
-        ]
-        logger.info("Agent conversation, tool chiamati: {}", steps or "nessuno")

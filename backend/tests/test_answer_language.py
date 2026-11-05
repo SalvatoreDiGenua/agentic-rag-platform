@@ -1,6 +1,6 @@
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
-from app.agents.conversational_rag import build_conversation_agent
+from app.agents.langchaing_rag import build_langchain_conversation_agent
 from app.agents.middleware.answer_language import (
     MAX_QUESTION_CHARS,
     build_language_reminder,
@@ -25,7 +25,11 @@ def test_prompt_states_language_rule_and_no_reasoning_in_final_message():
 
 
 def test_last_user_text_picks_the_latest_human_message():
-    messages = [HumanMessage("prima"), AIMessage(content="ok"), HumanMessage("  cos'è un bitcoin  ")]
+    messages = [
+        HumanMessage("prima"),
+        AIMessage(content="ok"),
+        HumanMessage("  cos'è un bitcoin  "),
+    ]
     assert last_user_text(messages) == "cos'è un bitcoin"
     assert last_user_text([AIMessage(content="solo ai")]) is None
 
@@ -41,22 +45,42 @@ def test_reminder_quotes_question_flattened_and_truncated():
 def test_every_model_call_sees_the_reminder_with_the_current_question():
     model = ScriptedChatModel(
         responses=[
-            tool_call_message("search_knowledge_base", {"query": "bitcoin", "depth_search": "normal"}, "c1"),
-            tool_call_message("grade_retrieved_chunks", {"question": "cos'è un bitcoin"}, "g1"),
-            tool_call_message("check_answer_grounding", {"draft_answer": "Bitcoin è una moneta."}, "c2"),
+            tool_call_message(
+                "search_knowledge_base",
+                {"query": "bitcoin", "depth_search": "normal"},
+                "c1",
+            ),
+            tool_call_message(
+                "grade_retrieved_chunks", {"question": "cos'è un bitcoin"}, "g1"
+            ),
+            tool_call_message(
+                "check_answer_grounding",
+                {"draft_answer": "Bitcoin è una moneta."},
+                "c2",
+            ),
             AIMessage(content="Bitcoin è una moneta."),
         ]
     )
-    agent = build_conversation_agent(model)
-    context = make_context(FakeRetrievalService([make_chunk("Bitcoin: A Peer-to-Peer Electronic Cash System", 0.9)]))
+    agent = build_langchain_conversation_agent(model)
+    context = make_context(
+        FakeRetrievalService(
+            [make_chunk("Bitcoin: A Peer-to-Peer Electronic Cash System", 0.9)]
+        )
+    )
 
-    result = agent.invoke({"messages": [HumanMessage("cos'è un bitcoin")]}, context=context)
+    result = agent.invoke(
+        {"messages": [HumanMessage("cos'è un bitcoin")]}, context=context
+    )
 
-    assert len(model.seen_calls) == 3  # search, grade, verifica; nessuna generazione finale
+    assert (
+        len(model.seen_calls) == 3
+    )  # search, grade, verifica; nessuna generazione finale
     for call in model.seen_calls:
         system = call[0]
         assert isinstance(system, SystemMessage)
-        assert CONVERSATION_SYSTEM_PROMPT.strip()[:60] in system.text  # prompt di base intatto
+        assert (
+            CONVERSATION_SYSTEM_PROMPT.strip()[:60] in system.text
+        )  # prompt di base intatto
         assert "«cos'è un bitcoin»" in system.text
     # il promemoria non finisce nella cronologia di conversazione
     assert not any(isinstance(m, SystemMessage) for m in result["messages"])
@@ -64,7 +88,7 @@ def test_every_model_call_sees_the_reminder_with_the_current_question():
 
 def test_reminder_follows_a_language_switch_between_turns():
     model = ScriptedChatModel(responses=[AIMessage(content="Hello!")])
-    agent = build_conversation_agent(model)
+    agent = build_langchain_conversation_agent(model)
 
     agent.invoke(
         {
@@ -84,9 +108,16 @@ def test_reminder_follows_a_language_switch_between_turns():
 
 def _settings(**overrides) -> Settings:
     base = dict(
-        EMBEDDING_MODEL="m", OMNIROUTE_URL="http://x", OMNIROUTE_API_KEY="k",
-        OMNIROUTE_MODEL="solar", OPEN_AI_URL="http://x", POSTGRES_HOST="h",
-        POSTGRES_PORT=5432, POSTGRES_DB="d", POSTGRES_USER="u", POSTGRES_PASSWORD="p",
+        EMBEDDING_MODEL="m",
+        OMNIROUTE_URL="http://x",
+        OMNIROUTE_API_KEY="k",
+        OMNIROUTE_MODEL="solar",
+        OPEN_AI_URL="http://x",
+        POSTGRES_HOST="h",
+        POSTGRES_PORT=5432,
+        POSTGRES_DB="d",
+        POSTGRES_USER="u",
+        POSTGRES_PASSWORD="p",
     )
     return Settings(**base, **overrides)
 
@@ -104,7 +135,10 @@ def test_reasoning_effort_is_sent_only_when_configured():
 def test_guard_messages_are_not_mistaken_for_the_user_question():
     from app.agents.middleware.grounding_guard import GUARD_SOURCE
 
-    guard = HumanMessage("Prima di rispondere devi verificare...", additional_kwargs={"source": GUARD_SOURCE})
+    guard = HumanMessage(
+        "Prima di rispondere devi verificare...",
+        additional_kwargs={"source": GUARD_SOURCE},
+    )
     messages = [HumanMessage("What is bitcoin?"), AIMessage(content="draft"), guard]
 
     assert last_user_text(messages) == "What is bitcoin?"

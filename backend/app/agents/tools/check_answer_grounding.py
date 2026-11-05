@@ -75,13 +75,25 @@ def check_answer_grounding(
     runtime: ToolRuntime[KnowledgeBaseContext],
     chunk_ids: list[str] | None = None,
 ) -> str:
-    context = runtime.context
+    return verify_draft(draft_answer, runtime.context, chunk_ids=chunk_ids)
+
+
+def verify_draft(
+    draft_answer: str,
+    context: KnowledgeBaseContext,
+    *,
+    chunk_ids: list[str] | None = None,
+    evidence: DocumentRetrievedChunks | None = None,
+) -> str:
     with context.grounding_lock:
-        return _verify_draft(draft_answer, context, chunk_ids)
+        return _verify_draft(draft_answer, context, chunk_ids, evidence)
 
 
 def _verify_draft(
-    draft_answer: str, context: KnowledgeBaseContext, chunk_ids: list[str] | None
+    draft_answer: str,
+    context: KnowledgeBaseContext,
+    chunk_ids: list[str] | None,
+    evidence: DocumentRetrievedChunks | None,
 ) -> str:
     if context.has_verified_answer:
         return (
@@ -104,7 +116,9 @@ def _verify_draft(
             "Questa richiesta NON ha consumato il budget di grounding."
         )
 
-    chunks, invalid_ids = context.resolve_evidence(chunk_ids)
+    chunks, invalid_ids = (
+        context.resolve_evidence(chunk_ids) if evidence is None else (evidence, [])
+    )
     context.mark_verification_failed("missing_evidence")
 
     if not chunks:
