@@ -1,14 +1,12 @@
 # Agentic RAG Platform
 
-Carica i PDF, fai una domanda in chat e apri la pagina citata per controllare
-la risposta. PostgreSQL conserva i documenti e la cronologia delle conversazioni.
+Agentic RAG Platform è una chat per interrogare una raccolta di PDF. L’agente
+cerca i passaggi pertinenti e verifica se sostengono la risposta. Le citazioni
+rimandano alle pagine originali. Dal pannello dell’avatar puoi alternare
+LangGraph e LangChain anche nella stessa conversazione.
 
-L’agente cerca passaggi pertinenti nei PDF, legge le pagine originali e verifica
-se le fonti sostengono la risposta. È il flusso RAG (Retrieval-Augmented
-Generation) del progetto.
-
-🐳 [Avvio con Docker](#avvio-con-docker) · 📚 [Architettura](#architettura) ·
-🛠️ [Gestione dei container](#gestione-dei-container)
+[Avvio con Docker](#avvio-con-docker) · [Gestione dei container](#gestione-dei-container) ·
+[Frontend](frontend/README.md) · [Backend](backend/README.md)
 
 ## Avvio con Docker
 
@@ -66,7 +64,7 @@ AUTH_COOKIE_SECURE=false
 ### 3. Avvia lo stack
 
 ```sh
-docker compose up -d --build --wait
+docker compose up -d --build
 docker compose ps
 ```
 
@@ -95,38 +93,23 @@ richiesta API, compresi i dati del multipart.
 | `backend` | Python 3.13, FastAPI e Uvicorn. Gestisce sessioni, documenti, ricerca semantica e conversazioni. Usa un gateway LLM compatibile con OpenAI per la generazione e la verifica. |
 | `db` | PostgreSQL 18 con pgvector. Conserva documenti, pagine, chunk, vettori e conversazioni. |
 
-### Frontend
-
-- La chat mostra la risposta in streaming, le attività dell’agente e la
-  cronologia. Le citazioni aprono la pagina nel visualizzatore.
-  [Chat](frontend/src/app/features/chat/) · [Visualizzatore PDF](frontend/src/app/shared/components/pdf-viewer/)
-- Da Documenti puoi aprire un’anteprima o caricare più PDF e controllare l’esito
-  di ciascun file. [Documenti](frontend/src/app/features/documents/)
-- Il frontend usa il client TypeScript generato da OpenAPI. I servizi della
-  chat e dell’upload gestiscono lo streaming.
-  [Client API](frontend/src/app/api/) · [Servizi](frontend/src/app/core/services/)
-
-### Backend
-
-- All’upload il backend estrae il testo per pagina, lo divide in chunk e
-  salva gli embedding calcolati con FastEmbed.
-  [Indicizzazione](backend/app/services/document.py)
-- La ricerca seleziona i chunk per similarità vettoriale in pgvector. Un
-  reranker può riordinare i risultati.
-  [Retrieval](backend/app/services/retrieval.py)
-- L’agente LangChain usa gli strumenti di ricerca e lettura delle pagine,
-  valuta i passaggi e verifica la risposta rispetto alle fonti.
-  [Agente LangChain](backend/app/agents/langchaing_rag.py)
-- Le API di documenti, retrieval e conversazioni richiedono una sessione con
-  cookie firmato e HttpOnly. [Route FastAPI](backend/app/api/)
+Per i dettagli su chunking, agenti, API e sviluppo locale, consulta il
+[README backend](backend/README.md). Il [README frontend](frontend/README.md)
+descrive routing, streaming e generazione del client TypeScript.
 
 ## Gestione dei container
 
-Per ricostruire l’intero stack, usa lo stesso comando del primo avvio
-(`docker compose up -d --build --wait`). Per aggiornare un singolo servizio,
-parti dal blocco che ti serve.
+Esegui i comandi dalla root. Per ricostruire l’intero stack, usa
+`docker compose up -d --build`. Su uno stack già avviato, aggiungi `--no-deps`
+e indica il servizio per ricostruire e aggiornare solo quel container.
 
 ### Frontend o configurazione Nginx
+
+```sh
+docker compose up -d --build frontend
+```
+
+Se il backend è già in esecuzione, puoi limitare l’operazione al solo frontend.
 
 ```sh
 docker compose up -d --no-deps --build frontend
