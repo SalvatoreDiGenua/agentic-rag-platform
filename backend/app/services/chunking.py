@@ -1,9 +1,11 @@
 from collections import Counter
 from collections.abc import Callable, Sequence
+from itertools import pairwise
 from uuid import UUID
 
 from llama_index.core.node_parser import HierarchicalNodeParser, SentenceSplitter
 from llama_index.core.schema import Document as LlamaDocument
+from nltk.tokenize import PunktSentenceTokenizer
 
 from ..constants import EMBED_BATCH_SIZE
 from ..models.document import DocumentChunk, DocumentChunks, DocumentPages
@@ -12,6 +14,13 @@ from .embedding import EmbeddingService
 
 DEFAULT_CHILD_TOKENS = 192
 _PARENT_TOKENS = 480
+_SENTENCE_TOKENIZER = PunktSentenceTokenizer()
+
+
+def _split_sentences(text: str) -> list[str]:
+    # Use Punkt without a corpus and preserve whitespace for PDF source offsets.
+    starts = [start for start, _ in _SENTENCE_TOKENIZER.span_tokenize(text)]
+    return [text[start:end] for start, end in pairwise([0, *starts[1:], len(text)])]
 
 
 class ChunkingService:
@@ -31,6 +40,7 @@ class ChunkingService:
                     chunk_overlap=0,
                     paragraph_separator="\n\n",
                     tokenizer=tokenizer,
+                    chunking_tokenizer_fn=_split_sentences,
                     include_metadata=False,
                     include_prev_next_rel=False,
                 )
