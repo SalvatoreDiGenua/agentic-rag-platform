@@ -17,6 +17,7 @@ from tests.helpers import (
     make_context,
     make_validation_service,
     page_details,
+    question_route_message,
     summary,
 )
 
@@ -40,24 +41,23 @@ def test_document_answer_uses_one_draft_and_two_judgments_with_only_accepted_evi
             supported_claims=[SupportedClaim(claim=answer, evidence_numbers=[1])],
         )
 
-    class DraftModel(ScriptedChatModel):
-        def bind_tools(self, *args, **kwargs):
-            raise AssertionError("The drafting model must run without tool schemas")
-
     context = make_context(
         retrieval, ValidationService(RunnableLambda(grade), RunnableLambda(check))
     )
-    model = DraftModel(responses=[AIMessage(content=answer)])
+    model = ScriptedChatModel(
+        responses=[question_route_message(), AIMessage(content=answer)]
+    )
     graph = build_langgraph_conversation_agent(model)
 
     result = graph.invoke({"messages": [HumanMessage(question)]}, context=context)
 
-    assert len(model.seen_calls) == len(grades) == len(checks) == 1
+    assert len(model.seen_calls) == 2
+    assert len(grades) == len(checks) == 1
     assert retrieval.calls[0]["query"] == question
     assert rejected.text in grades[0]
-    assert rejected.text not in model.seen_calls[0][-1].text
+    assert rejected.text not in model.seen_calls[-1][-1].text
     assert rejected.text not in checks[0]
-    assert answer in model.seen_calls[0][-1].text and answer in checks[0]
+    assert answer in model.seen_calls[-1][-1].text and answer in checks[0]
     assert result["messages"][-1].text == context.verified_draft == answer
     assert not any(isinstance(message, ToolMessage) for message in result["messages"])
     assert context.verified_retrieved_chunks() == [relevant]
@@ -69,21 +69,24 @@ def test_document_answer_uses_one_draft_and_two_judgments_with_only_accepted_evi
 
 
 @pytest.mark.parametrize(
-    ("question", "heading"),
+    ("question", "heading", "english"),
     [
-        ("Che documenti hai?", "Documenti nella knowledge base:"),
-        ("Which documents are available?", "Documents in the knowledge base:"),
+        ("Quali PDF hai a disposizione?", "Documenti nella knowledge base:", False),
+        ("Could you show me your files?", "Documents in the knowledge base:", True),
     ],
 )
-def test_catalog_is_rendered_without_calling_the_model(question, heading):
+def test_catalog_is_rendered_after_only_the_routing_call(question, heading, english):
     retrieval = FakeRetrievalService(documents=[summary("contratto.pdf", 2)])
-    model = ScriptedChatModel(responses=[])
+    model = ScriptedChatModel(
+        responses=[question_route_message("catalog", catalog_in_english=english)]
+    )
     context = make_context(retrieval)
     graph = build_langgraph_conversation_agent(model)
 
     result = graph.invoke({"messages": [HumanMessage(question)]}, context=context)
 
-    assert not model.seen_calls and not retrieval.calls
+    assert len(model.seen_calls) == 1
+    assert not retrieval.calls
     assert result["messages"][-1].text.startswith(heading)
     assert "contratto.pdf" in result["messages"][-1].text
     assert [step.name for step in result["tool_activity"]] == ["list_documents"]
@@ -106,7 +109,10 @@ def test_partial_coverage_triggers_one_targeted_search_before_grounding():
     )
     context = make_context(retrieval, validation)
     model = ScriptedChatModel(
-        responses=[AIMessage(content="Il preavviso è di trenta giorni.")]
+        responses=[
+            question_route_message(),
+            AIMessage(content="Il preavviso è di trenta giorni."),
+        ]
     )
     graph = build_langgraph_conversation_agent(model)
 
@@ -114,7 +120,7 @@ def test_partial_coverage_triggers_one_targeted_search_before_grounding():
 
     assert [call["score_threshold"] for call in retrieval.calls] == [0.5, 0.3]
     assert missing in retrieval.calls[1]["query"]
-    assert len(model.seen_calls) == 1
+    assert len(model.seen_calls) == 2
     assert context.grounding_checks == 1
     assert context.verification_status == "partial_verified"
     assert [step.name for step in result["tool_activity"]] == [
@@ -129,7 +135,7 @@ def test_partial_coverage_triggers_one_targeted_search_before_grounding():
 def test_empty_retrieval_stops_without_draft_or_grounding():
     retrieval = FakeRetrievalService()
     context = make_context(retrieval)
-    model = ScriptedChatModel(responses=[])
+    model = ScriptedChatModel(responses=[question_route_message()])
     graph = build_langgraph_conversation_agent(model)
 
     result = graph.invoke(
@@ -137,7 +143,7 @@ def test_empty_retrieval_stops_without_draft_or_grounding():
     )
 
     assert len(retrieval.calls) == 2
-    assert not model.seen_calls
+    assert len(model.seen_calls) == 1
     assert context.grounding_checks == 0
     assert context.verification_status == "insufficient_evidence"
     assert "passaggi sufficienti" in result["messages"][-1].text
@@ -151,7 +157,7 @@ def test_second_search_without_new_passages_does_not_repeat_relevance_judgment()
     )
     context = make_context(retrieval, validation)
     graph = build_langgraph_conversation_agent(
-        ScriptedChatModel(responses=[AIMessage(answer)])
+        ScriptedChatModel(responses=[question_route_message(), AIMessage(answer)])
     )
 
     result = graph.invoke(
@@ -169,7 +175,9 @@ def test_second_search_without_new_passages_does_not_repeat_relevance_judgment()
 def test_explicit_general_question_bypasses_document_search():
     retrieval = FakeRetrievalService()
     context = make_context(retrieval)
-    model = ScriptedChatModel(responses=[AIMessage("Fa quattro.")])
+    model = ScriptedChatModel(
+        responses=[question_route_message("direct"), AIMessage("Fa quattro.")]
+    )
     graph = build_langgraph_conversation_agent(model)
 
     result = graph.invoke(
@@ -186,7 +194,12 @@ def test_contextual_followup_is_rewritten_once_for_retrieval():
     query = "Qual è il preavviso per i contratti a termine?"
     answer = "Il preavviso è di dieci giorni."
     retrieval = FakeRetrievalService([make_chunk(answer)])
-    model = ScriptedChatModel(responses=[AIMessage(query), AIMessage(answer)])
+    model = ScriptedChatModel(
+        responses=[
+            question_route_message(standalone_question=query),
+            AIMessage(answer),
+        ]
+    )
     graph = build_langgraph_conversation_agent(model)
 
     graph.invoke(
@@ -209,6 +222,53 @@ def test_contextual_followup_is_rewritten_once_for_retrieval():
     assert "tempo indeterminato" not in model.seen_calls[-1][-1].text
 
 
+def test_retry_recovers_the_previous_question_without_an_assistant_reply():
+    question = "Parlami del documento CREAZIONE D'IMPRESA"
+    answer = "Il documento descrive come avviare un’impresa."
+    retrieval = FakeRetrievalService(
+        [make_chunk(answer, document_name="CREAZIONE D'IMPRESA.pdf")]
+    )
+    model = ScriptedChatModel(
+        responses=[
+            question_route_message(standalone_question=question),
+            AIMessage(answer),
+        ]
+    )
+
+    result = build_langgraph_conversation_agent(model).invoke(
+        {"messages": [HumanMessage(question), HumanMessage("riprova")]},
+        context=make_context(retrieval),
+    )
+
+    assert retrieval.calls[0]["query"] == question
+    assert [message.text for message in model.seen_calls[0][1:]] == [
+        question,
+        "riprova",
+    ]
+    assert len(model.seen_calls) == 2
+    assert result["messages"][-1].text == answer
+
+
+@pytest.mark.parametrize(
+    "invalid_route",
+    [AIMessage(""), question_route_message("unknown")],
+)
+def test_missing_or_invalid_route_falls_back_to_document_search(invalid_route):
+    question = "Qual è il preavviso?"
+    answer = "Il preavviso è di trenta giorni."
+    retrieval = FakeRetrievalService([make_chunk(answer)])
+    context = make_context(retrieval)
+    model = ScriptedChatModel(responses=[invalid_route, AIMessage(answer)])
+
+    result = build_langgraph_conversation_agent(model).invoke(
+        {"messages": [HumanMessage(question)]}, context=context
+    )
+
+    assert [call["query"] for call in retrieval.calls] == [question]
+    assert result["messages"][-1].text == answer
+    assert context.verification_status == "verified"
+
+
 def test_truncated_relevant_chunks_on_the_same_page_trigger_one_read():
     page_id = uuid4()
     page_text = "La tabella stabilisce che il preavviso è di trenta giorni."
@@ -226,7 +286,12 @@ def test_truncated_relevant_chunks_on_the_same_page_trigger_one_read():
         grade=RelevanceGrade(relevant_chunk_numbers=[1, 2], covers_question=True)
     )
     context = make_context(retrieval, validation)
-    model = ScriptedChatModel(responses=[AIMessage("Il preavviso è di trenta giorni.")])
+    model = ScriptedChatModel(
+        responses=[
+            question_route_message(),
+            AIMessage("Il preavviso è di trenta giorni."),
+        ]
+    )
     graph = build_langgraph_conversation_agent(model)
 
     result = graph.invoke(
@@ -235,7 +300,7 @@ def test_truncated_relevant_chunks_on_the_same_page_trigger_one_read():
 
     reads = [step for step in result["tool_activity"] if step.name == "read_page"]
     assert len(reads) == 1 and str(page_id) in reads[0].arguments
-    assert page_text in model.seen_calls[0][-1].text
+    assert page_text in model.seen_calls[-1][-1].text
     assert context.verification_status == "verified"
 
 
@@ -287,7 +352,9 @@ def test_graph_grades_parent_context_and_keeps_its_page_spans():
     )
     validation.relevance_grader = RunnableLambda(grade)
     context = make_context(retrieval, validation)
-    model = ScriptedChatModel(responses=[AIMessage(complete + ".")])
+    model = ScriptedChatModel(
+        responses=[question_route_message(), AIMessage(complete + ".")]
+    )
 
     result = build_langgraph_conversation_agent(model).invoke(
         {"messages": [HumanMessage("Come vengono combinati gli output delle teste?")]},
@@ -295,7 +362,7 @@ def test_graph_grades_parent_context_and_keeps_its_page_spans():
     )
 
     assert complete in grades[0]
-    assert complete in model.seen_calls[0][-1].text
+    assert complete in model.seen_calls[-1][-1].text
     assert context.verified_retrieved_chunks() == [parent]
     assert [step.name for step in result["tool_activity"]] == [
         "search_knowledge_base",
@@ -317,6 +384,7 @@ def test_rejected_draft_is_revised_within_the_grounding_budget():
     context = make_context(retrieval, validation)
     model = ScriptedChatModel(
         responses=[
+            question_route_message(),
             AIMessage(
                 "Il preavviso è di trenta giorni e si applica sempre una penale."
             ),
@@ -330,7 +398,7 @@ def test_rejected_draft_is_revised_within_the_grounding_budget():
     )
 
     assert len(retrieval.calls) == 1
-    assert len(model.seen_calls) == 2
+    assert len(model.seen_calls) == 3
     assert context.grounding_checks == 3
     assert context.verification_status == "grounding_failed"
     assert context.verified_draft is None

@@ -21,6 +21,7 @@ from tests.helpers import (
     ScriptedChatModel,
     make_chunk,
     make_context,
+    question_route_message,
     tool_call_message,
 )
 from tests.test_conversation_service import FakeConversationRepository
@@ -73,14 +74,14 @@ def test_ndjson_stream_contains_tool_activity_before_the_final_answer_and_verdic
     assert repository.messages[-1].verification_status == "grounding_failed"
 
 
-def test_langgraph_stream_exposes_and_persists_activity_without_model_tool_calls():
+def test_langgraph_stream_persists_workflow_activity_without_the_routing_tool_call():
     class Service(ConversationService):
         def exists(self, conversation_id):
             return True
 
     answer = "Il preavviso è di trenta giorni."
     repository = FakeConversationRepository()
-    model = ScriptedChatModel(responses=[AIMessage(answer)])
+    model = ScriptedChatModel(responses=[question_route_message(), AIMessage(answer)])
     context = make_context(FakeRetrievalService([make_chunk(answer)]))
     service = Service(
         repository,

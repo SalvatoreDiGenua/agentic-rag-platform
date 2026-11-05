@@ -48,6 +48,7 @@ def client(monkeypatch):
     from tests.helpers import (
         ScriptedChatModel,
         make_validation_service,
+        question_route_message,
         tool_call_message,
     )
 
@@ -116,7 +117,14 @@ def client(monkeypatch):
     monkeypatch.setattr(
         langgraph_rag,
         "get_open_ai_model",
-        lambda: ScriptedChatModel(responses=[AIMessage("La sede legale è a Milano.")]),
+        lambda: ScriptedChatModel(
+            responses=[
+                question_route_message(),
+                AIMessage("La sede legale è a Milano."),
+                question_route_message(standalone_question="Dov'è la sede?"),
+                AIMessage("La sede legale è a Milano."),
+            ]
+        ),
     )
     app.dependency_overrides[get_embedding_service] = lambda: FakeEmbeddingService()
     app.dependency_overrides[get_reranker_service] = lambda: None
@@ -290,13 +298,18 @@ def test_switching_agent_keeps_both_grounded_answers_in_the_same_conversation(cl
         for reference in citations["references"]
     ] == expected_fragments
 
-    response = client.post(
-        f"{path}/messages", data={"query": "In quale città è la sede legale?"}
-    )
+    response = client.post(f"{path}/messages", data={"query": "riprova"})
     assert response.status_code == 200, response.text
+    retry_reply = response.json()["assistant_message"]
+    searches = [
+        json.loads(step["arguments"])["query"]
+        for step in retry_reply["tool_activity"]
+        if step["name"] == "search_knowledge_base"
+    ]
+    assert searches == ["Dov'è la sede?"]
     assert [
         (resource["chunk_id"], resource["page_number"], resource["text"])
-        for resource in response.json()["assistant_message"]["resources"]
+        for resource in retry_reply["resources"]
     ] == expected_resources
 
     settings = client.put("/agent-settings", json={"active_agent": "langchain"})

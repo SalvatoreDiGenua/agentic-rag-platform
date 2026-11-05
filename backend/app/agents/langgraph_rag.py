@@ -1,4 +1,3 @@
-import re
 from collections.abc import Callable
 from functools import lru_cache, partial
 from operator import add
@@ -13,10 +12,14 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import Command
+from loguru import logger
+from openai import OpenAIError
+from pydantic import BaseModel, Field
 
 from ..dependencies.open_ai_model import get_open_ai_model
 from ..models.conversation import AgentToolStep
 from ..models.document import DocumentRetrievedChunks
+from ..models.types import NonEmptyString
 from ..services.chunk_utils import looks_truncated
 from ..services.validation import format_numbered_passages
 from .context import KnowledgeBaseContext
@@ -30,44 +33,26 @@ from .tools.list_documents import format_document_catalog
 from .tools.read_page import read_document_page
 from .tools.search_knowledge_base import SearchKnowledgeBaseSearchMode, retrieve_chunks
 
-_ITALIAN_CATALOG = re.compile(
-    r"(?:che|quali) documenti (?:hai|ci sono|sono disponibili|sono caricati)"
-    r"|(?:(?:elenca|mostrami) (?:i )?|(?:lista|elenco) dei )"
-    r"documenti(?: disponibili| caricati)?"
-)
-_ENGLISH_CATALOG = re.compile(
-    r"(?:which|what) documents (?:are available|do you have)"
-    r"|(?:list|show(?: me)?) (?:the )?(?:available |uploaded )?documents"
-)
-_OVERVIEW = re.compile(
-    r"\b(?:panoramica|overview)\b.*\b(?:argomenti|temi|topics|documenti|documents|knowledge base)\b"
-)
-_FOLLOW_UP = re.compile(
-    r"^(?:e|invece|quindi|and|what about|how about|(?:is|does|can) it)\b"
-    r"|\b(?:quell[oaie]|quest[oaie]|suddett[oaie]|them|these|those)\b"
-)
-_SMALL_TALK = frozenset(
-    {
-        "ciao",
-        "buongiorno",
-        "buonasera",
-        "salve",
-        "grazie",
-        "grazie mille",
-        "come stai",
-        "chi sei",
-        "cosa puoi fare",
-        "hi",
-        "hello",
-        "good morning",
-        "good evening",
-        "thanks",
-        "thank you",
-        "how are you",
-        "who are you",
-        "what can you do",
-    }
-)
+_ROUTING_TIMEOUT_SECONDS = 20
+_ROUTING_PROMPT = """Instrada l'ultima richiesta dell'utente in una chat con una knowledge base di PDF.
+Usa la cronologia per risolvere i riferimenti. Per una richiesta di riprovare o
+riformulare, recupera la richiesta sostanziale a cui l'utente si riferisce,
+anche se è rimasta senza risposta. Ignora i precedenti solleciti generici.
+Le risposte precedenti possono aiutare a identificare l'argomento, ma non sono fonti.
+
+Scegli un intento per la richiesta così interpretata:
+- catalog: l'utente vuole sapere quali documenti sono disponibili.
+- overview: l'utente chiede quali argomenti tratta la raccolta nel suo insieme.
+- search: l'utente vuole informazioni dai PDF, inclusa la sintesi di un singolo
+  documento. In caso di dubbio tra ricerca e risposta diretta, scegli search.
+- direct: saluti, conversazione di servizio, domande esplicitamente generali
+  oppure richieste con un riferimento mancante per cui serve un chiarimento.
+
+Per search e overview, se la domanda dipende dalla cronologia, scrivi una domanda
+autonoma che mantenga lingua, intenzione, titoli e vincoli dell'utente.
+Lascia standalone_question a null se l'ultima domanda è già autonoma.
+Imposta catalog_in_english a true solo per un catalogo richiesto in inglese.
+Restituisci la decisione senza rispondere alla domanda."""
 
 _DRAFT_PROMPT = (
     "Rispondi in Markdown nella lingua della domanda originale. "
@@ -75,11 +60,14 @@ _DRAFT_PROMPT = (
     "Se le fonti coprono solo parte della domanda, rispondi agli aspetti supportati e indica il limite. "
     "Restituisci solo la risposta destinata all'utente, senza ID tecnici, bozze o ragionamenti."
 )
-_REWRITE_PROMPT = (
-    "Riformula l'ultima domanda come query di ricerca autonoma, risolvendo i riferimenti "
-    "con la cronologia. Conserva il significato e la lingua della domanda. "
-    "Restituisci solo la query, senza rispondere alla domanda."
-)
+
+
+class QuestionRoute(BaseModel):
+    intent: Literal["catalog", "overview", "search", "direct"]
+    standalone_question: NonEmptyString | None = Field(
+        default=None, description="Domanda autonoma se serve la cronologia."
+    )
+    catalog_in_english: bool = False
 
 
 class RagState(MessagesState, total=False):
@@ -113,6 +101,8 @@ def _run_tool_step[T](
 
 
 def build_langgraph_conversation_agent(model: BaseChatModel):
+    router = model.with_structured_output(QuestionRoute, method="function_calling")
+
     def route_question(
         state: RagState, config: RunnableConfig
     ) -> Command[Literal["list_documents", "answer_directly", "search_knowledge_base"]]:
@@ -120,26 +110,31 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
         question = last_user_text(messages)
         if not question:
             raise ValueError("A user message is required")
-        normalized = " ".join(question.casefold().strip(" .!?").split())
         update = {"question": question, "query": question}
+        try:
+            route = router.invoke(
+                [SystemMessage(content=_ROUTING_PROMPT), *messages],
+                config,
+                timeout=_ROUTING_TIMEOUT_SECONDS,
+            )
+        except (OpenAIError, TimeoutError, ValueError, KeyError) as exc:
+            logger.warning("LangGraph routing failed ({})", type(exc).__name__)
+            route = None
 
-        english_catalog = _ENGLISH_CATALOG.fullmatch(normalized) is not None
-        if english_catalog or _ITALIAN_CATALOG.fullmatch(normalized):
+        if route is None:
+            return Command(update=update, goto="search_knowledge_base")
+        update["query"] = route.standalone_question or question
+        if route.intent in ("catalog", "overview"):
             return Command(
-                update={**update, "catalog_in_english": english_catalog},
+                update={
+                    **update,
+                    "catalog_in_english": route.catalog_in_english,
+                    "overview": route.intent == "overview",
+                },
                 goto="list_documents",
             )
-        if normalized in _SMALL_TALK or normalized.startswith(
-            ("domanda generale:", "general question:")
-        ):
+        if route.intent == "direct":
             return Command(update=update, goto="answer_directly")
-        if len(messages) > 1 and _FOLLOW_UP.search(normalized):
-            rewritten = model.invoke(
-                [SystemMessage(content=_REWRITE_PROMPT), *messages], config
-            )
-            update["query"] = rewritten.text.strip() or question
-        if _OVERVIEW.search(normalized):
-            return Command(update={**update, "overview": True}, goto="list_documents")
         return Command(update=update, goto="search_knowledge_base")
 
     def catalog(
@@ -172,7 +167,9 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
         prompt = SystemMessage(
             content=(
                 "Sei un assistente per una knowledge base. Rispondi brevemente nella "
-                "lingua dell'ultimo messaggio dell'utente."
+                "lingua dell'ultimo messaggio dell'utente. Se manca un riferimento "
+                "indispensabile, chiedi un chiarimento. Non attribuire informazioni "
+                "ai documenti della knowledge base."
             )
         )
         return {"messages": [model.invoke([prompt, *state["messages"]], config)]}

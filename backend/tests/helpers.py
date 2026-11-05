@@ -113,6 +113,23 @@ def tool_call_message(name: str, args: dict, call_id: str) -> AIMessage:
     )
 
 
+def question_route_message(
+    intent: str = "search",
+    *,
+    standalone_question: str | None = None,
+    catalog_in_english: bool = False,
+) -> AIMessage:
+    return tool_call_message(
+        "QuestionRoute",
+        {
+            "intent": intent,
+            "standalone_question": standalone_question,
+            "catalog_in_english": catalog_in_english,
+        },
+        "route",
+    )
+
+
 def page_details(page_id: UUID, text: str, number: int = 1) -> DocumentPageDetails:
     return DocumentPageDetails(
         document_id=uuid4(),
