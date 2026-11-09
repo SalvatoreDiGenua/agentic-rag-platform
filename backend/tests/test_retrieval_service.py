@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.services.retrieval import RetrievalService
+from app.models.retrieval import RetrievalMode
 from tests.helpers import make_chunk
 
 
@@ -51,6 +52,40 @@ def test_reranking_falls_back_to_vector_search_if_not_configured():
 
     assert service.retrieve("domanda", top_k=2, rerank=True) == ["primo", "secondo"]
     assert repository.search.call_args.kwargs["top_k"] == 2
+
+
+def test_graph_mode_never_initializes_the_vector_models():
+    graph = Mock()
+    chunk = make_chunk("Verified graph evidence")
+    graph.retrieve.return_value = ([chunk], None)
+    embedding_factory = Mock(spec=lambda: None)
+    service = RetrievalService(
+        None, Mock(), graph_retrieval=graph, embedding_factory=embedding_factory
+    )
+
+    result = service.retrieve_mode("question", RetrievalMode.GRAPH)
+
+    assert result.chunks == [chunk]
+    assert result.channels == {chunk.chunk_id: ["graph"]}
+    embedding_factory.assert_not_called()
+
+
+def test_hybrid_fuses_duplicate_chunk_once_and_reports_vector_fallback():
+    service, _, repository, _ = _make_service(with_reranker=False)
+    graph = Mock()
+    service.graph_retrieval = graph
+    first, shared, third = map(make_chunk, ("first", "shared", "third"))
+    repository.search.return_value = [first, shared, first]
+    graph.retrieve.return_value = ([third, shared], None)
+
+    fused = service.retrieve_mode("question", RetrievalMode.HYBRID, top_k=3)
+    assert fused.chunks[0].chunk_id == shared.chunk_id
+    assert len(fused.chunks) == 3
+    assert fused.channels[shared.chunk_id] == ["vector", "graph"]
+    graph.retrieve.return_value = ([], "not_indexed")
+    fallback = service.retrieve_mode("question", RetrievalMode.HYBRID)
+    assert fallback.effective_mode == RetrievalMode.VECTOR
+    assert fallback.graph_status == "not_indexed"
 
 
 def test_repeated_sibling_hits_promote_one_parent_at_first_hit():

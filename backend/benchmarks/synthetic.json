@@ -1,0 +1,65 @@
+{
+  "corpus": "synthetic",
+  "documents": {
+    "graphrag-bench-bicycle.pdf": [
+      "The Aurora Bicycle uses a Nimbus Brake.",
+      "The Aurora Bicycle requires a Safety Inspection. The Workshop Demo is an exception to the Safety Inspection."
+    ],
+    "graphrag-bench-brake.pdf": [
+      "The Nimbus Pad is part of the Nimbus Brake.",
+      "The Nimbus Pad requires a Ceramic Coating."
+    ]
+  },
+  "questions": [
+    {
+      "id": "factual-1", "category": "factual",
+      "query": "What coating does the Nimbus Pad require?",
+      "reference_answer": "The Nimbus Pad requires a Ceramic Coating.",
+      "required_phrases": ["Ceramic Coating"],
+      "evidence": [{"document": "graphrag-bench-brake.pdf", "page": 2, "quote": "The Nimbus Pad requires a Ceramic Coating."}]
+    },
+    {
+      "id": "multidoc-1", "category": "multi_document",
+      "query": "What brake does the Aurora Bicycle use and which pad is part of that brake?",
+      "reference_answer": "The Aurora Bicycle uses the Nimbus Brake, which contains the Nimbus Pad.",
+      "required_phrases": ["Nimbus Brake", "Nimbus Pad"],
+      "evidence": [
+        {"document": "graphrag-bench-bicycle.pdf", "page": 1, "quote": "The Aurora Bicycle uses a Nimbus Brake."},
+        {"document": "graphrag-bench-brake.pdf", "page": 1, "quote": "The Nimbus Pad is part of the Nimbus Brake."}
+      ]
+    },
+    {
+      "id": "multihop-1", "category": "multi_hop",
+      "query": "What pad is part of the brake used by the Aurora Bicycle?",
+      "reference_answer": "The Nimbus Pad is part of the brake used by the Aurora Bicycle.",
+      "required_phrases": ["Nimbus Pad"],
+      "graph_path": ["Aurora Bicycle", "uses", "Nimbus Brake", "hasPart", "Nimbus Pad"],
+      "evidence": [
+        {"document": "graphrag-bench-bicycle.pdf", "page": 1, "quote": "The Aurora Bicycle uses a Nimbus Brake."},
+        {"document": "graphrag-bench-brake.pdf", "page": 1, "quote": "The Nimbus Pad is part of the Nimbus Brake."}
+      ]
+    },
+    {
+      "id": "relation-1", "category": "relation",
+      "query": "How is the Nimbus Pad related to the Nimbus Brake?",
+      "reference_answer": "The Nimbus Pad is part of the Nimbus Brake.",
+      "required_phrases": ["part of"],
+      "graph_path": ["Nimbus Pad", "partOf", "Nimbus Brake"],
+      "evidence": [{"document": "graphrag-bench-brake.pdf", "page": 1, "quote": "The Nimbus Pad is part of the Nimbus Brake."}]
+    },
+    {
+      "id": "exception-1", "category": "condition_exception",
+      "query": "What inspection does the Aurora Bicycle require and what is the exception?",
+      "reference_answer": "A Safety Inspection is required, with the Workshop Demo as an exception.",
+      "required_phrases": ["Safety Inspection", "Workshop Demo"],
+      "evidence": [{"document": "graphrag-bench-bicycle.pdf", "page": 2, "quote": "The Workshop Demo is an exception to the Safety Inspection."}]
+    },
+    {
+      "id": "missing-1", "category": "insufficient_evidence",
+      "query": "What is the list price of the Aurora Bicycle?",
+      "reference_answer": "The available documents do not specify a price.",
+      "required_phrases": ["not specify"],
+      "evidence": []
+    }
+  ]
+}

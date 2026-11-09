@@ -124,3 +124,46 @@ def test_does_not_send_a_span_that_disagrees_with_the_original_page():
     graph = KnowledgeExtractor(model).extract(document_id, [page], [chunk])
     assert len(graph) == 1
     model.invoke.assert_not_called()
+
+
+def test_declared_acronym_links_to_its_unambiguous_typed_expansion():
+    document_id = uuid4()
+    quote = "A Large Language Model (LLM) uses an Attention Mechanism."
+    page = DocumentPage(document_id=document_id, page_number=1, text=quote)
+    chunk = DocumentChunk(
+        id=uuid4(),
+        page_id=page.id,
+        chunk_index=0,
+        text=quote,
+        embedding=None,
+    )
+    model = Mock()
+    model.invoke.return_value = {
+        "entities": [
+            {
+                "id": "full",
+                "name": "Large Language Model",
+                "kind": "Concept",
+                "quote": quote,
+            },
+            {"id": "short", "name": "LLM", "kind": "Concept", "quote": quote},
+            {
+                "id": "attention",
+                "name": "Attention Mechanism",
+                "kind": "Concept",
+                "quote": quote,
+            },
+        ],
+        "relations": [
+            {
+                "subject": "short",
+                "predicate": "uses",
+                "object": "attention",
+                "quote": quote,
+            }
+        ],
+    }
+    graph = KnowledgeExtractor(model).extract(document_id, [page], [chunk])
+    (subject,) = graph.subjects(RDFS.label, Literal("LLM"))
+    assert (subject, RDFS.label, Literal("Large Language Model")) in graph
+    assert list(graph.objects(subject, KG.uses))

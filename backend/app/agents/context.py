@@ -11,6 +11,7 @@ from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
 from ..models.conversation import VerificationStatus
 from ..models.validation import SupportedClaim
+from ..models.retrieval import RetrievalMode
 
 
 def _parse_uuid(raw: object) -> UUID | None:
@@ -66,6 +67,7 @@ class KnowledgeBaseContext:
     last_unsupported_claims: list[str] = field(default_factory=list)
     last_grounding_draft: str | None = None
     fallback_answer: str | None = None
+    retrieval_mode: RetrievalMode = RetrievalMode.VECTOR
 
     @property
     def has_verified_answer(self) -> bool:

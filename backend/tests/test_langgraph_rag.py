@@ -7,8 +7,9 @@ from langchain_core.runnables import RunnableLambda
 
 from app.agents.langgraph_rag import build_langgraph_conversation_agent
 from app.models.document import DocumentSourceSpan
+from app.models.retrieval import RetrievalMode
 from app.models.validation import GroundingVerdict, RelevanceGrade, SupportedClaim
-from app.services.retrieval import RetrievalService
+from app.services.retrieval import RetrievalOutcome, RetrievalService
 from app.services.validation import ValidationService
 from tests.helpers import (
     FakeRetrievalService,
@@ -22,7 +23,10 @@ from tests.helpers import (
 )
 
 
-def test_document_answer_uses_one_draft_and_two_judgments_with_only_accepted_evidence():
+@pytest.mark.parametrize("mode", [RetrievalMode.VECTOR, RetrievalMode.GRAPH])
+def test_document_answer_uses_one_draft_and_two_judgments_with_only_accepted_evidence(
+    mode,
+):
     question = "Qual è il preavviso?"
     answer = "Il preavviso è di trenta giorni."
     relevant = make_chunk(answer)
@@ -44,6 +48,10 @@ def test_document_answer_uses_one_draft_and_two_judgments_with_only_accepted_evi
     context = make_context(
         retrieval, ValidationService(RunnableLambda(grade), RunnableLambda(check))
     )
+    context.retrieval_mode = mode
+    retrieval.retrieve_mode = Mock(
+        return_value=RetrievalOutcome([relevant, rejected], mode)
+    )
     model = ScriptedChatModel(
         responses=[question_route_message(), AIMessage(content=answer)]
     )
@@ -53,7 +61,11 @@ def test_document_answer_uses_one_draft_and_two_judgments_with_only_accepted_evi
 
     assert len(model.seen_calls) == 2
     assert len(grades) == len(checks) == 1
-    assert retrieval.calls[0]["query"] == question
+    if mode == RetrievalMode.VECTOR:
+        assert retrieval.calls[0]["query"] == question
+    else:
+        assert retrieval.retrieve_mode.call_args.kwargs["mode"] == RetrievalMode.GRAPH
+        assert not retrieval.calls
     assert rejected.text in grades[0]
     assert rejected.text not in model.seen_calls[-1][-1].text
     assert rejected.text not in checks[0]

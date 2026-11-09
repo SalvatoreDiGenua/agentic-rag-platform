@@ -1,13 +1,18 @@
 from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from ..knowledge_graph.graph_retrieval import GraphRetrieval
 from ..models.document import (
     DocumentPageDetails,
+    DocumentRetrievedChunk,
     DocumentRetrievedChunks,
     DocumentSummaries,
 )
+from ..models.retrieval import RetrievalChannel, RetrievalMode
 from ..repositories.document.repository import DocumentRepository
 from ..services.embedding import EmbeddingService
 from .reranker import RerankerService
@@ -23,16 +28,101 @@ class RetrievalOptions(BaseModel):
     rerank: bool = False
 
 
+@dataclass
+class RetrievalOutcome:
+    chunks: DocumentRetrievedChunks
+    effective_mode: RetrievalMode
+    graph_status: str | None = None
+    channels: dict[UUID, list[RetrievalChannel]] = field(default_factory=dict)
+
+
+def _fuse(vector: DocumentRetrievedChunks, graph: DocumentRetrievedChunks, top_k: int):
+    scores: dict[UUID, float] = {}
+    chunks: dict[UUID, DocumentRetrievedChunk] = {}
+    channels: dict[UUID, list[RetrievalChannel]] = {}
+    rankings: tuple[tuple[RetrievalChannel, DocumentRetrievedChunks], ...] = (
+        ("vector", vector),
+        ("graph", graph),
+    )
+    for channel, ranking in rankings:
+        unique = {}
+        for chunk in ranking:
+            unique.setdefault(chunk.chunk_id, chunk)
+        for rank, (chunk_id, chunk) in enumerate(unique.items(), 1):
+            chunks.setdefault(chunk_id, chunk)
+            scores[chunk_id] = scores.get(chunk_id, 0.0) + 1 / (60 + rank)
+            channels.setdefault(chunk_id, []).append(channel)
+    best = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], str(chunk_id)))[
+        :top_k
+    ]
+    return RetrievalOutcome(
+        [
+            chunks[chunk_id].model_copy(update={"score": scores[chunk_id]})
+            for chunk_id in best
+        ],
+        RetrievalMode.HYBRID,
+        channels={chunk_id: channels[chunk_id] for chunk_id in best},
+    )
+
+
 class RetrievalService:
     def __init__(
         self,
-        embedding_service: EmbeddingService,
+        embedding_service: EmbeddingService | None,
         document_repository: DocumentRepository,
         reranker_service: RerankerService | None = None,
+        graph_retrieval: GraphRetrieval | None = None,
+        *,
+        embedding_factory: Callable[[], EmbeddingService] | None = None,
+        reranker_factory: Callable[[], RerankerService | None] | None = None,
     ):
-        self.embedding_service = embedding_service
+        self.get_embedding = embedding_factory or (lambda: embedding_service)
         self.document_repository = document_repository
-        self.reranker_service = reranker_service
+        self.get_reranker = reranker_factory or (lambda: reranker_service)
+        self.graph_retrieval = graph_retrieval
+
+    def retrieve_mode(
+        self,
+        query: str,
+        mode: RetrievalMode,
+        *,
+        top_k: int = 10,
+        score_threshold: float = 0.5,
+        rerank: bool = False,
+    ) -> RetrievalOutcome:
+        options = RetrievalOptions(
+            top_k=top_k, score_threshold=score_threshold, rerank=rerank
+        )
+        graph: DocumentRetrievedChunks = []
+        status = None
+        if mode != RetrievalMode.VECTOR:
+            graph, status = (
+                self.graph_retrieval.retrieve(query, options.top_k)
+                if self.graph_retrieval is not None
+                else ([], "graph_unavailable")
+            )
+        if mode == RetrievalMode.GRAPH:
+            return RetrievalOutcome(
+                graph, mode, status, {chunk.chunk_id: ["graph"] for chunk in graph}
+            )
+        vector = self.retrieve(
+            query, options.top_k, options.score_threshold, options.rerank
+        )
+        if mode == RetrievalMode.HYBRID and graph and vector:
+            return _fuse(vector, graph, options.top_k)
+        if mode == RetrievalMode.HYBRID and graph:
+            return RetrievalOutcome(
+                graph,
+                RetrievalMode.GRAPH,
+                "no_vector_evidence",
+                {chunk.chunk_id: ["graph"] for chunk in graph},
+            )
+        return RetrievalOutcome(
+            vector,
+            RetrievalMode.VECTOR,
+            status,
+            {chunk.chunk_id: ["vector"] for chunk in vector},
+        )
 
     def retrieve(
         self,
@@ -45,14 +135,17 @@ class RetrievalService:
         options = RetrievalOptions(
             top_k=top_k, score_threshold=score_threshold, rerank=rerank
         )
-        reranker = self.reranker_service if options.rerank else None
+        reranker = self.get_reranker() if options.rerank else None
+        embedding = self.get_embedding()
+        if embedding is None:
+            raise RuntimeError("Vector retrieval requires an embedding service.")
 
         # Il reranker valuta più candidati, ma restituisce solo i migliori top_k.
         candidates_k = options.top_k * (
             RERANK_CANDIDATE_FACTOR if reranker is not None else 1
         )
         chunks = self.document_repository.search(
-            embedding=self.embedding_service.embed(query),
+            embedding=embedding.embed(query),
             top_k=candidates_k,
             score_threshold=options.score_threshold,
         )

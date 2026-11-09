@@ -8,14 +8,25 @@ import {
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatRadioModule } from '@angular/material/radio';
+import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { createRequestLockContext, RequestLockService } from 'ngx-request-lock';
 import { firstValueFrom } from 'rxjs';
-import { AgentSettingsService, AgentType } from '../../../api';
+import {
+  AgentSettingsService,
+  AgentSettingsUpdate,
+  AgentType,
+  RetrievalMode,
+} from '../../../api';
 import { Auth } from '../../../core/auth/auth';
 import { AGENT_LABELS } from '../../../core/models/agent';
 import { Avatar } from '../avatar/avatar';
+
+const SAVE_SETTINGS_LOCK_ID = 'agent-settings-save';
 
 @Component({
   selector: 'app-administration-dialog',
@@ -24,8 +35,11 @@ import { Avatar } from '../avatar/avatar';
     Avatar,
     MatButtonModule,
     MatDialogModule,
+    MatFormFieldModule,
     MatIconModule,
     MatRadioModule,
+    MatSelectModule,
+    TranslocoPipe,
   ],
 })
 export class AdministrationDialog {
@@ -43,13 +57,26 @@ export class AdministrationDialog {
     this.settings.hasValue() ? this.settings.value().active_agent : undefined,
   );
   protected readonly selectedAgent = linkedSignal(this.activeAgent);
-  protected readonly saving = signal(false);
+  protected readonly retrievalModes = [
+    { value: RetrievalMode.Vector, label: 'Vector RAG' },
+    { value: RetrievalMode.Graph, label: 'GraphRAG' },
+    { value: RetrievalMode.Hybrid, label: 'Hybrid GraphRAG' },
+  ];
+  private readonly activeRetrievalMode = computed(() =>
+    this.settings.hasValue() ? this.settings.value().retrieval_mode : undefined,
+  );
+  protected readonly selectedRetrievalMode = linkedSignal(
+    this.activeRetrievalMode,
+  );
+  protected readonly saving = inject(RequestLockService).isPending(
+    SAVE_SETTINGS_LOCK_ID,
+  );
   protected readonly saveFailed = signal(false);
   protected readonly canSave = computed(() => {
-    const agent = this.selectedAgent();
     return (
-      !!agent &&
-      agent !== this.activeAgent() &&
+      this.settings.hasValue() &&
+      (this.selectedAgent() !== this.activeAgent() ||
+        this.selectedRetrievalMode() !== this.activeRetrievalMode()) &&
       !this.saving() &&
       !this.auth.isLoggingOut()
     );
@@ -57,19 +84,23 @@ export class AdministrationDialog {
 
   protected async save(): Promise<void> {
     const agent = this.selectedAgent();
-    if (!agent || !this.canSave()) return;
+    const mode = this.selectedRetrievalMode();
+    if (!this.canSave()) return;
 
-    this.saving.set(true);
     this.saveFailed.set(false);
     try {
+      const update: AgentSettingsUpdate = {
+        active_agent: agent !== this.activeAgent() ? agent : undefined,
+        retrieval_mode: mode !== this.activeRetrievalMode() ? mode : undefined,
+      };
       await firstValueFrom(
-        this.api.updateAgentSettingsAgentSettingsPut({ active_agent: agent }),
+        this.api.updateAgentSettingsAgentSettingsPut(update, 'body', false, {
+          context: createRequestLockContext(SAVE_SETTINGS_LOCK_ID),
+        }),
       );
       this.dialog.close();
     } catch {
       this.saveFailed.set(true);
-    } finally {
-      this.saving.set(false);
     }
   }
 

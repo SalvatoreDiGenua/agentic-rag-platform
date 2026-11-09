@@ -4,6 +4,7 @@ from langchain.tools import ToolRuntime, tool
 from pydantic import BaseModel
 
 from ...models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
+from ...models.retrieval import RetrievalMode
 from ...models.types import NonEmptyString
 from ...services.chunk_utils import deduplicate_chunks, looks_truncated
 from ..context import KnowledgeBaseContext
@@ -46,7 +47,12 @@ TRUNCATED_NOTE = (
 )
 
 
-def format_chunk(chunk: DocumentRetrievedChunk, *, parent_context: bool = False) -> str:
+def format_chunk(
+    chunk: DocumentRetrievedChunk,
+    *,
+    parent_context: bool = False,
+    mode: RetrievalMode = RetrievalMode.VECTOR,
+) -> str:
     # Il chunk_id è ciò che l'LLM passerà ai tool di validazione.
     truncated = (
         " | TRONCATO" if not chunk.source_spans and looks_truncated(chunk.text) else ""
@@ -55,6 +61,8 @@ def format_chunk(chunk: DocumentRetrievedChunk, *, parent_context: bool = False)
         "Contesto del chunk padre"
         if parent_context
         else f"score di similarità: {chunk.score:.3f}"
+        if mode == RetrievalMode.VECTOR
+        else f"score di ranking {mode.value}: {chunk.score:.3f}"
     )
     return (
         f"[chunk_id: {chunk.chunk_id} | "
@@ -133,15 +141,33 @@ def retrieve_chunks(
         context.search_count += 1
 
     try:
-        retrieved: DocumentRetrievedChunks = context.retrieval_service.retrieve(
-            query=query,
-            score_threshold=search_config.score_threshold,
-            top_k=search_config.top_k,
-            rerank=True,  # ha effetto solo se RERANKER_MODEL è configurato
-        )
+        options = {
+            "score_threshold": search_config.score_threshold,
+            "top_k": search_config.top_k,
+            "rerank": True,
+        }
+        mode = context.retrieval_mode
+        effective_mode = mode
+        trace = ""
+        if mode == RetrievalMode.VECTOR:
+            retrieved = context.retrieval_service.retrieve(query=query, **options)
+        else:
+            outcome = context.retrieval_service.retrieve_mode(
+                query=query, mode=mode, **options
+            )
+            retrieved = outcome.chunks
+            effective_mode = outcome.effective_mode
+            trace = f"Retrieval: {mode.value} → {outcome.effective_mode.value}"
+            if outcome.graph_status:
+                trace += f" ({outcome.graph_status})"
+            trace += "\n\n"
         resources = deduplicate_chunks(retrieved)
         matched_ids = {chunk.chunk_id for chunk in resources}
-        if expand_parents and any(chunk.parent_id is not None for chunk in resources):
+        if (
+            expand_parents
+            and effective_mode == RetrievalMode.VECTOR
+            and any(chunk.parent_id is not None for chunk in resources)
+        ):
             resources = context.retrieval_service.expand_parent_context(resources)
     except Exception:
         with context.search_lock:
@@ -164,7 +190,11 @@ def retrieve_chunks(
         )
     else:
         content = "\n\n".join(
-            format_chunk(resource, parent_context=resource.chunk_id not in matched_ids)
+            format_chunk(
+                resource,
+                parent_context=resource.chunk_id not in matched_ids,
+                mode=effective_mode,
+            )
             for resource in new_resources
         )
         if any(
@@ -179,4 +209,4 @@ def retrieve_chunks(
 
     # L'artifact contiene solo i chunk NUOVI: quelli già visti sono stati
     # restituiti (e quindi salvati) dalla ricerca precedente.
-    return content, new_resources
+    return trace + content, new_resources

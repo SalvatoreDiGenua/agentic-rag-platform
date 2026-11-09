@@ -42,6 +42,9 @@ describe('Chat: switching between conversations', () => {
     expect(fixture.componentInstance.sending()).toBe(true);
     expect(fixture.componentInstance.canCompose()).toBe(true);
 
+    fixture.componentInstance.sendMessage('Quali componenti?');
+    expect(session.send).toHaveBeenCalledWith('Quali componenti?', 'chat-1');
+
     // The router reuses the same component while changing only chat_id.
     fixture.componentRef.setInput('chat_id', undefined);
     fixture.detectChanges();

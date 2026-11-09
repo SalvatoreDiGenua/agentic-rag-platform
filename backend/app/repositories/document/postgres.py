@@ -214,6 +214,19 @@ class PostgresDocumentRepository(DocumentRepository):
             for row in self.session.execute(query).mappings()
         }
 
+    def get_retrieved_chunks(
+        self, chunk_ids: list[UUID]
+    ) -> dict[UUID, DocumentRetrievedChunk]:
+        if not chunk_ids:
+            return {}
+        query = self._retrieved_chunks_query(literal(0.0).label("score")).where(
+            DocumentChunkModel.id.in_(chunk_ids)
+        )
+        return {
+            row["chunk_id"]: DocumentRetrievedChunk(**row)
+            for row in self.session.execute(query).mappings()
+        }
+
     @staticmethod
     def _retrieved_chunks_query(score):
         return (

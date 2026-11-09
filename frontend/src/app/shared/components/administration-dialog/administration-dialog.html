@@ -52,6 +52,25 @@
       </p>
     }
   </section>
+
+  <section class="mt-5 pt-4 border-t border-border">
+    <mat-form-field
+      class="w-full"
+      appearance="outline"
+      subscriptSizing="dynamic"
+    >
+      <mat-label>{{ 'administration.retrievalMode' | transloco }}</mat-label>
+      <mat-select
+        [value]="selectedRetrievalMode()"
+        [disabled]="!settings.hasValue() || saving() || auth.isLoggingOut()"
+        (selectionChange)="selectedRetrievalMode.set($event.value)"
+      >
+        @for (mode of retrievalModes; track mode.value) {
+          <mat-option [value]="mode.value">{{ mode.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </section>
 </mat-dialog-content>
 
 <mat-dialog-actions class="gap-2 flex-wrap">

@@ -7,8 +7,10 @@
  * https://openapi-generator.tech
  * Do not edit the class manually.
  */
+import { RetrievalMode } from './retrievalMode';
 import { AgentType } from './agentType';
 
 export interface AgentSettings {
   active_agent: AgentType;
+  retrieval_mode: RetrievalMode;
 }

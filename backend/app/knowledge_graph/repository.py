@@ -3,12 +3,16 @@
 from uuid import UUID
 
 from rdflib import Graph
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..database.knowledge_graph import DocumentKnowledgeGraphModel
 from .rdf import ONTOLOGY_VERSION
+
+
+class GraphCorpusTooLarge(ValueError):
+    pass
 
 
 class GraphRepository:
@@ -42,3 +46,16 @@ class GraphRepository:
         if turtle is None:
             return None
         return Graph().parse(data=turtle, format="turtle")
+
+    def load_corpus(self, *, max_bytes: int) -> Graph:
+        model = DocumentKnowledgeGraphModel
+        corpus_size = func.sum(func.octet_length(model.asserted_turtle)).over()
+        snapshots = select(
+            case((corpus_size <= max_bytes, model.asserted_turtle))
+        ).where(model.ontology_version == ONTOLOGY_VERSION)
+        graph = Graph()
+        for turtle in self.session.scalars(snapshots):
+            if turtle is None:
+                raise GraphCorpusTooLarge
+            graph.parse(data=turtle, format="turtle")
+        return graph

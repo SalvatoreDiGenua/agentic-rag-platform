@@ -43,6 +43,7 @@ class Entity:
     kind: LiteralType["Entity", "Concept"] = "Entity"
     scope: UUID | None = None
     description: str | None = None
+    aliases: tuple[str, ...] = ()
 
     @property
     def uri(self) -> URIRef:
@@ -138,6 +139,8 @@ def build_document_graph(
 def _add_entity(graph: Graph, entity: Entity) -> None:
     graph.add((entity.uri, RDF.type, KG[entity.kind]))
     graph.add((entity.uri, RDFS.label, Literal(entity.name)))
+    for alias in entity.aliases:
+        graph.add((entity.uri, RDFS.label, Literal(alias)))
     if entity.description:
         graph.add((entity.uri, RDFS.comment, Literal(entity.description)))
 
