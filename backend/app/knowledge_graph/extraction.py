@@ -3,7 +3,10 @@
 import json
 import re
 from collections import Counter
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from itertools import batched
 from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
@@ -149,17 +152,52 @@ def _resolve_acronyms(
 
 
 class KnowledgeExtractor:
-    def __init__(self, extractor: Runnable):
+    def __init__(self, extractor: Runnable, *, max_concurrency: int = 1):
         self.extractor = extractor
+        self.max_concurrency = max_concurrency
         self.token_usage: tuple[int, int] | None = None
 
     @classmethod
-    def from_model(cls, model: BaseChatModel) -> "KnowledgeExtractor":
+    def from_model(
+        cls, model: BaseChatModel, *, max_concurrency: int = 1
+    ) -> "KnowledgeExtractor":
         return cls(
             model.with_structured_output(
                 ChunkExtraction, method="function_calling", include_raw=True
-            )
+            ),
+            max_concurrency=max_concurrency,
         )
+
+    def _invoke(self, spans: list[DocumentSourceSpan]):
+        return self.extractor.invoke(
+            [
+                ("system", EXTRACTION_PROMPT),
+                (
+                    "human",
+                    json.dumps([span.text for span in spans], ensure_ascii=False),
+                ),
+            ]
+        )
+
+    def _responses(
+        self, chunks: list[DocumentChunk], pages: dict[UUID, DocumentPage]
+    ) -> Iterator[tuple[UUID, list[DocumentSourceSpan], object]]:
+        jobs = (
+            (chunk.id, spans)
+            for chunk in chunks
+            if chunk.id is not None
+            and chunk.page_id in pages
+            and (spans := _verified_spans(chunk, pages))
+        )
+        deadline = monotonic() + 600
+        with ThreadPoolExecutor(max_workers=self.max_concurrency) as executor:
+            # Dispatch only one batch at a time so a failure stops further calls.
+            for batch in batched(jobs, self.max_concurrency):
+                if monotonic() >= deadline:
+                    raise TimeoutError("Graph indexing exceeded its document budget.")
+                responses = executor.map(self._invoke, (spans for _, spans in batch))
+                for (chunk_id, spans), result in zip(batch, responses, strict=True):
+                    yield chunk_id, spans, result
 
     def extract(
         self, document_id: UUID, pages: list[DocumentPage], chunks: list[DocumentChunk]
@@ -170,24 +208,7 @@ class KnowledgeExtractor:
         mentions: list[tuple[Entity, Evidence]] = []
         statements: list[tuple[Fact, Evidence]] = []
         self.token_usage = None
-        deadline = monotonic() + 600
-        for chunk in chunks:
-            if monotonic() >= deadline:
-                raise TimeoutError("Graph indexing exceeded its document budget.")
-            if chunk.id is None or chunk.page_id not in page_by_id:
-                continue
-            spans = _verified_spans(chunk, page_by_id)
-            if not spans:
-                continue
-            result = self.extractor.invoke(
-                [
-                    ("system", EXTRACTION_PROMPT),
-                    (
-                        "human",
-                        json.dumps([span.text for span in spans], ensure_ascii=False),
-                    ),
-                ]
-            )
+        for chunk_id, spans, result in self._responses(chunks, page_by_id):
             if isinstance(result, dict) and "raw" in result:
                 usage = getattr(result["raw"], "usage_metadata", None)
                 if usage:
@@ -206,7 +227,7 @@ class KnowledgeExtractor:
             for item in extracted.entities:
                 if id_counts[item.id] != 1 or not _mentions(item.quote, item.name):
                     continue
-                sources = _evidence(document_id, chunk.id, spans, item.quote)
+                sources = _evidence(document_id, chunk_id, spans, item.quote)
                 if sources:
                     entity = Entity(
                         item.name,
@@ -245,6 +266,6 @@ class KnowledgeExtractor:
                 ):
                     continue
                 fact = Fact(subject, relation.predicate, object_)
-                sources = _evidence(document_id, chunk.id, spans, relation.quote)
+                sources = _evidence(document_id, chunk_id, spans, relation.quote)
                 statements.extend((fact, source) for source in sources)
         return build_document_graph(document_id, statements, mentions=mentions)

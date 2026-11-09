@@ -117,6 +117,9 @@ mostrano disponibilità e stato. `POST /knowledge-graph/documents/{id}/reindex`
 avvia una nuova indicizzazione. `GRAPH_RETRIEVAL_HOPS` imposta uno o due
 passaggi, con default due. `GRAPH_RETRIEVAL_MAX_BYTES` limita la dimensione
 complessiva degli snapshot caricati in memoria, con default 4 MiB.
+`GRAPH_INDEX_REASONING_EFFORT` regola il ragionamento per la sola estrazione
+del grafo, con default `low`. `GRAPH_INDEX_MAX_CONCURRENCY` limita le chiamate
+parallele al gateway per documento, con default 3.
 
 ### Prova via API
 

@@ -1,3 +1,5 @@
+import json
+from threading import Barrier
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -167,3 +169,46 @@ def test_declared_acronym_links_to_its_unambiguous_typed_expansion():
     (subject,) = graph.subjects(RDFS.label, Literal("LLM"))
     assert (subject, RDFS.label, Literal("Large Language Model")) in graph
     assert list(graph.objects(subject, KG.uses))
+
+
+def test_parallel_extraction_preserves_the_source_of_each_response():
+    document_id = uuid4()
+    pages = [
+        DocumentPage(
+            document_id=document_id, page_number=index, text=f"Concept {index}."
+        )
+        for index in range(1, 4)
+    ]
+    chunks = [
+        DocumentChunk(
+            id=uuid4(), page_id=page.id, chunk_index=0, text=page.text, embedding=None
+        )
+        for page in pages
+    ]
+    barrier = Barrier(3, timeout=5)
+
+    def extract(messages):
+        (quote,) = json.loads(messages[-1][1])
+        barrier.wait()
+        return {
+            "entities": [
+                {
+                    "id": "entity",
+                    "name": quote.rstrip("."),
+                    "kind": "Concept",
+                    "quote": quote,
+                }
+            ],
+            "relations": [],
+        }
+
+    model = Mock()
+    model.invoke.side_effect = extract
+    graph = KnowledgeExtractor(model, max_concurrency=3).extract(
+        document_id, pages, chunks
+    )
+
+    for page, chunk in zip(pages, chunks, strict=True):
+        (entity,) = graph.subjects(RDFS.label, Literal(page.text.rstrip(".")))
+        evidence = graph.value(entity, KG.hasEvidence)
+        assert graph.value(evidence, KG.sourceChunk) == KG[f"chunk/{chunk.id}"]

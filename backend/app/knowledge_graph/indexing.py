@@ -137,8 +137,14 @@ def _extract_document(
 
 
 def _make_extractor() -> KnowledgeExtractor:
-    model = build_open_ai_model(get_settings(), timeout=30, max_retries=1)
-    return KnowledgeExtractor.from_model(model)
+    settings = get_settings()
+    indexing_settings = settings.model_copy(
+        update={"llm_reasoning_effort": settings.graph_index_reasoning_effort}
+    )
+    model = build_open_ai_model(indexing_settings, timeout=45, max_retries=1)
+    return KnowledgeExtractor.from_model(
+        model, max_concurrency=settings.graph_index_max_concurrency
+    )
 
 
 def index_in_background(document_id: UUID) -> None:

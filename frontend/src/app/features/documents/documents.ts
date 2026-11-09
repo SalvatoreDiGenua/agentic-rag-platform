@@ -18,6 +18,7 @@ import { ApiHttpError } from '../../core/services/api-error/api-http-error';
 import { DocumentUploadService } from '../../core/services/documents/document-upload';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { DatePipe } from '@angular/common';
+import { DocumentGraphStatus } from './document-graph-status';
 
 const MAX_BULK_FILES = 10;
 const MAX_BULK_FILE_BYTES = 50 * 1024 * 1024;
@@ -35,6 +36,7 @@ const DOCUMENT_UPLOAD_LOCK_ID = 'documents-bulk-upload';
     MatProgressSpinnerModule,
     MatPaginatorModule,
     DatePipe,
+    DocumentGraphStatus,
   ],
 })
 export class Documents {
