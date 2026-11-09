@@ -88,6 +88,14 @@ da `partOf`. La citazione rimanda al passaggio che documenta la relazione
 di partenza. Sia LangGraph sia LangChain applicano i controlli di pertinenza e
 grounding alle evidenze documentali. [Retrieval a grafo](app/knowledge_graph/graph_retrieval.py)
 
+Quando le relazioni non forniscono chunk validi, GraphRAG cerca le menzioni
+documentate delle entità. Può includere il chunk padre se contiene l’estratto
+originale della menzione. Questo percorso è riportato come `entity_mentions`
+nella traccia GraphRAG.
+
+`GROUNDING_REASONING_EFFORT` permette di regolare il solo verificatore delle
+fonti. Se omesso, il verificatore usa `LLM_REASONING_EFFORT`.
+
 ### Scelta della modalità
 
 Dal **Pannello di amministrazione** dell’avatar seleziona la modalità e premi

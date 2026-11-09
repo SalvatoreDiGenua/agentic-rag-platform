@@ -2,7 +2,9 @@ import json
 from unittest.mock import Mock, call
 
 import httpx
+import pytest
 from langchain_openai import ChatOpenAI
+from pydantic import ValidationError
 
 from app.config import Settings
 from app.dependencies import open_ai_model, validation
@@ -41,9 +43,22 @@ def test_from_model_uses_function_calling_for_structured_judges():
     ]
 
 
-def test_default_grounding_recovers_a_transient_gateway_error(monkeypatch):
+def test_grounding_rejects_a_missing_structured_verdict():
+    from app.services.validation import ValidationService
+
+    checker = Mock()
+    checker.invoke.return_value = None
+    with pytest.raises(ValidationError):
+        ValidationService(Mock(), checker).check_grounding(
+            "Risposta.", [make_chunk("Risposta.")]
+        )
+
+
+@pytest.mark.parametrize("grounding_effort", [None, "low"])
+def test_grounding_recovers_a_transient_gateway_error(monkeypatch, grounding_effort):
     monkeypatch.delenv("GROUNDING_TIMEOUT_SECONDS", raising=False)
     monkeypatch.delenv("GROUNDING_MODEL", raising=False)
+    monkeypatch.delenv("GROUNDING_REASONING_EFFORT", raising=False)
     settings = Settings(
         _env_file=None,
         EMBEDDING_MODEL="test",
@@ -56,6 +71,8 @@ def test_default_grounding_recovers_a_transient_gateway_error(monkeypatch):
         POSTGRES_DB="test",
         POSTGRES_USER="test",
         POSTGRES_PASSWORD="test",
+        LLM_REASONING_EFFORT="medium",
+        GROUNDING_REASONING_EFFORT=grounding_effort,
     )
     requests = []
     claim = "Il preavviso è di trenta giorni."
@@ -118,6 +135,10 @@ def test_default_grounding_recovers_a_transient_gateway_error(monkeypatch):
 
     assert len(requests) == 2
     assert requests[0].extensions["timeout"]["read"] == 120
+    assert json.loads(requests[0].content)["reasoning_effort"] == (
+        grounding_effort or "medium"
+    )
+    assert settings.llm_reasoning_effort == "medium"
     assert verdict.grounded
     assert verdict.supported_claims[0].evidence_numbers == [1]
     assert settings.grounding_timeout_seconds is None

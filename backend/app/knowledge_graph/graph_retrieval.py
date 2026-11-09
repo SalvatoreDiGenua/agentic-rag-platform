@@ -2,7 +2,9 @@
 
 import logging
 import re
+from collections import Counter
 from dataclasses import dataclass
+from itertools import islice
 from uuid import UUID
 
 from rdflib import RDF, RDFS, Graph
@@ -17,6 +19,7 @@ from ..models.document import (
     DocumentSourceSpan,
 )
 from ..repositories.document.postgres import PostgresDocumentRepository
+from ..services.document_structure import normalize_text
 from .rdf import KG, infer, normalize_name
 from .repository import GraphCorpusTooLarge, GraphRepository
 
@@ -38,7 +41,7 @@ _ADJACENT = prepareQuery(
 _SOURCES = prepareQuery(
     """
     SELECT ?document ?chunk ?page ?number ?start ?end ?quote WHERE {
-        ?fact kg:hasEvidence ?evidence .
+        ?owner kg:hasEvidence ?evidence .
         ?evidence kg:sourceDocument ?document ; kg:sourceChunk ?chunk ;
             kg:sourcePage ?page ; kg:startOffset ?start ; kg:endOffset ?end ;
             kg:quote ?quote .
@@ -113,17 +116,38 @@ def search_evidence(
                 next_frontier.append(row.neighbor)
         frontier = next_frontier
 
-    hits = []
-    for fact in sorted(ranked, key=ranked.__getitem__)[:60]:
-        for row in graph.query(_SOURCES, initBindings={"fact": fact}):
+    facts = sorted(ranked, key=ranked.__getitem__)[:60]
+    return list(islice(_sources(graph, facts), 200))
+
+
+def _sources(graph: Graph, owners):
+    for owner in owners:
+        for row in graph.query(_SOURCES, initBindings={"owner": owner}):
             try:
-                hit = _source(row)
+                yield _source(row)
             except (TypeError, ValueError):
                 continue
-            hits.append(hit)
-            if len(hits) >= 200:
-                return hits
-    return hits
+
+
+def _mention_terms(text: str) -> list[str]:
+    normalized = normalize_name(normalize_text(text))
+    # Match common Italian/English cognates such as attenzione and attention.
+    normalized = re.sub(r"zione\b", "tion", normalized)
+    return [term for term in re.findall(r"\w+", normalized) if len(term) >= 5]
+
+
+def _search_mentions(graph: Graph, query: str) -> list["GraphEvidence"]:
+    query = normalize_name(query)[:4000]
+    exact = set(_linked_entities(graph, query))
+    terms = set(_mention_terms(query))
+    ranked = {}
+    for entity, label in graph.subject_objects(RDFS.label):
+        overlap = terms.intersection(_mention_terms(str(label)))
+        if entity in exact or overlap:
+            rank = (entity not in exact, -len(overlap), str(entity))
+            ranked[entity] = min(rank, ranked.get(entity, rank))
+    entities = sorted(ranked, key=ranked.__getitem__)[:24]
+    return list(islice(_sources(graph, entities), 200))
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,6 +197,48 @@ def _source(row) -> GraphEvidence:
     )
 
 
+def _supported_chunks(
+    repository: PostgresDocumentRepository, hits: list[GraphEvidence]
+) -> dict[UUID, tuple[DocumentRetrievedChunk, GraphEvidence]]:
+    chunks = repository.get_retrieved_chunks(
+        list(dict.fromkeys(hit.chunk_id for hit in hits))
+    )
+    supported = {}
+    for hit in hits:
+        chunk = chunks.get(hit.chunk_id)
+        if chunk is not None and hit.chunk_id not in supported and hit.supports(chunk):
+            supported[hit.chunk_id] = (chunk, hit)
+    return supported
+
+
+def _mention_context(
+    repository: PostgresDocumentRepository, hits: list[GraphEvidence], query: str
+) -> DocumentRetrievedChunks:
+    supported = _supported_chunks(repository, hits)
+    parents = repository.get_parent_chunks(
+        list(
+            dict.fromkeys(
+                chunk.parent_id
+                for chunk, _ in supported.values()
+                if chunk.parent_id is not None
+            )
+        )
+    )
+    candidates = {}
+    for chunk, evidence in supported.values():
+        parent = parents.get(chunk.parent_id) if chunk.parent_id is not None else None
+        if parent is not None and evidence.supports(parent):
+            chunk = parent
+        candidates.setdefault(chunk.chunk_id, chunk)
+    terms = set(_mention_terms(query[:4000]))
+
+    def rank(chunk: DocumentRetrievedChunk) -> int:
+        counts = Counter(_mention_terms(chunk.text))
+        return -sum(min(counts[term], 5) for term in terms)
+
+    return sorted(candidates.values(), key=rank)
+
+
 class GraphRetrieval:
     def __init__(self, engine: Engine, *, max_bytes: int, hops: int):
         self.engine = engine
@@ -189,26 +255,23 @@ class GraphRetrieval:
                 return [], "not_indexed"
             hits = search_evidence(graph, query, hops=self.hops)
             with Session(self.engine) as session:
-                chunks = PostgresDocumentRepository(session).get_retrieved_chunks(
-                    list(dict.fromkeys(hit.chunk_id for hit in hits))
-                )
+                repository = PostgresDocumentRepository(session)
+                results = [
+                    chunk for chunk, _ in _supported_chunks(repository, hits).values()
+                ]
+                status = None
+                if not results:
+                    results = _mention_context(
+                        repository, _search_mentions(graph, query), query
+                    )
+                    status = "entity_mentions" if results else "no_graph_evidence"
         except GraphCorpusTooLarge:
             return [], "corpus_limit"
         except SQLAlchemyError as exc:
             logger.warning("Graph retrieval unavailable error=%s", type(exc).__name__)
             return [], "graph_unavailable"
 
-        results = {}
-        for hit in hits:
-            chunk = chunks.get(hit.chunk_id)
-            if (
-                chunk is not None
-                and hit.chunk_id not in results
-                and hit.supports(chunk)
-            ):
-                results[hit.chunk_id] = chunk.model_copy(
-                    update={"score": 1.0 / (len(results) + 1)}
-                )
-                if len(results) == top_k:
-                    break
-        return list(results.values()), None if results else "no_graph_evidence"
+        return [
+            chunk.model_copy(update={"score": 1.0 / rank})
+            for rank, chunk in enumerate(results[:top_k], start=1)
+        ], status

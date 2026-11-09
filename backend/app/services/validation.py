@@ -111,7 +111,7 @@ class ValidationService:
         timeout: float | None = None,
     ) -> GroundingVerdict:
         options = {"timeout": timeout} if timeout is not None else {}
-        return self.grounding_checker.invoke(
+        verdict = self.grounding_checker.invoke(
             [
                 ("system", GROUNDING_SYSTEM_PROMPT),
                 (
@@ -121,3 +121,4 @@ class ValidationService:
             ],
             **options,
         )
+        return GroundingVerdict.model_validate(verdict)

@@ -1,6 +1,8 @@
 from uuid import uuid4
 
-from app.knowledge_graph.graph_retrieval import search_evidence
+from sqlalchemy import create_engine
+
+from app.knowledge_graph.graph_retrieval import GraphRetrieval, search_evidence
 from app.knowledge_graph.rdf import (
     Entity,
     Evidence,
@@ -9,6 +11,7 @@ from app.knowledge_graph.rdf import (
     build_document_graph,
 )
 from app.models.document import DocumentSourceSpan
+from tests.helpers import make_chunk
 
 
 def test_graph_query_follows_two_hops_and_keeps_documentary_premises():
@@ -80,4 +83,75 @@ def test_directional_predicate_hint_prefers_assertion_supporting_owl_inverse():
     assert (
         search_evidence(graph, "What parts does the Bicycle have?", hops=1)[0].chunk_id
         == facts[1][1].chunk_id
+    )
+
+
+def test_graph_recovers_documented_mentions_and_context_without_asserted_relations(
+    monkeypatch,
+):
+    from app.knowledge_graph.repository import GraphRepository
+    from app.repositories.document.postgres import PostgresDocumentRepository
+
+    leaf = make_chunk("Masked self-attention prevents access to future tokens.")
+    parent = make_chunk(
+        f"The Transformer applies attention in the decoder. {leaf.text}",
+        page_id=leaf.page_id,
+    ).model_copy(update={"document_id": leaf.document_id})
+    leaf = leaf.model_copy(update={"parent_id": parent.chunk_id})
+    quote = "self-attention"
+    evidence = Evidence(
+        leaf.document_id,
+        leaf.chunk_id,
+        DocumentSourceSpan(
+            page_id=leaf.page_id,
+            page_number=5,
+            start_offset=7,
+            end_offset=7 + len(quote),
+            text=quote,
+        ),
+    )
+    distractor = make_chunk(
+        "The Transformer mentions attention in its abstract."
+    ).model_copy(update={"document_id": leaf.document_id})
+    abstract = Evidence(
+        distractor.document_id,
+        distractor.chunk_id,
+        DocumentSourceSpan(
+            page_id=distractor.page_id,
+            page_number=1,
+            start_offset=4,
+            end_offset=15,
+            text="Transformer",
+        ),
+    )
+    graph = build_document_graph(
+        leaf.document_id,
+        [],
+        mentions=[
+            (Entity("Masked self-attention"), evidence),
+            (Entity("Transformer"), abstract),
+        ],
+    )
+    indexed = {chunk.chunk_id: chunk for chunk in (leaf, distractor)}
+    monkeypatch.setattr(GraphRepository, "load_corpus", lambda _, **kwargs: graph)
+    monkeypatch.setattr(
+        PostgresDocumentRepository,
+        "get_retrieved_chunks",
+        lambda _, ids: {
+            chunk_id: indexed[chunk_id] for chunk_id in ids if chunk_id in indexed
+        },
+    )
+    monkeypatch.setattr(
+        PostgresDocumentRepository,
+        "get_parent_chunks",
+        lambda _, ids: {parent.chunk_id: parent} if parent.chunk_id in ids else {},
+    )
+    retrieval = GraphRetrieval(create_engine("sqlite://"), max_bytes=100_000, hops=2)
+
+    chunks, status = retrieval.retrieve("Quale attenzione usa il Transformer?", 1)
+    assert [chunk.chunk_id for chunk in chunks] == [parent.chunk_id]
+    assert status == "entity_mentions"
+    assert retrieval.retrieve("Quale tecnologia usa la blockchain?", 5) == (
+        [],
+        "no_graph_evidence",
     )

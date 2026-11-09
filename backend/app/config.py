@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     grounding_model: str | None = Field(
         default=None, validation_alias="GROUNDING_MODEL"
     )
+    grounding_reasoning_effort: str | None = Field(
+        default=None, validation_alias="GROUNDING_REASONING_EFFORT"
+    )
     graph_retrieval_hops: int = Field(
         default=2, ge=1, le=2, validation_alias="GRAPH_RETRIEVAL_HOPS"
     )
