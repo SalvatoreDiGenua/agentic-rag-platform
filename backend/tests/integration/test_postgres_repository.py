@@ -23,6 +23,7 @@ if DATABASE_URL:
         conversation as _conversation,  # noqa: F401  (registra i modelli)
     )
     from app.database import document as _document  # noqa: F401
+    from app.database import knowledge_graph as _knowledge_graph  # noqa: F401
     from app.database.base import Base
     from app.models.document import (
         Document,
@@ -72,6 +73,65 @@ def _insert(repo, name, pages):
             )
         )
     return repo.insert(document, page_models, chunk_models), page_models
+
+
+def test_document_graph_replacement_and_cascade(session):
+    from rdflib import Graph, Literal, URIRef
+    from rdflib.compare import isomorphic
+
+    from app.knowledge_graph.repository import GraphRepository
+
+    documents = PostgresDocumentRepository(session)
+    document, _ = _insert(documents, "contratto.pdf", [])
+    another, _ = _insert(documents, "manuale.pdf", [])
+    graphs = GraphRepository(session)
+    node = URIRef("urn:test:entity")
+    predicate = URIRef("urn:test:label")
+    original = Graph().add((node, predicate, Literal("originale")))
+    replacement = Graph().add((node, predicate, Literal("aggiornato")))
+    graphs.replace(document.id, original)
+    graphs.replace(another.id, original)
+    graphs.replace(document.id, replacement)
+    graphs.replace(document.id, replacement)
+    session.commit()
+
+    with Session(session.get_bind()) as reader:
+        persisted = GraphRepository(reader)
+        assert isomorphic(persisted.get(document.id), replacement)
+        assert isomorphic(persisted.get(another.id), original)
+        documents.delete(document.id)
+        assert persisted.get(document.id) is None
+        assert isomorphic(persisted.get(another.id), original)
+
+
+def test_indexes_existing_pdf_chunks_with_structured_extractor(session):
+    from unittest.mock import Mock
+
+    from rdflib import RDF
+
+    from app.knowledge_graph.extraction import KnowledgeExtractor
+    from app.knowledge_graph.indexing import index_document
+    from app.knowledge_graph.rdf import KG
+    from app.knowledge_graph.repository import GraphRepository
+
+    quote = "The brake is part of the bicycle."
+    documents = PostgresDocumentRepository(session)
+    document, _ = _insert(documents, "manuale.pdf", [(quote, _vector(0))])
+    extractor = Mock()
+    extractor.invoke.return_value = {
+        "entities": [
+            {"id": "a", "name": "Brake", "kind": "Concept", "quote": quote},
+            {"id": "b", "name": "Bicycle", "kind": "Concept", "quote": quote},
+        ],
+        "relations": [
+            {"subject": "a", "predicate": "partOf", "object": "b", "quote": quote}
+        ],
+    }
+    index_document(session.get_bind(), KnowledgeExtractor(extractor), document.id)
+
+    graph = GraphRepository(session).get(document.id)
+    (statement,) = graph.subjects(RDF.type, KG.Relation)
+    assert graph.value(statement, RDF.predicate) == KG.partOf
 
 
 def test_list_documents_returns_names_and_page_counts_without_content(session):

@@ -2,6 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
 from app.database import initialize_db
+from app.database.base import Base
 
 
 def test_bootstrap_enables_pgvector_and_creates_tables(monkeypatch):
@@ -19,3 +20,11 @@ def test_bootstrap_enables_pgvector_and_creates_tables(monkeypatch):
         == "CREATE EXTENSION IF NOT EXISTS vector"
     )
     metadata.create_all.assert_called_once_with(bind=connection)
+
+
+def test_bootstrap_registers_graph_table_with_document_cascade():
+    table = Base.metadata.tables["document_knowledge_graphs"]
+    assert list(table.primary_key.columns.keys()) == ["document_id"]
+    (foreign_key,) = table.foreign_keys
+    assert foreign_key.target_fullname == "documents.id"
+    assert foreign_key.ondelete == "CASCADE"

@@ -5,7 +5,7 @@ from sqlalchemy import text
 from ..dependencies.database import get_engine
 
 # Register the models with Base.metadata before creating their tables.
-from . import agent_settings, conversation, document  # noqa: F401
+from . import agent_settings, conversation, document, knowledge_graph  # noqa: F401
 from .base import Base
 
 

@@ -116,8 +116,10 @@ prima di inoltrare la richiesta.
 `app.database.initialize_db` abilita pgvector e crea le tabelle mancanti
 dai modelli ORM. In Docker viene eseguito prima di Uvicorn. Il bootstrap
 applica le definizioni delle colonne al momento della creazione delle tabelle.
-Per applicare una modifica allo schema in sviluppo, ricrea il database e
-ricarica i PDF.
+Per inizializzare la nuova tabella del Knowledge Graph su un database esistente,
+esegui `python -m app.database.initialize_db`. Poi puoi indicizzare i PDF già
+presenti con `python -m app.knowledge_graph.indexing`. I comandi e il modello
+dei dati sono descritti nelle [fondamenta GraphRAG](../docs/GRAPH_RAG_ARCHITECTURE.md).
 
 Da `backend/` con l’ambiente Python attivo.
 

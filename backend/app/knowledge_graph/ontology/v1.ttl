@@ -1,0 +1,36 @@
+@prefix kg: <https://salvatoredigenua.github.io/agentic-rag-platform/kg/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+kg:ontology a owl:Ontology ;
+    owl:versionIRI <https://salvatoredigenua.github.io/agentic-rag-platform/kg/ontology/v1> ;
+    owl:versionInfo "1" .
+
+kg:Document a owl:Class .
+kg:Page a owl:Class .
+kg:Chunk a owl:Class .
+kg:Entity a owl:Class .
+kg:Concept a owl:Class ; rdfs:subClassOf kg:Entity .
+kg:Relation a owl:Class ; rdfs:subClassOf rdf:Statement .
+kg:Evidence a owl:Class .
+
+kg:hasPage a owl:ObjectProperty ; rdfs:domain kg:Document ; rdfs:range kg:Page .
+kg:hasChunk a owl:ObjectProperty ; rdfs:domain kg:Page ; rdfs:range kg:Chunk .
+kg:hasEvidence a owl:ObjectProperty ; rdfs:range kg:Evidence .
+kg:sourceDocument a owl:ObjectProperty ; rdfs:domain kg:Evidence ; rdfs:range kg:Document .
+kg:sourcePage a owl:ObjectProperty ; rdfs:domain kg:Evidence ; rdfs:range kg:Page .
+kg:sourceChunk a owl:ObjectProperty ; rdfs:domain kg:Evidence ; rdfs:range kg:Chunk .
+kg:pageNumber a owl:DatatypeProperty ; rdfs:domain kg:Page ; rdfs:range xsd:integer .
+kg:startOffset a owl:DatatypeProperty ; rdfs:domain kg:Evidence ; rdfs:range xsd:integer .
+kg:endOffset a owl:DatatypeProperty ; rdfs:domain kg:Evidence ; rdfs:range xsd:integer .
+kg:quote a owl:DatatypeProperty ; rdfs:domain kg:Evidence ; rdfs:range xsd:string .
+
+kg:relatedTo a owl:ObjectProperty ; rdfs:domain kg:Entity ; rdfs:range kg:Entity .
+kg:partOf a owl:ObjectProperty ; rdfs:subPropertyOf kg:relatedTo .
+kg:hasPart a owl:ObjectProperty ; rdfs:subPropertyOf kg:relatedTo ; owl:inverseOf kg:partOf .
+kg:requires a owl:ObjectProperty ; rdfs:subPropertyOf kg:relatedTo .
+kg:uses a owl:ObjectProperty ; rdfs:subPropertyOf kg:relatedTo .
+kg:hasException a owl:ObjectProperty ; rdfs:subPropertyOf kg:relatedTo .
+kg:hasConcept a owl:ObjectProperty ; rdfs:subPropertyOf kg:relatedTo ; rdfs:range kg:Concept .
