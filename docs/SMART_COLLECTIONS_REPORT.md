@@ -122,6 +122,12 @@ ricevono controlli di classi/domain/range e ranking dalle etichette approvate.
 | Vitest frontend                                                                       | **65 passati** in 17 file.                                                                                                                                         |
 | Browser desktop/mobile e Lighthouse snapshot                                          | Flussi CRUD/ontologia/chat verificati; documenti e ontologia: accessibilità, best practices, SEO e agentic browsing 100, zero audit falliti negli stati osservati. |
 
+La verifica successiva con `docker compose up -d --build` ha avviato database,
+backend e frontend, tutti `healthy`. Health diretto, health attraverso Nginx e
+pagina frontend rispondono HTTP 200. Nell'immagine Docker Python 3.13 sono
+passati **262 test unitari**, inclusi due test di regressione sulle annotazioni.
+Questa suite non usa il database applicativo.
+
 La suite usa LLM ed embedding simulati e deterministici. Il browser ha usato
 l'API reale con PostgreSQL isolato e sostituti deterministici per metadata,
 proposte ed estrazione RDF. Il catalogo della chat è stato verificato nel
@@ -163,8 +169,17 @@ docker compose logs --tail=100 backend
 Il container esegue `python -m app.database.initialize_db` prima di Uvicorn.
 Per un processo locale, esegui quel modulo da `backend/`, poi
 `python -m app.database.check_connection` e `python -m uvicorn app.main:app`.
-Non è stato ricostruito o avviato lo stack applicativo Docker; la verifica
-database ha usato un container PostgreSQL separato e temporaneo.
+Lo stack applicativo Docker è stato ricostruito e avviato durante la successiva
+verifica dell'errore di startup ed è stato lasciato operativo. La verifica
+iniziale del database aveva usato un container PostgreSQL separato e temporaneo.
+
+L'avvio con Python 3.13 ha rivelato un conflitto fra il metodo
+`CollectionRepository.list()` e il tipo built-in `list` nelle annotazioni dei
+metodi successivi. L'import si arrestava con
+`TypeError: 'function' object is not subscriptable`. Il repository ora usa
+`from __future__ import annotations`. Due test con `get_type_hints` verificano
+che `documents` e `samples` risolvano i tipi corretti anche nell'ambiente locale
+Python 3.14, che differisce nella valutazione delle annotazioni.
 
 ## 15. Verifiche manuali residue
 
@@ -184,6 +199,8 @@ limite del server MCP.
 ## Inventario dei file
 
 ### Aggiunti
+
+- `backend/tests/test_collection_repository_annotations.py`
 
 - `backend/app/api/collections.py`
 - `backend/app/database/collection.py`
