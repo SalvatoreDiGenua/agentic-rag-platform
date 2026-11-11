@@ -153,4 +153,101 @@ describe('Documents request locks', () => {
       confirm.mockRestore();
     }
   });
+
+  it('shows GraphRAG status and retries only the failed document', async () => {
+    const fixture = TestBed.createComponent(Documents);
+    const http = TestBed.inject(HttpTestingController);
+    const view: HTMLElement = fixture.nativeElement;
+    const document = {
+      id: 'doc-1',
+      name: 'first.pdf',
+      page_count: 1,
+      uploaded_at: null,
+    };
+    const failedStatus = {
+      document_id: document.id,
+      status: 'failed',
+      snapshot_available: false,
+      ontology_version: '1',
+    };
+
+    fixture.detectChanges();
+    http
+      .expectOne('/api/documents')
+      .flush([document, { ...document, id: 'doc-2', name: 'second.pdf' }]);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(view.querySelectorAll('app-document-graph-status')).toHaveLength(
+        2,
+      );
+    });
+    fixture.detectChanges();
+    http.expectOne('/api/knowledge-graph/documents/doc-1').flush(failedStatus);
+    http.expectOne('/api/knowledge-graph/documents/doc-2').flush({
+      ...failedStatus,
+      document_id: 'doc-2',
+      status: 'ready',
+      snapshot_available: true,
+    });
+    await fixture.whenStable();
+
+    const rows = view.querySelectorAll('tbody tr');
+    expect(rows[0].textContent).toContain('Indicizzazione fallita');
+    expect(rows[1].textContent).toContain('Indicizzato');
+    expect(rows[1].querySelector('[aria-label^="Riprova"]')).toBeNull();
+    const retry = rows[0].querySelector<HTMLButtonElement>(
+      '[aria-label^="Riprova"]',
+    )!;
+    retry.click();
+    retry.click();
+    const request = http.expectOne({
+      method: 'POST',
+      url: '/api/knowledge-graph/documents/doc-1/reindex',
+    });
+    request.flush(null, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+
+    expect(retry.disabled).toBe(false);
+    expect(TestBed.inject(SnackbarService).error).toHaveBeenCalled();
+
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    try {
+      retry.click();
+      http
+        .expectOne({
+          method: 'POST',
+          url: '/api/knowledge-graph/documents/doc-1/reindex',
+        })
+        .flush(null, { status: 202, statusText: 'Accepted' });
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(rows[0].textContent).toContain('Avvio indicizzazione');
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      http.expectOne('/api/knowledge-graph/documents/doc-1').flush({
+        ...failedStatus,
+        status: 'indexing',
+      });
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(rows[0].textContent).toContain('Indicizzazione in corso');
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      http.expectOne('/api/knowledge-graph/documents/doc-1').flush({
+        ...failedStatus,
+        status: 'ready',
+        snapshot_available: true,
+      });
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(rows[0].textContent).toContain('Indicizzato');
+      expect(rows[0].querySelector('[aria-label^="Riprova"]')).toBeNull();
+      http.verify();
+    } finally {
+      fixture.destroy();
+      vi.useRealTimers();
+    }
+  });
 });

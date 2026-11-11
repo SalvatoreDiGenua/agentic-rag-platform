@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from fastapi import UploadFile
 from uuid import UUID
 from ..models.document import (
@@ -19,16 +21,17 @@ MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 
 
 class DocumentService:
-
     def __init__(
         self,
         pdf_extractor_service: PdfExtractorService,
         chunking_service: ChunkingService,
         document_repository: DocumentRepository,
+        schedule_graph_index: Callable[[UUID], None] | None = None,
     ):
         self.pdf_extractor_service = pdf_extractor_service
         self.chunking_service = chunking_service
         self.document_repository = document_repository
+        self.schedule_graph_index = schedule_graph_index
 
     def list(self) -> DocumentSummaries:
         return self.document_repository.list_documents()
@@ -42,6 +45,8 @@ class DocumentService:
         document_added = self.document_repository.insert(document, pages, chunks)
         if document_added.uploaded_at is None:
             raise RuntimeError("Persisted document is missing its upload timestamp")
+        if self.schedule_graph_index is not None:
+            self.schedule_graph_index(document_added.id)
         return DocumentUploadResult(
             status="processed",
             document_id=document_added.id,

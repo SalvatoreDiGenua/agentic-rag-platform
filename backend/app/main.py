@@ -4,7 +4,16 @@ from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .api import agent_settings, auth, conversations, documents, health, retrieval, chat
+from .api import (
+    agent_settings,
+    auth,
+    conversations,
+    documents,
+    health,
+    knowledge_graph,
+    retrieval,
+    chat,
+)
 from .dependencies.auth import require_user
 from .errors import DocumentTooLargeError, InvalidDocumentError
 
@@ -43,6 +52,11 @@ app.include_router(
 )
 app.include_router(
     retrieval.router, prefix="/retrieval", dependencies=[Depends(require_user)]
+)
+app.include_router(
+    knowledge_graph.router,
+    prefix="/knowledge-graph",
+    dependencies=[Depends(require_user)],
 )
 app.include_router(chat.router, prefix="/chat", dependencies=[Depends(require_user)])
 app.include_router(

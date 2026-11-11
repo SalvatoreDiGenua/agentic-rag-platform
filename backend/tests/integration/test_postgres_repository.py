@@ -19,10 +19,12 @@ pytestmark = pytest.mark.skipif(
 )
 
 if DATABASE_URL:
+    from app.database import agent_settings as _agent_settings  # noqa: F401
     from app.database import (
         conversation as _conversation,  # noqa: F401  (registra i modelli)
     )
     from app.database import document as _document  # noqa: F401
+    from app.database import knowledge_graph as _knowledge_graph  # noqa: F401
     from app.database.base import Base
     from app.models.document import (
         Document,
@@ -52,6 +54,7 @@ def session():
         yield session
         session.rollback()
         session.execute(text("DELETE FROM documents"))
+        session.execute(text("DELETE FROM agent_settings"))
         session.commit()
     engine.dispose()
 
@@ -72,6 +75,195 @@ def _insert(repo, name, pages):
             )
         )
     return repo.insert(document, page_models, chunk_models), page_models
+
+
+def test_document_graph_replacement_and_cascade(session):
+    from rdflib import Graph, Literal, URIRef
+    from rdflib.compare import isomorphic
+
+    from app.knowledge_graph.repository import GraphRepository
+
+    documents = PostgresDocumentRepository(session)
+    document, _ = _insert(documents, "contratto.pdf", [])
+    another, _ = _insert(documents, "manuale.pdf", [])
+    graphs = GraphRepository(session)
+    node = URIRef("urn:test:entity")
+    predicate = URIRef("urn:test:label")
+    original = Graph().add((node, predicate, Literal("originale")))
+    replacement = Graph().add((node, predicate, Literal("aggiornato")))
+    graphs.replace(document.id, original)
+    graphs.replace(another.id, original)
+    graphs.replace(document.id, replacement)
+    graphs.replace(document.id, replacement)
+    session.commit()
+
+    with Session(session.get_bind()) as reader:
+        persisted = GraphRepository(reader)
+        assert isomorphic(persisted.get(document.id), replacement)
+        assert isomorphic(persisted.get(another.id), original)
+        documents.delete(document.id)
+        assert persisted.get(document.id) is None
+        assert isomorphic(persisted.get(another.id), original)
+
+
+def test_indexes_existing_pdf_chunks_with_structured_extractor(session):
+    from unittest.mock import Mock
+
+    from rdflib import RDF
+
+    from app.knowledge_graph.extraction import KnowledgeExtractor
+    from app.knowledge_graph.indexing import index_document
+    from app.knowledge_graph.rdf import KG
+    from app.knowledge_graph.repository import GraphRepository
+
+    quote = "The brake is part of the bicycle."
+    documents = PostgresDocumentRepository(session)
+    document, _ = _insert(documents, "manuale.pdf", [(quote, _vector(0))])
+    extractor = Mock()
+    extractor.invoke.return_value = {
+        "entities": [
+            {"id": "a", "name": "Brake", "kind": "Concept", "quote": quote},
+            {"id": "b", "name": "Bicycle", "kind": "Concept", "quote": quote},
+        ],
+        "relations": [
+            {"subject": "a", "predicate": "partOf", "object": "b", "quote": quote}
+        ],
+    }
+    index_document(session.get_bind(), KnowledgeExtractor(extractor), document.id)
+
+    graph = GraphRepository(session).get(document.id)
+    (statement,) = graph.subjects(RDF.type, KG.Relation)
+    assert graph.value(statement, RDF.predicate) == KG.partOf
+
+    from app.knowledge_graph.graph_retrieval import GraphRetrieval
+    from app.database.knowledge_graph import GraphIndexAttemptModel
+
+    engine = session.get_bind()
+    retrieval = GraphRetrieval(engine, max_bytes=100_000, hops=2)
+    chunks, status = retrieval.retrieve("What parts does the bicycle have?", 3)
+    assert status is None
+    assert [(chunk.document_id, chunk.text) for chunk in chunks] == [
+        (document.id, quote)
+    ]
+    assert session.get(GraphIndexAttemptModel, document.id).status == "ready"
+
+    extractor.invoke.side_effect = TimeoutError("simulated gateway timeout")
+    with pytest.raises(TimeoutError):
+        index_document(engine, KnowledgeExtractor(extractor), document.id)
+    session.expire_all()
+    assert session.get(GraphIndexAttemptModel, document.id).status == "failed"
+    assert GraphRepository(session).get(document.id) is not None
+    assert GraphRetrieval(engine, max_bytes=1, hops=2).retrieve("bicycle", 3) == (
+        [],
+        "corpus_limit",
+    )
+
+
+def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
+    session, monkeypatch
+):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from fastapi.testclient import TestClient
+
+    from app.dependencies import document as document_dependencies
+    from app.dependencies.auth import require_user
+    from app.dependencies.chunking import get_chunking_service
+    from app.dependencies.config import get_settings
+    from app.dependencies.database import get_engine
+    from app.dependencies.retrieval import get_query_embedding_factory
+    from app.knowledge_graph.extraction import KnowledgeExtractor
+    from app.knowledge_graph.indexing import index_document
+    from app.main import app
+    from app.services.chunking import ChunkingService
+    from benchmarks.graph_rag import synthetic_pdf
+
+    engine = session.get_bind()
+    quote = "The Nimbus Pad is part of the Nimbus Brake."
+    model = Mock()
+    model.invoke.return_value = {
+        "entities": [
+            {"id": "a", "name": "Nimbus Pad", "kind": "Entity", "quote": quote},
+            {"id": "b", "name": "Nimbus Brake", "kind": "Entity", "quote": quote},
+        ],
+        "relations": [
+            {"subject": "a", "predicate": "partOf", "object": "b", "quote": quote}
+        ],
+    }
+    embedding = SimpleNamespace(
+        embed=lambda _: _vector(0), embed_many=lambda texts: [_vector(0) for _ in texts]
+    )
+    settings = SimpleNamespace(
+        graph_auto_index=True, graph_retrieval_max_bytes=100_000, graph_retrieval_hops=2
+    )
+    monkeypatch.setattr(
+        document_dependencies,
+        "index_in_background",
+        lambda document_id: index_document(
+            engine, KnowledgeExtractor(model), document_id
+        ),
+    )
+    for dependency, provider in {
+        get_engine: lambda: engine,
+        require_user: lambda: "test",
+        get_settings: lambda: settings,
+        get_chunking_service: lambda: ChunkingService(embedding, tokenizer=str.split),
+        get_query_embedding_factory: lambda: lambda: embedding,
+    }.items():
+        monkeypatch.setitem(app.dependency_overrides, dependency, provider)
+
+    with TestClient(app) as client:
+        upload = client.post(
+            "/documents/bulk",
+            files=[("files", ("brake.pdf", synthetic_pdf([quote]), "application/pdf"))],
+            headers={"Accept": "application/x-ndjson"},
+        )
+        assert upload.status_code == 200
+        import json
+
+        document = json.loads(upload.text)["document"]["document_id"]
+        status = client.get(f"/knowledge-graph/documents/{document}").json()
+        assert status["status"] == "ready" and status["snapshot_available"]
+        assert client.get("/knowledge-graph/stats").json()["indexed_documents"] == 1
+
+        for mode, channels in [("graph", ["graph"]), ("hybrid", ["vector", "graph"])]:
+            saved = client.put("/agent-settings", json={"retrieval_mode": mode})
+            assert saved.status_code == 200
+            found = client.post(
+                "/retrieval",
+                json={"query": "What parts does the Nimbus Brake have?"},
+            )
+            assert found.status_code == 200
+            result = found.json()
+            (chunk,) = result["chunks"]
+            assert result["retrieval_mode"] == mode
+            assert result["effective_mode"] == mode
+            assert result["channels"][chunk["chunk_id"]] == channels
+            assert chunk["source_spans"][0]["text"] == quote
+
+
+def test_agent_settings_migration_preserves_existing_agent_and_defaults_mode(session):
+    from sqlalchemy.exc import IntegrityError
+
+    from app.database.initialize_db import ADD_RETRIEVAL_MODE
+
+    session.execute(
+        text(
+            "CREATE TEMP TABLE agent_settings (singleton bool PRIMARY KEY, active_agent text NOT NULL) ON COMMIT DROP"
+        )
+    )
+    session.execute(text("INSERT INTO agent_settings VALUES (true, 'langchain')"))
+    session.execute(ADD_RETRIEVAL_MODE)
+    session.execute(ADD_RETRIEVAL_MODE)
+    assert session.execute(
+        text("SELECT active_agent, retrieval_mode FROM agent_settings")
+    ).one() == ("langchain", "vector")
+
+    with pytest.raises(IntegrityError), session.begin_nested():
+        session.execute(
+            text("UPDATE agent_settings SET retrieval_mode = 'unsupported'")
+        )
 
 
 def test_list_documents_returns_names_and_page_counts_without_content(session):

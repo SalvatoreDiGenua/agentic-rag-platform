@@ -3,6 +3,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from uuid import UUID
 
+from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from loguru import logger
 
@@ -32,6 +33,7 @@ class ConversationService:
         self.repository = repository
         self.agent = agent
         self.history_window = history_window
+        self.stream_token_usage: dict = {}
 
     def add_message(
         self,
@@ -94,8 +96,13 @@ class ConversationService:
         steps: dict[str, AgentToolStep] = {}
         native_activity = self.agent.agent_type == AgentType.LANGGRAPH
         stream_mode = ["values", "custom"] if native_activity else "values"
+        usage = UsageMetadataCallbackHandler()
         with closing(
-            self.agent.stream({"messages": messages}, stream_mode=stream_mode)
+            self.agent.stream(
+                {"messages": messages},
+                config={"callbacks": [usage]},
+                stream_mode=stream_mode,
+            )
         ) as stream:
             for update in stream:
                 if not native_activity:
@@ -108,6 +115,7 @@ class ConversationService:
                 elif isinstance(data, AgentToolStep):
                     steps[data.call_id] = data
                     yield data
+        self.stream_token_usage = usage.usage_metadata
         assistant = self._save_agent_response(
             conversation_id, messages, list(steps.values())
         )

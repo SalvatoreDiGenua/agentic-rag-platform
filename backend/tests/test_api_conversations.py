@@ -8,19 +8,51 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import conversations
-from app.dependencies.conversation import get_conversation_repository, get_conversation_service
+from app.dependencies.conversation import (
+    get_conversation_repository,
+    get_conversation_service,
+)
 from app.dependencies.document import get_document_service
 from app.dependencies.embedding import get_embedding_service
 from app.dependencies.reranker import get_reranker_service
 from app.models.conversation import Conversation, ConversationMessage
 
 
+def test_retrieval_mode_is_only_configurable_in_agent_settings():
+    from app.main import app
+
+    spec = app.openapi()
+    for path, method, content_type, configurable in [
+        ("/retrieval", "post", "application/json", False),
+        (
+            "/conversations/{conversation_id}/messages",
+            "post",
+            "multipart/form-data",
+            False,
+        ),
+        (
+            "/conversations/{conversation_id}/messages/stream",
+            "post",
+            "application/json",
+            False,
+        ),
+        ("/agent-settings", "put", "application/json", True),
+    ]:
+        ref = spec["paths"][path][method]["requestBody"]["content"][content_type][
+            "schema"
+        ]["$ref"]
+        properties = spec["components"]["schemas"][ref.rsplit("/", 1)[1]]["properties"]
+        assert ("retrieval_mode" in properties) == configurable
+
+
 class RecordingConversationService:
     def __init__(self, exists=True):
         self.exists_value = exists
-        self.agent = SimpleNamespace(context=SimpleNamespace(
-            verification_status="not_required", verified_claims=[]
-        ))
+        self.agent = SimpleNamespace(
+            context=SimpleNamespace(
+                verification_status="not_required", verified_claims=[]
+            )
+        )
         self.exsist_thread = None
         self.agent_thread = None
         self.messages = []
@@ -35,8 +67,12 @@ class RecordingConversationService:
 
         def msg(role, text):
             return ConversationMessage(
-                id=uuid4(), conversation_id=conversation_id, role=role,
-                content=text, resources=[], created_at=now,
+                id=uuid4(),
+                conversation_id=conversation_id,
+                role=role,
+                content=text,
+                resources=[],
+                created_at=now,
             )
 
         user = msg("user", content)
@@ -46,7 +82,11 @@ class RecordingConversationService:
         return user, assistant
 
     def get(self, conversation_id):
-        return Conversation(id=conversation_id, created_at=datetime.now(timezone.utc), messages=self.messages)
+        return Conversation(
+            id=conversation_id,
+            created_at=datetime.now(timezone.utc),
+            messages=self.messages,
+        )
 
 
 class RecordingDocumentService:
@@ -60,6 +100,7 @@ class RecordingDocumentService:
         if file is None:
             return None
         from app.models.document import Document
+
         return Document(name=file.filename, content=await file.read(), uploaded_at=None)
 
     def insert(self, document):
@@ -113,17 +154,23 @@ def test_conversation_crud_works_without_loading_models(method, path, status, bo
     )
 
     assert response.status_code == status
-    assert response.json() == {
-        "conversation": saved.model_dump(mode="json"),
-        "list": [saved.model_dump(mode="json")],
-        "missing": {"detail": "Conversation not found"},
-        "deleted": True,
-        "not_deleted": False,
-    }[body]
+    assert (
+        response.json()
+        == {
+            "conversation": saved.model_dump(mode="json"),
+            "list": [saved.model_dump(mode="json")],
+            "missing": {"detail": "Conversation not found"},
+            "deleted": True,
+            "not_deleted": False,
+        }[body]
+    )
 
 
 def test_blocking_work_runs_off_the_event_loop():
-    conversation_service, document_service = RecordingConversationService(), RecordingDocumentService()
+    conversation_service, document_service = (
+        RecordingConversationService(),
+        RecordingDocumentService(),
+    )
     client = _client(conversation_service, document_service)
 
     path = f"/conversations/{uuid4()}"
@@ -136,7 +183,10 @@ def test_blocking_work_runs_off_the_event_loop():
     assert response.status_code == 200
     assert response.json()["assistant_message"]["content"] == "risposta"
     assert response.json()["verification_status"] == "grounding_failed"
-    assert client.get(path).json()["messages"][1]["verification_status"] == "grounding_failed"
+    assert (
+        client.get(path).json()["messages"][1]["verification_status"]
+        == "grounding_failed"
+    )
     assert document_service.inserted == ["doc.pdf"]
     assert conversation_service.agent_thread != document_service.loop_thread
     assert document_service.insert_thread != document_service.loop_thread

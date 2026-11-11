@@ -3,22 +3,38 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..database.agent_settings import AgentSettingsModel
-from ..models.agent_settings import AgentType
+from ..models.agent_settings import AgentSettings, AgentSettingsUpdate, AgentType
+from ..models.retrieval import RetrievalMode
+
+_DEFAULTS = {
+    "active_agent": AgentType.LANGGRAPH,
+    "retrieval_mode": RetrievalMode.VECTOR,
+}
 
 
-def get_active_agent(session: Session) -> AgentType:
-    active_agent = session.scalar(select(AgentSettingsModel.active_agent))
-    return AgentType(active_agent) if active_agent is not None else AgentType.LANGGRAPH
-
-
-def set_active_agent(session: Session, agent_type: AgentType) -> None:
-    statement = insert(AgentSettingsModel).values(
-        singleton=True, active_agent=agent_type
-    )
-    session.execute(
-        statement.on_conflict_do_update(
-            index_elements=[AgentSettingsModel.singleton],
-            set_={"active_agent": statement.excluded.active_agent},
+def get_agent_settings(session: Session) -> AgentSettings:
+    row = (
+        session.execute(
+            select(AgentSettingsModel.active_agent, AgentSettingsModel.retrieval_mode)
         )
+        .mappings()
+        .one_or_none()
     )
+    return AgentSettings.model_validate(row if row is not None else _DEFAULTS)
+
+
+def update_agent_settings(
+    session: Session, update: AgentSettingsUpdate
+) -> AgentSettings:
+    changes = update.model_dump(exclude_none=True)
+    statement = (
+        insert(AgentSettingsModel)
+        .values(singleton=True, **(_DEFAULTS | changes))
+        .on_conflict_do_update(
+            index_elements=[AgentSettingsModel.singleton], set_=changes
+        )
+        .returning(AgentSettingsModel.active_agent, AgentSettingsModel.retrieval_mode)
+    )
+    settings = AgentSettings.model_validate(session.execute(statement).mappings().one())
     session.commit()
+    return settings

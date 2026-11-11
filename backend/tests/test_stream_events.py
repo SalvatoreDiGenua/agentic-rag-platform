@@ -1,6 +1,7 @@
 """The stream exposes the final answer and its verification status."""
 
 import json
+from unittest.mock import Mock
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -15,7 +16,9 @@ from app.models.agent_runtime import AgentRuntime
 from app.models.agent_settings import AgentType
 from app.models.conversation import ConversationMessage
 from app.models.document import DocumentSourceSpan
+from app.models.retrieval import RetrievalMode
 from app.services.conversation import ConversationService
+from app.services.retrieval import RetrievalOutcome
 from tests.helpers import (
     FakeRetrievalService,
     ScriptedChatModel,
@@ -115,6 +118,41 @@ def test_langgraph_stream_persists_workflow_activity_without_the_routing_tool_ca
     assert [
         step.model_dump() for step in repository.messages[-1].tool_activity
     ] == activity[1::2]
+
+
+def test_langchain_uses_runtime_mode_and_ignores_legacy_request_override():
+    repository = FakeConversationRepository()
+    repository.exists = Mock(return_value=True)
+    retrieval = FakeRetrievalService()
+    retrieval.retrieve_mode = Mock(
+        return_value=RetrievalOutcome([], RetrievalMode.VECTOR, "not_indexed")
+    )
+    model = ScriptedChatModel(
+        responses=[
+            tool_call_message(
+                "search_knowledge_base",
+                {"query": "Bicycle", "depth_search": "normal"},
+                "search-1",
+            ),
+            AIMessage("I could not find documentary evidence."),
+        ]
+    )
+    context = make_context(retrieval)
+    context.retrieval_mode = RetrievalMode.HYBRID
+    service = ConversationService(
+        repository,
+        AgentRuntime(build_langchain_conversation_agent(model), context),
+    )
+    api = FastAPI()
+    api.include_router(conversations.router, prefix="/conversations")
+    api.dependency_overrides[get_conversation_service] = lambda: service
+    response = TestClient(api).post(
+        f"/conversations/{uuid4()}/messages/stream",
+        json={"query": "Bicycle", "retrieval_mode": "vector"},
+    )
+    assert response.status_code == 200
+    assert retrieval.retrieve_mode.call_args.kwargs["mode"] == RetrievalMode.HYBRID
+    assert "hybrid → vector (not_indexed)" in response.text
 
 
 def test_stream_sends_each_source_span_on_its_own_page():

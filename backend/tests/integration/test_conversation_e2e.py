@@ -78,7 +78,10 @@ def client(monkeypatch):
     from app.agents import langchaing_rag, langgraph_rag
     from app.database.initialize_db import create_tables
     from app.dependencies.embedding import get_embedding_service
-    from app.dependencies.reranker import get_reranker_service
+    from app.dependencies.retrieval import (
+        get_query_embedding_factory,
+        get_query_reranker_factory,
+    )
     from app.dependencies.validation import get_validation_service
     from app.main import app
     from app.models.validation import GroundingVerdict, SupportedClaim
@@ -127,7 +130,8 @@ def client(monkeypatch):
         ),
     )
     app.dependency_overrides[get_embedding_service] = lambda: FakeEmbeddingService()
-    app.dependency_overrides[get_reranker_service] = lambda: None
+    app.dependency_overrides[get_query_embedding_factory] = lambda: FakeEmbeddingService
+    app.dependency_overrides[get_query_reranker_factory] = lambda: lambda: None
     app.dependency_overrides[get_validation_service] = lambda: make_validation_service(
         verdict=GroundingVerdict(
             grounded=True,
@@ -257,7 +261,7 @@ def test_switching_agent_keeps_both_grounded_answers_in_the_same_conversation(cl
     parent_id = _seed_document()
 
     settings = client.put("/agent-settings", json={"active_agent": "langchain"})
-    assert settings.json() == {"active_agent": "langchain"}
+    assert settings.json() == {"active_agent": "langchain", "retrieval_mode": "vector"}
     conversation = client.post("/conversations").json()
     path = f"/conversations/{conversation['id']}"
     response = client.post(f"{path}/messages", data={"query": "Qual è il preavviso?"})
@@ -274,8 +278,11 @@ def test_switching_agent_keeps_both_grounded_answers_in_the_same_conversation(cl
         client.put("/agent-settings", json={"active_agent": "altro"}).status_code == 422
     )
     settings = client.put("/agent-settings", json={"active_agent": "langgraph"})
-    assert settings.json() == {"active_agent": "langgraph"}
-    assert client.get("/agent-settings").json() == {"active_agent": "langgraph"}
+    assert settings.json() == {"active_agent": "langgraph", "retrieval_mode": "vector"}
+    assert client.get("/agent-settings").json() == settings.json()
+
+    settings = client.put("/agent-settings", json={"retrieval_mode": "hybrid"})
+    assert settings.json() == {"active_agent": "langgraph", "retrieval_mode": "hybrid"}
 
     response = client.post(f"{path}/messages/stream", json={"query": "Dov'è la sede?"})
     assert response.status_code == 200, response.text
@@ -288,6 +295,12 @@ def test_switching_agent_keeps_both_grounded_answers_in_the_same_conversation(cl
         == "La sede legale è a Milano."
     )
     assert any(event["type"] == "tool_activity" for event in events)
+    assert any(
+        event["step"]["name"] == "search_knowledge_base"
+        and (event["step"]["result"] or "").startswith("Retrieval: hybrid → vector")
+        for event in events
+        if event["type"] == "tool_activity"
+    )
     citations = next(event for event in events if event["type"] == "citations")
     expected_fragments = [(2, "La sede legale si trova"), (3, "a Milano.")]
     expected_resources = [
@@ -313,8 +326,8 @@ def test_switching_agent_keeps_both_grounded_answers_in_the_same_conversation(cl
     ] == expected_resources
 
     settings = client.put("/agent-settings", json={"active_agent": "langchain"})
-    assert settings.json() == {"active_agent": "langchain"}
-    assert client.get("/agent-settings").json() == {"active_agent": "langchain"}
+    assert settings.json() == {"active_agent": "langchain", "retrieval_mode": "hybrid"}
+    assert client.get("/agent-settings").json() == settings.json()
     saved = client.get(path).json()
     assert [(m["role"], m["agent_type"]) for m in saved["messages"]] == [
         ("user", None),

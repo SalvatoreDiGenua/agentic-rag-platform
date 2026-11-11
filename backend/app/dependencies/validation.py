@@ -12,8 +12,12 @@ from .open_ai_model import build_open_ai_model, get_open_ai_model
 @lru_cache
 def get_grounding_model() -> ChatOpenAI:
     settings = get_settings()
+    if settings.grounding_reasoning_effort is not None:
+        settings = settings.model_copy(
+            update={"llm_reasoning_effort": settings.grounding_reasoning_effort}
+        )
     if settings.grounding_timeout_seconds is None:
-        if settings.grounding_model:
+        if settings.grounding_model or settings.grounding_reasoning_effort is not None:
             return build_open_ai_model(settings, model=settings.grounding_model)
         return get_open_ai_model()
 

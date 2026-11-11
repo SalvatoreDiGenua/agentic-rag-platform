@@ -43,10 +43,12 @@ Le risposte precedenti possono aiutare a identificare l'argomento, ma non sono f
 Scegli un intento per la richiesta così interpretata:
 - catalog: l'utente vuole sapere quali documenti sono disponibili.
 - overview: l'utente chiede quali argomenti tratta la raccolta nel suo insieme.
-- search: l'utente vuole informazioni dai PDF, inclusa la sintesi di un singolo
-  documento. In caso di dubbio tra ricerca e risposta diretta, scegli search.
-- direct: saluti, conversazione di servizio, domande esplicitamente generali
-  oppure richieste con un riferimento mancante per cui serve un chiarimento.
+- search: domande fattuali o tecniche e richieste sui PDF, inclusa la sintesi
+  di un singolo documento. Cerca nella raccolta anche se la domanda non cita
+  un PDF per nome. In caso di dubbio scegli search.
+- direct: saluti, conversazione di servizio, richieste con un riferimento
+  indispensabile mancante o domande che l'utente presenta esplicitamente
+  come generali o da trattare senza consultare i PDF.
 
 Per search e overview, se la domanda dipende dalla cronologia, scrivi una domanda
 autonoma che mantenga lingua, intenzione, titoli e vincoli dell'utente.

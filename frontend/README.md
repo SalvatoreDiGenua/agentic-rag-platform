@@ -58,6 +58,9 @@ La versione di OpenAPI Generator è fissata in
 
 - **Chat.** `ChatStreamService` usa `fetch` e `ReadableStream` per leggere
   progressivamente l’NDJSON di `POST /conversations/{id}/messages/stream`.
+  Il pannello di amministrazione seleziona Vector RAG, GraphRAG o Hybrid
+  GraphRAG per i prossimi messaggi. Il pannello salva la scelta insieme alle
+  impostazioni dell’agente e il backend la applica alla chat.
   Un decoder UTF-8 conserva le righe spezzate fra pacchetti. Il flusso mostra
   l’avanzamento degli strumenti e poi il testo finale, le citazioni e lo
   stato della verifica. Il servizio di invio gestisce l’annullamento con

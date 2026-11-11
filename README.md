@@ -8,6 +8,19 @@ LangGraph e LangChain anche nella stessa conversazione.
 [Avvio con Docker](#avvio-con-docker) · [Gestione dei container](#gestione-dei-container) ·
 [Frontend](frontend/README.md) · [Backend](backend/README.md)
 
+## Modalità di ricerca
+
+Nel **Pannello di amministrazione**, accessibile dall’avatar, puoi scegliere
+come cercare le evidenze nei PDF. La scelta vale per tutte le conversazioni
+e resta salvata dopo il riavvio.
+
+- **Vector RAG** cerca i passaggi per similarità semantica con la domanda.
+- **GraphRAG** segue le relazioni tra le entità nel grafo di conoscenza.
+- **Hybrid GraphRAG** combina i risultati della ricerca vettoriale e a grafo.
+
+Il [README del backend](backend/README.md#retrieval-dei-documenti) spiega
+come funzionano le tre modalità, come indicizzare i PDF e come usare le API.
+
 ## Avvio con Docker
 
 ### 1. Configura il gateway
@@ -96,6 +109,8 @@ richiesta API, compresi i dati del multipart.
 Per i dettagli su chunking, agenti, API e sviluppo locale, consulta il
 [README backend](backend/README.md). Il [README frontend](frontend/README.md)
 descrive routing, streaming e generazione del client TypeScript.
+La [documentazione GraphRAG](docs/GRAPH_RAG_ARCHITECTURE.md) descrive le tre
+modalità di ricerca, la reindicizzazione dei PDF e il benchmark.
 
 ## Gestione dei container
 

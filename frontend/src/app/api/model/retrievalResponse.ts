@@ -7,6 +7,8 @@
  * https://openapi-generator.tech
  * Do not edit the class manually.
  */
+import { RetrievalMode } from './retrievalMode';
+import { RetrievalChannel } from './retrievalChannel';
 import { DocumentRetrievedChunk } from './documentRetrievedChunk';
 
 export interface RetrievalResponse {
@@ -14,4 +16,8 @@ export interface RetrievalResponse {
   total: number;
   query: string;
   processing_time_ms: number;
+  retrieval_mode?: RetrievalMode;
+  effective_mode?: RetrievalMode;
+  graph_status?: string | null;
+  channels?: { [key: string]: Array<RetrievalChannel> };
 }

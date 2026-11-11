@@ -52,6 +52,22 @@ class Settings(BaseSettings):
     grounding_model: str | None = Field(
         default=None, validation_alias="GROUNDING_MODEL"
     )
+    grounding_reasoning_effort: str | None = Field(
+        default=None, validation_alias="GROUNDING_REASONING_EFFORT"
+    )
+    graph_retrieval_hops: int = Field(
+        default=2, ge=1, le=2, validation_alias="GRAPH_RETRIEVAL_HOPS"
+    )
+    graph_auto_index: bool = Field(default=True, validation_alias="GRAPH_AUTO_INDEX")
+    graph_index_reasoning_effort: str | None = Field(
+        default="low", validation_alias="GRAPH_INDEX_REASONING_EFFORT"
+    )
+    graph_index_max_concurrency: int = Field(
+        default=3, ge=1, le=8, validation_alias="GRAPH_INDEX_MAX_CONCURRENCY"
+    )
+    graph_retrieval_max_bytes: int = Field(
+        default=4 * 1024 * 1024, ge=1, validation_alias="GRAPH_RETRIEVAL_MAX_BYTES"
+    )
     grounding_timeout_seconds: float | None = Field(
         default=None,
         validation_alias="GROUNDING_TIMEOUT_SECONDS",

@@ -44,14 +44,14 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 Swagger è su [localhost:8000/docs](http://localhost:8000/docs) e lo schema
 OpenAPI su [localhost:8000/openapi.json](http://localhost:8000/openapi.json).
 
-| Configurazione | Uso |
-| --- | --- |
-| `OMNIROUTE_URL`, `OPEN_AI_URL`, `OMNIROUTE_API_KEY`, `OMNIROUTE_MODEL` | Endpoint di completamento, URL base, credenziale e modello del gateway. In Compose gli URL sono impostati da `DOCKER_OMNIROUTE_URL` e `DOCKER_OPEN_AI_URL` della root, con default `host.docker.internal:20128`. |
-| `POSTGRES_*` | Connessione al DB. In locale la porta pubblicata predefinita è `5433`. In Compose il backend usa `db:5432` e le credenziali definite nello stack. |
-| `EMBEDDING_MODEL`, `RERANKER_MODEL` | Modello di embedding multilingue MPNet e reranker Jina multilingue per impostazione predefinita. Il modello di embedding deve produrre vettori a 768 dimensioni. |
-| `GROUNDING_MODEL`, `GROUNDING_TIMEOUT_SECONDS` | Modello facoltativo per la verifica, con fallback a `OMNIROUTE_MODEL`, e budget temporale facoltativo condiviso dai controlli di grounding. |
-| `AGENT_HISTORY_WINDOW` | Numero massimo di messaggi recenti forniti all’agente, con default `12`. |
-| `AUTH_USERNAME`, `AUTH_PASSWORD_HASH`, `AUTH_SESSION_SECRET`, `AUTH_COOKIE_SECURE`, `CORS_ORIGINS` | Credenziali, firma e trasporto del cookie, origini autorizzate. La procedura per generare le credenziali è nel [README generale](../README.md#2-configura-laccesso). |
+| Configurazione                                                                                     | Uso                                                                                                                                                                                                              |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OMNIROUTE_URL`, `OPEN_AI_URL`, `OMNIROUTE_API_KEY`, `OMNIROUTE_MODEL`                             | Endpoint di completamento, URL base, credenziale e modello del gateway. In Compose gli URL sono impostati da `DOCKER_OMNIROUTE_URL` e `DOCKER_OPEN_AI_URL` della root, con default `host.docker.internal:20128`. |
+| `POSTGRES_*`                                                                                       | Connessione al DB. In locale la porta pubblicata predefinita è `5433`. In Compose il backend usa `db:5432` e le credenziali definite nello stack.                                                                |
+| `EMBEDDING_MODEL`, `RERANKER_MODEL`                                                                | Modello di embedding multilingue MPNet e reranker Jina multilingue per impostazione predefinita. Il modello di embedding deve produrre vettori a 768 dimensioni.                                                 |
+| `GROUNDING_MODEL`, `GROUNDING_TIMEOUT_SECONDS`                                                     | Modello facoltativo per la verifica, con fallback a `OMNIROUTE_MODEL`, e budget temporale facoltativo condiviso dai controlli di grounding.                                                                      |
+| `AGENT_HISTORY_WINDOW`                                                                             | Numero massimo di messaggi recenti forniti all’agente, con default `12`.                                                                                                                                         |
+| `AUTH_USERNAME`, `AUTH_PASSWORD_HASH`, `AUTH_SESSION_SECRET`, `AUTH_COOKIE_SECURE`, `CORS_ORIGINS` | Credenziali, firma e trasporto del cookie, origini autorizzate. La procedura per generare le credenziali è nel [README generale](../README.md#2-configura-laccesso).                                             |
 
 ## Indicizzazione e retrieval
 
@@ -74,6 +74,80 @@ OpenAPI su [localhost:8000/openapi.json](http://localhost:8000/openapi.json).
 [Chunking](app/services/chunking.py) ·
 [Retrieval](app/services/retrieval.py) ·
 [Persistenza](app/repositories/document/postgres.py)
+
+## Retrieval dei documenti
+
+| Modalità            | Valore API | Come recupera le evidenze                                                                                                                                                                                                                                                            |
+| ------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Vector RAG**      | `vector`   | Confronta l’embedding della domanda con quelli dei chunk in pgvector. Il reranker, quando richiesto e configurato, riordina i candidati.                                                                                                                                             |
+| **GraphRAG**        | `graph`    | Collega le entità della domanda al grafo RDF e interroga le loro relazioni con query SPARQL parametrizzate, fino a due passaggi. Restituisce i chunk originali che sostengono le relazioni. Se il grafo è indisponibile o privo di evidenze pertinenti, restituisce una lista vuota. |
+| **Hybrid GraphRAG** | `hybrid`   | Esegue entrambe le ricerche e combina le graduatorie con Reciprocal Rank Fusion (RRF). Deduplica per ID del chunk e registra i canali che hanno trovato ogni passaggio. Se un solo canale restituisce evidenze, usa i risultati di quel canale.                                      |
+
+OWL-RL può dare priorità a relazioni inverse, per esempio `hasPart` a partire
+da `partOf`. La citazione rimanda al passaggio che documenta la relazione
+di partenza. Sia LangGraph sia LangChain applicano i controlli di pertinenza e
+grounding alle evidenze documentali. [Retrieval a grafo](app/knowledge_graph/graph_retrieval.py)
+
+Quando le relazioni non forniscono chunk validi, GraphRAG cerca le menzioni
+documentate delle entità. Può includere il chunk padre se contiene l’estratto
+originale della menzione. Questo percorso è riportato come `entity_mentions`
+nella traccia GraphRAG.
+
+`GROUNDING_REASONING_EFFORT` permette di regolare il solo verificatore delle
+fonti. Se omesso, il verificatore usa `LLM_REASONING_EFFORT`.
+
+### Scelta della modalità
+
+Dal **Pannello di amministrazione** dell’avatar seleziona la modalità e premi
+**Salva**. L’impostazione è globale e risiede in PostgreSQL, nella stessa riga
+di `agent_settings` che contiene l’agente attivo. Il valore iniziale è
+`vector`. Via API, `GET /agent-settings` legge la configurazione e
+`PUT /agent-settings` accetta anche il solo campo `retrieval_mode`.
+
+Il backend legge la modalità salvata per ogni richiesta di ricerca diretta
+e per ogni messaggio di conversazione.
+
+### Indicizzazione del grafo
+
+Con `GRAPH_AUTO_INDEX=true`, valore predefinito, il backend indicizza
+il grafo in background dopo aver salvato l’indice vettoriale. L’estrattore
+identifica entità e relazioni dai chunk e verifica le citazioni contro il
+testo originale delle pagine. PostgreSQL conserva uno snapshot RDF per
+documento. Per indicizzare i PDF già presenti, esegui dalla root:
+
+```sh
+docker compose exec backend python -m app.knowledge_graph.indexing
+```
+
+Aggiungi `--document-id UUID` per elaborare un singolo PDF. Le API
+`GET /knowledge-graph/stats` e `GET /knowledge-graph/documents/{id}`
+mostrano disponibilità e stato. `POST /knowledge-graph/documents/{id}/reindex`
+avvia una nuova indicizzazione. `GRAPH_RETRIEVAL_HOPS` imposta uno o due
+passaggi, con default due. `GRAPH_RETRIEVAL_MAX_BYTES` limita la dimensione
+complessiva degli snapshot caricati in memoria, con default 4 MiB.
+`GRAPH_INDEX_REASONING_EFFORT` regola il ragionamento per la sola estrazione
+del grafo, con default `low`. `GRAPH_INDEX_MAX_CONCURRENCY` limita le chiamate
+parallele al gateway per documento, con default 3.
+
+### Prova via API
+
+Dopo l’accesso, seleziona **Hybrid GraphRAG** dal pannello di amministrazione
+oppure imposta `{"retrieval_mode": "hybrid"}` tramite `PUT /agent-settings`.
+In Swagger, invia questo JSON a `POST /retrieval`.
+
+```json
+{
+  "query": "Come funziona il meccanismo di attenzione nel Transformer?",
+  "top_k": 10,
+  "rerank": true
+}
+```
+
+La risposta riporta `retrieval_mode` per la modalità letta dalle impostazioni,
+`effective_mode` per quella effettiva, `channels` per la provenienza dei
+chunk e `graph_status` per il motivo di un eventuale fallback o dell’assenza
+di evidenze a grafo. Per esempio, `not_indexed` indica che il grafo non è
+ancora indicizzato. [Architettura e benchmark GraphRAG](../docs/GRAPH_RAG_ARCHITECTURE.md)
 
 ## Agenti e citazioni
 
@@ -98,26 +172,31 @@ e SameSite Lax. Il backend controlla l’origine delle richieste che modificano
 dati. In Docker il browser accede alle route tramite `/api`, che Nginx rimuove
 prima di inoltrare la richiesta.
 
-| Route FastAPI | Funzione |
-| --- | --- |
-| `GET /health` | Health check. |
-| `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | Apertura, lettura e chiusura della sessione. |
-| `GET /agent-settings`, `PUT /agent-settings` | Legge o modifica l’agente attivo. |
-| `GET /documents`, `POST /documents`, `GET /documents/{id}`, `DELETE /documents/{id}`, `GET /documents/{id}/file` | Elenco, upload singolo, metadati, eliminazione e download del PDF. |
-| `POST /documents/bulk` | Upload multipart di massimo 10 PDF, 20 MiB per file e 50 MiB complessivi di file. Con `Accept: application/x-ndjson` emette un risultato per file, altrimenti restituisce un array JSON. |
-| `POST /retrieval` | Ricerca vettoriale diretta. |
-| `POST /chat` | RAG a richiesta singola, con visualizzazione degli embedding facoltativa. |
-| `POST /conversations`, `GET /conversations`, `GET /conversations/{id}`, `DELETE /conversations/{id}` | Creazione, elenco, dettaglio ed eliminazione delle conversazioni. |
-| `POST /conversations/{id}/messages` | Risposta sincrona. Accetta un form multipart con domanda e PDF facoltativo. |
-| `POST /conversations/{id}/messages/stream` | Riceve la domanda in JSON e restituisce eventi NDJSON `tool_activity`, `content`, `citations`, `done` o `error`. L’evento `content` contiene la risposta finale. |
+| Route FastAPI                                                                                                       | Funzione                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                                                                       | Health check.                                                                                                                                                                            |
+| `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`                                                             | Apertura, lettura e chiusura della sessione.                                                                                                                                             |
+| `GET /agent-settings`, `PUT /agent-settings`                                                                        | Legge e aggiorna agente attivo e modalità di ricerca globali. Il PUT accetta anche un solo campo.                                                                                        |
+| `GET /documents`, `POST /documents`, `GET /documents/{id}`, `DELETE /documents/{id}`, `GET /documents/{id}/file`    | Elenco, upload singolo, metadati, eliminazione e download del PDF.                                                                                                                       |
+| `POST /documents/bulk`                                                                                              | Upload multipart di massimo 10 PDF, 20 MiB per file e 50 MiB complessivi di file. Con `Accept: application/x-ndjson` emette un risultato per file, altrimenti restituisce un array JSON. |
+| `POST /retrieval`                                                                                                   | Ricerca diretta nella modalità salvata in `agent_settings`. |
+| `GET /knowledge-graph/stats`, `GET /knowledge-graph/documents/{id}`, `POST /knowledge-graph/documents/{id}/reindex` | Disponibilità, stato e reindicizzazione RDF.                                                                                                                                             |
+| `POST /chat`                                                                                                        | RAG a richiesta singola, con visualizzazione degli embedding facoltativa.                                                                                                                |
+| `POST /conversations`, `GET /conversations`, `GET /conversations/{id}`, `DELETE /conversations/{id}`                | Creazione, elenco, dettaglio ed eliminazione delle conversazioni.                                                                                                                        |
+| `POST /conversations/{id}/messages`                                                                                 | Risposta sincrona. Accetta un form multipart con domanda e PDF facoltativo.                                                                                                              |
+| `POST /conversations/{id}/messages/stream`                                                                          | Riceve la domanda in JSON e restituisce eventi NDJSON `tool_activity`, `content`, `citations`, `done` o `error`. L’evento `content` contiene la risposta finale.                         |
 
 ## Schema e test
 
 `app.database.initialize_db` abilita pgvector e crea le tabelle mancanti
 dai modelli ORM. In Docker viene eseguito prima di Uvicorn. Il bootstrap
-applica le definizioni delle colonne al momento della creazione delle tabelle.
-Per applicare una modifica allo schema in sviluppo, ricrea il database e
-ricarica i PDF.
+applica le definizioni delle colonne al momento della creazione delle tabelle
+e aggiunge `retrieval_mode` alle installazioni con la tabella `agent_settings`
+preesistente. Il valore iniziale è `vector`.
+Per inizializzare le tabelle del Knowledge Graph su un database esistente,
+esegui `python -m app.database.initialize_db`. Poi puoi indicizzare i PDF già
+presenti con `python -m app.knowledge_graph.indexing`. I comandi e il modello
+dei dati sono descritti nella [documentazione GraphRAG](../docs/GRAPH_RAG_ARCHITECTURE.md).
 
 Da `backend/` con l’ambiente Python attivo.
 

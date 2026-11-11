@@ -24,6 +24,8 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 // @ts-ignore
 import { AgentSettings } from '../model/agentSettings';
 // @ts-ignore
+import { AgentSettingsUpdate } from '../model/agentSettingsUpdate';
+// @ts-ignore
 import { HTTPValidationError } from '../model/hTTPValidationError';
 
 // @ts-ignore
@@ -138,13 +140,13 @@ export class AgentSettingsService extends BaseService {
   /**
    * Update Agent Settings
    * @endpoint put /agent-settings
-   * @param agentSettings
+   * @param agentSettingsUpdate
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public updateAgentSettingsAgentSettingsPut(
-    agentSettings: AgentSettings,
+    agentSettingsUpdate: AgentSettingsUpdate,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -154,7 +156,7 @@ export class AgentSettingsService extends BaseService {
     },
   ): Observable<AgentSettings>;
   public updateAgentSettingsAgentSettingsPut(
-    agentSettings: AgentSettings,
+    agentSettingsUpdate: AgentSettingsUpdate,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -164,7 +166,7 @@ export class AgentSettingsService extends BaseService {
     },
   ): Observable<HttpResponse<AgentSettings>>;
   public updateAgentSettingsAgentSettingsPut(
-    agentSettings: AgentSettings,
+    agentSettingsUpdate: AgentSettingsUpdate,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -174,7 +176,7 @@ export class AgentSettingsService extends BaseService {
     },
   ): Observable<HttpEvent<AgentSettings>>;
   public updateAgentSettingsAgentSettingsPut(
-    agentSettings: AgentSettings,
+    agentSettingsUpdate: AgentSettingsUpdate,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -183,9 +185,9 @@ export class AgentSettingsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<any> {
-    if (agentSettings === null || agentSettings === undefined) {
+    if (agentSettingsUpdate === null || agentSettingsUpdate === undefined) {
       throw new Error(
-        'Required parameter agentSettings was null or undefined when calling updateAgentSettingsAgentSettingsPut.',
+        'Required parameter agentSettingsUpdate was null or undefined when calling updateAgentSettingsAgentSettingsPut.',
       );
     }
 
@@ -237,7 +239,7 @@ export class AgentSettingsService extends BaseService {
       `${basePath}${localVarPath}`,
       {
         context: localVarHttpContext,
-        body: agentSettings,
+        body: agentSettingsUpdate,
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,

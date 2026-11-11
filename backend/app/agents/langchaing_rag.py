@@ -15,7 +15,7 @@ from ..dependencies.retrieval import get_retrieval_service
 from ..dependencies.validation import get_validation_service
 from ..models.agent_runtime import AgentRuntime
 from ..models.agent_settings import AgentType
-from ..repositories.agent_settings import get_active_agent
+from ..repositories.agent_settings import get_agent_settings
 from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
 from .context import KnowledgeBaseContext
@@ -64,7 +64,8 @@ def get_conversation_agent_runtime(
     validation_service: Annotated[ValidationService, Depends(get_validation_service)],
     session: Annotated[Session, Depends(get_session)],
 ) -> AgentRuntime[KnowledgeBaseContext]:
-    agent_type = get_active_agent(session)
+    agent_settings = get_agent_settings(session)
+    agent_type = agent_settings.active_agent
     agent = (
         get_langgraph_conversation_agent()
         if agent_type == AgentType.LANGGRAPH
@@ -74,6 +75,7 @@ def get_conversation_agent_runtime(
         retrieval_service=retrieval_service,
         validation_service=validation_service,
         grounding_timeout_seconds=settings.grounding_timeout_seconds,
+        retrieval_mode=agent_settings.retrieval_mode,
     )
     return AgentRuntime[KnowledgeBaseContext](
         agent=agent, context=context, agent_type=agent_type

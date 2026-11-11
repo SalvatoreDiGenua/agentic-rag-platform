@@ -11,4 +11,5 @@
 export interface RetrievalRequest {
   query: string;
   top_k?: number;
+  rerank?: boolean;
 }

@@ -7,6 +7,7 @@
  * https://openapi-generator.tech
  * Do not edit the class manually.
  */
+import { DocumentSourceSpan } from './documentSourceSpan';
 
 export interface DocumentRetrievedChunk {
   document_id: string;
@@ -16,4 +17,6 @@ export interface DocumentRetrievedChunk {
   text: string;
   score: number;
   page_number?: number | null;
+  parent_id?: string | null;
+  source_spans?: Array<DocumentSourceSpan>;
 }
