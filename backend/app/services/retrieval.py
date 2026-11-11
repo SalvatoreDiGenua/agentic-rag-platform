@@ -80,6 +80,7 @@ class RetrievalService:
         self.document_repository = document_repository
         self.get_reranker = reranker_factory or (lambda: reranker_service)
         self.graph_retrieval = graph_retrieval
+        self.collection_id = getattr(document_repository, "collection_id", None)
 
     def retrieve_mode(
         self,

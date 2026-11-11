@@ -1,11 +1,72 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { of } from 'rxjs';
+import { Router } from '@angular/router';
+import { CollectionsService } from '../../api';
+import { ChatHistoryStore } from '../../shared/services/chat-history-store';
 import { vi } from 'vitest';
 import { Chat } from './chat';
 import { ChatSession } from '../../core/services/chat/chat-session';
 import { ChatMessageSender } from '../../core/services/chat/chat-message-sender';
+import { TranslocoTestingModule } from '@jsverse/transloco';
+import { Subject } from 'rxjs';
 
 describe('Chat: switching between conversations', () => {
+  it('selects a scoped collection after the asynchronous options arrive', async () => {
+    const collections = new Subject<{ id: string; name: string }[]>();
+    TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { en: {} },
+          translocoConfig: { defaultLang: 'en', availableLangs: ['en'] },
+        }),
+      ],
+      providers: [
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        {
+          provide: CollectionsService,
+          useValue: { listCollectionsCollectionsGet: () => collections },
+        },
+        {
+          provide: ChatHistoryStore,
+          useValue: { collectionId: signal<string | undefined>(undefined) },
+        },
+      ],
+    });
+    TestBed.overrideComponent(Chat, {
+      set: {
+        providers: [
+          { provide: ChatMessageSender, useValue: {} },
+          {
+            provide: ChatSession,
+            useValue: {
+              createResource: () => ({
+                resource: {
+                  isLoading: () => false,
+                  error: () => null,
+                  hasValue: () => false,
+                },
+                messages: () => [],
+              }),
+              isSending: () => false,
+              queuedCount: () => 0,
+            },
+          },
+        ],
+      },
+    });
+    const fixture = TestBed.createComponent(Chat);
+    fixture.componentRef.setInput('collection_id', 'collection-A');
+    TestBed.tick();
+    collections.next([{ id: 'collection-A', name: 'Energy' }]);
+    await fixture.whenStable();
+    const select = (fixture.nativeElement as HTMLElement).querySelector(
+      'select',
+    );
+    expect(select?.value).toBe('collection-A');
+    expect(select?.selectedOptions[0].textContent).toContain('Energy');
+  });
+
   it('keeps New chat editable while the previous conversation is processing', () => {
     const busyConversations = signal<Record<string, boolean>>({
       'chat-1': true,
@@ -15,6 +76,8 @@ describe('Chat: switching between conversations', () => {
         resource: {
           isLoading: () => false,
           error: () => null,
+          hasValue: () => true,
+          value: () => ({ collection_id: 'collection-persisted' }),
         },
         messages: () => [],
       })),
@@ -25,7 +88,19 @@ describe('Chat: switching between conversations', () => {
       cancel: vi.fn(),
     };
 
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        {
+          provide: CollectionsService,
+          useValue: { listCollectionsCollectionsGet: () => of([]) },
+        },
+        {
+          provide: ChatHistoryStore,
+          useValue: { collectionId: signal<string | undefined>(undefined) },
+        },
+      ],
+    });
     TestBed.overrideComponent(Chat, {
       set: {
         template: '',
@@ -38,15 +113,24 @@ describe('Chat: switching between conversations', () => {
 
     const fixture = TestBed.createComponent(Chat);
     fixture.componentRef.setInput('chat_id', 'chat-1');
+    fixture.componentRef.setInput('collection_id', 'tampered-scope');
     fixture.detectChanges();
+    expect(fixture.componentInstance.collectionId()).toBe(
+      'collection-persisted',
+    );
     expect(fixture.componentInstance.sending()).toBe(true);
     expect(fixture.componentInstance.canCompose()).toBe(true);
 
     fixture.componentInstance.sendMessage('Quali componenti?');
-    expect(session.send).toHaveBeenCalledWith('Quali componenti?', 'chat-1');
+    expect(session.send).toHaveBeenCalledWith(
+      'Quali componenti?',
+      'chat-1',
+      'collection-persisted',
+    );
 
     // The router reuses the same component while changing only chat_id.
     fixture.componentRef.setInput('chat_id', undefined);
+    fixture.componentRef.setInput('collection_id', undefined);
     fixture.detectChanges();
     expect(fixture.componentInstance.sending()).toBe(false);
     expect(fixture.componentInstance.queuedCount()).toBe(0);
@@ -54,7 +138,7 @@ describe('Chat: switching between conversations', () => {
 
     // Stop from the new chat must not abort the background reply.
     fixture.componentInstance.cancelMessage();
-    expect(session.cancel).toHaveBeenCalledWith(undefined);
+    expect(session.cancel).toHaveBeenCalledWith(undefined, undefined);
 
     fixture.componentRef.setInput('chat_id', 'chat-2');
     fixture.detectChanges();

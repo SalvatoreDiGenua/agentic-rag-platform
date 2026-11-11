@@ -1,3 +1,4 @@
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -11,7 +12,7 @@ const Status = GraphIndexStatusStatusEnum;
 
 @Component({
   selector: 'app-document-graph-status',
-  imports: [MatButtonModule],
+  imports: [MatButtonModule, TranslocoPipe],
   template: `
     <div class="gap-1 py-1 flex flex-wrap items-center">
       <span
@@ -19,19 +20,22 @@ const Status = GraphIndexStatusStatusEnum;
         [class.text-error]="failed()"
         aria-live="polite"
       >
-        {{ label() }}
+        {{ label() | transloco }}
       </span>
       @if (failed()) {
         <button
           matButton
           type="button"
           [attr.aria-label]="
-            'Riprova indicizzazione GraphRAG di ' + documentName()
+            'documents.graph.retryNamed' | transloco: { name: documentName() }
           "
           [disabled]="retryPending()"
           (click)="retry()"
         >
-          {{ retryPending() ? 'Avvio…' : 'Riprova' }}
+          {{
+            (retryPending() ? 'documents.graph.starting' : 'collections.retry')
+              | transloco
+          }}
         </button>
       }
     </div>
@@ -39,10 +43,12 @@ const Status = GraphIndexStatusStatusEnum;
 })
 export class DocumentGraphStatus {
   readonly documentId = input.required<string>();
+  readonly collectionId = input<string>();
   readonly documentName = input.required<string>();
 
   private readonly api = inject(KnowledgeGraphService);
   private readonly snackbar = inject(SnackbarService);
+  private readonly t = inject(TranslocoService);
   private readonly locks = inject(RequestLockService);
   private readonly retryVersion = signal(0);
   private readonly lockId = computed(
@@ -55,12 +61,14 @@ export class DocumentGraphStatus {
   private readonly statusResource = rxResource({
     params: () => ({
       documentId: this.documentId(),
+      collectionId: this.collectionId(),
       retry: this.retryVersion(),
     }),
     stream: ({ params }) => {
       const load = () =>
         this.api.graphIndexStatusKnowledgeGraphDocumentsDocumentIdGet(
           params.documentId,
+          params.collectionId,
         );
       const poll = () => timer(POLL_INTERVAL_MS).pipe(switchMap(load));
       // The 202 response can arrive before the backend records the new attempt.
@@ -84,22 +92,22 @@ export class DocumentGraphStatus {
   protected readonly label = computed(() => {
     if (this.statusResource.isLoading()) {
       return this.retryVersion()
-        ? 'Avvio indicizzazione…'
-        : 'Caricamento stato…';
+        ? 'documents.graph.starting'
+        : 'documents.graph.loading';
     }
     switch (this.status()) {
       case Status.NotIndexed:
-        return 'Da indicizzare';
+        return 'documents.graph.notIndexed';
       case Status.Indexing:
-        return 'Indicizzazione in corso';
+        return 'documents.graph.indexing';
       case Status.Ready:
-        return 'Indicizzato';
+        return 'documents.graph.ready';
       case Status.Failed:
-        return 'Indicizzazione fallita';
+        return 'documents.graph.failed';
       case Status.Stale:
-        return 'Da reindicizzare';
+        return 'documents.graph.stale';
       default:
-        return 'Stato non disponibile';
+        return 'documents.graph.unavailable';
     }
   });
 
@@ -115,6 +123,7 @@ export class DocumentGraphStatus {
       await firstValueFrom(
         this.api.reindexDocumentKnowledgeGraphDocumentsDocumentIdReindexPost(
           this.documentId(),
+          this.collectionId(),
           'body',
           false,
           { context: createRequestLockContext(this.lockId()) },
@@ -122,7 +131,7 @@ export class DocumentGraphStatus {
       );
       this.retryVersion.update((version) => version + 1);
     } catch {
-      this.snackbar.error('Impossibile avviare la reindicizzazione.');
+      this.snackbar.error(this.t.translate('documents.graph.retryError'));
     }
   }
 }

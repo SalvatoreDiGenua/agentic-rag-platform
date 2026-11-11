@@ -52,6 +52,7 @@ export class ConversationsService extends BaseService {
    * @endpoint post /conversations/{conversation_id}/messages
    * @param conversationId
    * @param query
+   * @param collectionId
    * @param file
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
@@ -60,6 +61,7 @@ export class ConversationsService extends BaseService {
   public addMessageConversationsConversationIdMessagesPost(
     conversationId: string,
     query: string,
+    collectionId?: string,
     file?: Blob,
     observe?: 'body',
     reportProgress?: boolean,
@@ -72,6 +74,7 @@ export class ConversationsService extends BaseService {
   public addMessageConversationsConversationIdMessagesPost(
     conversationId: string,
     query: string,
+    collectionId?: string,
     file?: Blob,
     observe?: 'response',
     reportProgress?: boolean,
@@ -84,6 +87,7 @@ export class ConversationsService extends BaseService {
   public addMessageConversationsConversationIdMessagesPost(
     conversationId: string,
     query: string,
+    collectionId?: string,
     file?: Blob,
     observe?: 'events',
     reportProgress?: boolean,
@@ -96,6 +100,7 @@ export class ConversationsService extends BaseService {
   public addMessageConversationsConversationIdMessagesPost(
     conversationId: string,
     query: string,
+    collectionId?: string,
     file?: Blob,
     observe: any = 'body',
     reportProgress: boolean = false,
@@ -115,6 +120,16 @@ export class ConversationsService extends BaseService {
         'Required parameter query was null or undefined when calling addMessageConversationsConversationIdMessagesPost.',
       );
     }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
 
     let localVarHeaders = this.defaultHeaders;
 
@@ -184,6 +199,7 @@ export class ConversationsService extends BaseService {
         body: localVarConvertFormParamsToString
           ? localVarFormParams.toString()
           : localVarFormParams,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,
@@ -199,11 +215,13 @@ export class ConversationsService extends BaseService {
   /**
    * Create Conversation
    * @endpoint post /conversations
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public createConversationConversationsPost(
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -213,6 +231,7 @@ export class ConversationsService extends BaseService {
     },
   ): Observable<Conversation>;
   public createConversationConversationsPost(
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -222,6 +241,7 @@ export class ConversationsService extends BaseService {
     },
   ): Observable<HttpResponse<Conversation>>;
   public createConversationConversationsPost(
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -231,6 +251,7 @@ export class ConversationsService extends BaseService {
     },
   ): Observable<HttpEvent<Conversation>>;
   public createConversationConversationsPost(
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -239,6 +260,16 @@ export class ConversationsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<any> {
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
+
     let localVarHeaders = this.defaultHeaders;
 
     const localVarHttpHeaderAcceptSelected: string | undefined =
@@ -276,6 +307,7 @@ export class ConversationsService extends BaseService {
       `${basePath}${localVarPath}`,
       {
         context: localVarHttpContext,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,
@@ -394,11 +426,13 @@ export class ConversationsService extends BaseService {
   /**
    * Get All Conversations
    * @endpoint get /conversations
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public getAllConversationsConversationsGet(
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -408,6 +442,7 @@ export class ConversationsService extends BaseService {
     },
   ): Observable<Array<Conversation>>;
   public getAllConversationsConversationsGet(
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -417,6 +452,7 @@ export class ConversationsService extends BaseService {
     },
   ): Observable<HttpResponse<Array<Conversation>>>;
   public getAllConversationsConversationsGet(
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -426,6 +462,7 @@ export class ConversationsService extends BaseService {
     },
   ): Observable<HttpEvent<Array<Conversation>>>;
   public getAllConversationsConversationsGet(
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -434,6 +471,16 @@ export class ConversationsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<any> {
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
+
     let localVarHeaders = this.defaultHeaders;
 
     const localVarHttpHeaderAcceptSelected: string | undefined =
@@ -471,6 +518,7 @@ export class ConversationsService extends BaseService {
       `${basePath}${localVarPath}`,
       {
         context: localVarHttpContext,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,
@@ -591,6 +639,7 @@ export class ConversationsService extends BaseService {
    * @endpoint post /conversations/{conversation_id}/messages/stream
    * @param conversationId
    * @param streamMessageRequest
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
@@ -598,6 +647,7 @@ export class ConversationsService extends BaseService {
   public streamMessageConversationsConversationIdMessagesStreamPost(
     conversationId: string,
     streamMessageRequest: StreamMessageRequest,
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -609,6 +659,7 @@ export class ConversationsService extends BaseService {
   public streamMessageConversationsConversationIdMessagesStreamPost(
     conversationId: string,
     streamMessageRequest: StreamMessageRequest,
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -620,6 +671,7 @@ export class ConversationsService extends BaseService {
   public streamMessageConversationsConversationIdMessagesStreamPost(
     conversationId: string,
     streamMessageRequest: StreamMessageRequest,
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -631,6 +683,7 @@ export class ConversationsService extends BaseService {
   public streamMessageConversationsConversationIdMessagesStreamPost(
     conversationId: string,
     streamMessageRequest: StreamMessageRequest,
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -649,6 +702,16 @@ export class ConversationsService extends BaseService {
         'Required parameter streamMessageRequest was null or undefined when calling streamMessageConversationsConversationIdMessagesStreamPost.',
       );
     }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
 
     let localVarHeaders = this.defaultHeaders;
 
@@ -696,6 +759,7 @@ export class ConversationsService extends BaseService {
     return this.httpClient.request<any>('post', `${basePath}${localVarPath}`, {
       context: localVarHttpContext,
       body: streamMessageRequest,
+      params: localVarQueryParameters.toHttpParams(),
       responseType: <any>responseType_,
       ...(withCredentials ? { withCredentials } : {}),
       headers: localVarHeaders,

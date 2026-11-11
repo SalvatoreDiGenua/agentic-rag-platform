@@ -7,10 +7,9 @@
  * https://openapi-generator.tech
  * Do not edit the class manually.
  */
-import { AgentToolStep } from './agentToolStep';
 import { AgentType } from './agentType';
+import { AgentToolStep } from './agentToolStep';
 import { DocumentRetrievedChunk } from './documentRetrievedChunk';
-import { ConversationMessageResponseVerificationStatusEnum } from './conversationMessageResponse';
 
 export interface ConversationMessage {
   id: string | null;
@@ -20,10 +19,24 @@ export interface ConversationMessage {
   resources?: Array<DocumentRetrievedChunk>;
   tool_activity?: Array<AgentToolStep>;
   created_at: string | null;
-  verification_status?: ConversationMessageResponseVerificationStatusEnum | null;
+  verification_status?: ConversationMessageVerificationStatusEnum | null;
   agent_type?: AgentType | null;
 }
 export enum ConversationMessageRoleEnum {
   User = 'user',
   Assistant = 'assistant',
+}
+export enum ConversationMessageVerificationStatusEnum {
+  Verified = 'verified',
+  PartialVerified = 'partial_verified',
+  NotRequired = 'not_required',
+  Failed = 'failed',
+  GroundingFailed = 'grounding_failed',
+  InsufficientEvidence = 'insufficient_evidence',
+  ExecutionLimitReached = 'execution_limit_reached',
+  Unavailable = 'unavailable',
+  Missing = 'missing',
+  MissingEvidence = 'missing_evidence',
+  FinalMismatch = 'final_mismatch',
+  EmptyResponse = 'empty_response',
 }

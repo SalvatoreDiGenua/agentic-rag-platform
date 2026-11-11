@@ -2,16 +2,16 @@ from dataclasses import dataclass, field
 from threading import Lock
 from uuid import UUID
 
+from ..models.conversation import VerificationStatus
 from ..models.document import (
     DocumentPageDetails,
     DocumentRetrievedChunk,
     DocumentRetrievedChunks,
 )
+from ..models.retrieval import RetrievalMode
+from ..models.validation import SupportedClaim
 from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
-from ..models.conversation import VerificationStatus
-from ..models.validation import SupportedClaim
-from ..models.retrieval import RetrievalMode
 
 
 def _parse_uuid(raw: object) -> UUID | None:
@@ -68,6 +68,7 @@ class KnowledgeBaseContext:
     last_grounding_draft: str | None = None
     fallback_answer: str | None = None
     retrieval_mode: RetrievalMode = RetrievalMode.VECTOR
+    collection_id: UUID | None = None
 
     @property
     def has_verified_answer(self) -> bool:

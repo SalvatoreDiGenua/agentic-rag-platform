@@ -1,5 +1,9 @@
 # Agentic GraphRAG ibrido
 
+Le raccolte delimitano documenti, conversazioni, vocabolario e snapshot RDF.
+[Smart Collections](SMART_COLLECTIONS.md) descrive schema, API, job persistenti,
+approvazione/versionamento e benchmark nei cinque regimi.
+
 La piattaforma indicizza i PDF in PostgreSQL con pgvector. Il chunking
 gerarchico conserva estratti originali, identificativi di pagina e offset in
 `source_spans`. Il retrieval vettoriale recupera i chunk con reranking e
@@ -57,15 +61,16 @@ di `partOf` e riconosce un `Concept` anche come `Entity`. La funzione
 `infer` applica la chiusura al grafo asserito e all'ontologia e restituisce
 solo le nuove triple. Nel retrieval una domanda sulle parti può dare priorità
 a un'inversa inferita nel vicinato. La fonte restituita è quella della
-premessa `partOf`. L'ontologia è estensibile aggiornando insieme il file Turtle,
-il vocabolario Pydantic e le regole di retrieval.
+premessa `partOf`. Le ontologie di dominio approvate estendono la base senza
+modificare `v1.ttl`: classi e proprietà validate arrivano dal vocabolario della
+raccolta, e il ranking considera le etichette dei predicati dinamici.
 
 ## Indicizzazione e persistenza
 
 ```mermaid
 flowchart TD
-    A[Upload e commit dei chunk vettoriali] --> Q[Task in background]
-    Backfill[CLI o reindicizzazione API] --> B[Confronto degli estratti con le pagine]
+    A[Commit di chunk e job della raccolta] --> Q[Worker con lease persistente]
+    Reindex[CLI o reindicizzazione API] --> B[Confronto degli estratti con le pagine]
     Q --> B
     B --> C[Estrazione strutturata tramite gateway LLM]
     C --> D[Validazione Pydantic, predicati e citazioni]
@@ -93,13 +98,14 @@ La scrittura dello snapshot e dello stato `ready` è atomica. Il bootstrap
 crea entrambe le tabelle quando mancano. Le chiavi esterne con
 `ON DELETE CASCADE` eliminano snapshot e stato del PDF cancellato.
 
-L'upload avvia il task dopo la risposta. Per una domanda con un PDF allegato
+L'upload salva i job insieme al documento. Per una domanda con un PDF allegato
 nella stessa richiesta, il grafo del PDF diventa disponibile in un turno
-successivo. Il task gira nel processo FastAPI. Dopo un'interruzione
-del processo, rilancia il backfill o la reindicizzazione del documento.
+successivo. Il worker gira nel processo FastAPI e recupera i job interrotti
+dopo la scadenza del lease. I PDF indipendenti non attivano il grafo automatico.
 Un tentativo ancora in corso dopo 12 minuti viene mostrato come `stale`.
-Il repository usa gli snapshot della versione corrente dell'ontologia.
-Reindicizza il corpus dopo un cambio di ontologia o delle regole di risoluzione.
+Il repository carica solo snapshot compatibili con l'ontologia attiva della
+raccolta. L'approvazione accoda la reindicizzazione degli snapshot incompatibili,
+riusando chunk ed embedding. Durante il rebuild Hybrid usa il fallback vettoriale.
 
 ## SPARQL, ranking e grounding
 
@@ -146,13 +152,13 @@ python -m app.knowledge_graph.indexing
 
 Il comando senza argomenti reindicizza tutti i documenti presenti. Il log
 riporta UUID, numero di triple e tempo trascorso. In Docker, dopo il rebuild
-del backend, il bootstrap parte all'avvio e si può eseguire il backfill con
+del backend, il bootstrap parte all'avvio e si può indicizzare con
 `docker compose exec backend python -m app.knowledge_graph.indexing`.
 
 Le impostazioni del backend sono `GRAPH_AUTO_INDEX` (predefinito `true`),
 `GRAPH_RETRIEVAL_HOPS` (1 o 2) e `GRAPH_RETRIEVAL_MAX_BYTES` (4 MiB).
-Il limite di byte riguarda la somma degli snapshot Turtle della versione
-corrente. Se superato, il retrieval segnala `corpus_limit`.
+Il limite di byte riguarda snapshot Turtle e ontologia attiva della sola
+raccolta. Se superato, il retrieval segnala `corpus_limit`.
 
 ## API e chat
 
@@ -184,7 +190,7 @@ Da `backend/`, imposta `GRAPH_BENCH_USERNAME` e `GRAPH_BENCH_PASSWORD` per
 la sessione. Per il corpus sintetico usa un database dedicato vuoto.
 
 ```sh
-python -m benchmarks.graph_rag --upload-synthetic --wait-seconds 600 --answers --top-k 10 --label modello-e-corpus --output benchmark-results
+python -m benchmarks.graph_rag --collection-id UUID_RACCOLTA --ontology-regime generic --upload-synthetic --wait-seconds 600 --answers --top-k 10 --label modello-e-corpus --output benchmark-results
 ```
 
 Per PDF già caricati, passa `--dataset percorso.json` e ometti

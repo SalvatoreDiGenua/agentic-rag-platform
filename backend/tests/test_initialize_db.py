@@ -1,35 +1,21 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
-import pytest
-
 from app.database import initialize_db
 from app.database.base import Base
 
 
-@pytest.mark.parametrize("needs_upgrade", [True, False])
-def test_bootstrap_enables_pgvector_and_creates_tables(monkeypatch, needs_upgrade):
+def test_bootstrap_enables_pgvector_and_creates_tables(monkeypatch):
     engine = MagicMock()
     connection = engine.begin.return_value.__enter__.return_value
     metadata = Mock()
     monkeypatch.setattr(initialize_db, "Base", SimpleNamespace(metadata=metadata))
     monkeypatch.setattr(initialize_db, "get_engine", lambda: engine)
-    columns = [{"name": "active_agent"}]
-    if not needs_upgrade:
-        columns.append({"name": "retrieval_mode"})
-    monkeypatch.setattr(
-        initialize_db,
-        "inspect",
-        lambda _: SimpleNamespace(get_columns=lambda _: columns),
-    )
-
     initialize_db.create_tables()
 
     statements = [call.args[0] for call in connection.execute.call_args_list]
     assert str(statements[0]) == "CREATE EXTENSION IF NOT EXISTS vector"
-    assert statements[1:] == (
-        [initialize_db.ADD_RETRIEVAL_MODE] if needs_upgrade else []
-    )
+    assert statements[1:] == []
     metadata.create_all.assert_called_once_with(bind=connection)
 
 
@@ -39,3 +25,17 @@ def test_bootstrap_registers_graph_table_with_document_cascade():
     (foreign_key,) = table.foreign_keys
     assert foreign_key.target_fullname == "documents.id"
     assert foreign_key.ondelete == "CASCADE"
+
+
+def test_bootstrap_registers_collections_and_cascading_scope():
+    assert {
+        "collections",
+        "collection_ontologies",
+        "collection_jobs",
+    } <= Base.metadata.tables.keys()
+    for table_name in ("documents", "conversations"):
+        field = Base.metadata.tables[table_name].c.collection_id
+        assert field.nullable
+        (foreign_key,) = field.foreign_keys
+        assert foreign_key.target_fullname == "collections.id"
+        assert foreign_key.ondelete == "CASCADE"

@@ -8,15 +8,18 @@ import { ChatMessageSender } from './chat-message-sender';
 export class ChatSession {
   private readonly conversations = inject(ConversationsService);
   private readonly sender = inject(ChatMessageSender);
-  isSending(chatId: string | undefined): boolean {
-    return this.sender.isSending(chatId);
+  isSending(chatId: string | undefined, collectionId?: string): boolean {
+    return this.sender.isSending(chatId, collectionId);
   }
 
-  queuedCount(chatId: string | undefined): number {
-    return this.sender.queuedCountFor(chatId);
+  queuedCount(chatId: string | undefined, collectionId?: string): number {
+    return this.sender.queuedCountFor(chatId, collectionId);
   }
 
-  createResource(chatId: Signal<string | undefined>) {
+  createResource(
+    chatId: Signal<string | undefined>,
+    collectionId: Signal<string | undefined>,
+  ) {
     const resource = rxResource({
       params: () => (chatId() ? { chatId: chatId()! } : undefined),
       stream: ({ params }) =>
@@ -27,7 +30,7 @@ export class ChatSession {
     const messages = computed(() => {
       // A new conversation must be empty, even if the route just switched
       // away from a different chat whose HTTP request is still running.
-      if (!chatId()) return this.sender.messagesFor(undefined);
+      if (!chatId()) return this.sender.messagesFor(undefined, collectionId());
 
       const conversation = resource.value();
       const serverMessages = (conversation?.messages ?? []).map(
@@ -39,11 +42,15 @@ export class ChatSession {
     return { resource, messages };
   }
 
-  cancel(chatId: string | undefined): void {
-    this.sender.cancel(chatId);
+  cancel(chatId: string | undefined, collectionId?: string): void {
+    this.sender.cancel(chatId, collectionId);
   }
-  send(content: string, chatId: string | undefined): Promise<void> {
-    return this.sender.send(content, chatId);
+  send(
+    content: string,
+    chatId: string | undefined,
+    collectionId?: string,
+  ): Promise<void> {
+    return this.sender.send(content, chatId, collectionId);
   }
 }
 

@@ -23,6 +23,9 @@ class DocumentModel(Base):
         nullable=False,
     )
     name: Mapped[str] = mapped_column(nullable=False)
+    collection_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("collections.id", ondelete="CASCADE"), index=True
+    )
     content: Mapped[bytes] = mapped_column(nullable=False)
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -49,12 +49,14 @@ export class RetrievalService extends BaseService {
    * Retrieval
    * @endpoint post /retrieval
    * @param retrievalRequest
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public retrievalRetrievalPost(
     retrievalRequest: RetrievalRequest,
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -65,6 +67,7 @@ export class RetrievalService extends BaseService {
   ): Observable<RetrievalResponse>;
   public retrievalRetrievalPost(
     retrievalRequest: RetrievalRequest,
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -75,6 +78,7 @@ export class RetrievalService extends BaseService {
   ): Observable<HttpResponse<RetrievalResponse>>;
   public retrievalRetrievalPost(
     retrievalRequest: RetrievalRequest,
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -85,6 +89,7 @@ export class RetrievalService extends BaseService {
   ): Observable<HttpEvent<RetrievalResponse>>;
   public retrievalRetrievalPost(
     retrievalRequest: RetrievalRequest,
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -98,6 +103,16 @@ export class RetrievalService extends BaseService {
         'Required parameter retrievalRequest was null or undefined when calling retrievalRetrievalPost.',
       );
     }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
 
     let localVarHeaders = this.defaultHeaders;
 
@@ -148,6 +163,7 @@ export class RetrievalService extends BaseService {
       {
         context: localVarHttpContext,
         body: retrievalRequest,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,

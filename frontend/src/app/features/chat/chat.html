@@ -1,4 +1,47 @@
 <section class="chat min-h-0 flex h-full flex-col" aria-label="Assistente chat">
+  <div
+    class="gap-3 px-5 py-3 flex flex-wrap items-center border-b border-border"
+  >
+    @if (chat_id()) {
+      <p class="text-sm text-foreground" role="status">
+        {{ 'collections.chatScope' | transloco }}:
+        {{ collectionName() || ('collections.independent' | transloco) }}
+      </p>
+      <span class="text-xs text-muted">
+        {{ 'collections.immutableScope' | transloco }}
+      </span>
+    } @else {
+      <mat-form-field appearance="outline" class="sm:max-w-sm w-full">
+        <mat-label>{{ 'collections.chatScope' | transloco }}</mat-label>
+        <select
+          matNativeControl
+          [value]="collectionId() || ''"
+          (change)="selectCollection($event)"
+        >
+          <option value="" [selected]="!collectionId()">
+            {{ 'collections.independent' | transloco }}
+          </option>
+          @for (collection of collectionOptions(); track collection.id) {
+            <option
+              [value]="collection.id"
+              [selected]="collection.id === collectionId()"
+            >
+              {{ collection.name }}
+            </option>
+          }
+        </select>
+      </mat-form-field>
+    }
+    @if (collections.error()) {
+      <button
+        type="button"
+        class="text-primary underline"
+        (click)="collections.reload()"
+      >
+        {{ 'collections.retry' | transloco }}
+      </button>
+    }
+  </div>
   <app-chat-header [sending]="sending()" [queuedCount]="queuedCount()" />
   <div
     class="chat__body min-h-0 flex-1 overflow-y-auto bg-background/50"

@@ -10,6 +10,7 @@
 import { ConversationMessage } from './conversationMessage';
 
 export interface Conversation {
+  collection_id?: string | null;
   id: string;
   created_at: string;
   messages?: Array<ConversationMessage>;

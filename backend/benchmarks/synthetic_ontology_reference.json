@@ -1,0 +1,20 @@
+{
+  "domain_name": "Synthetic bicycle workshop",
+  "domain_description": "Manually annotated structural reference for synthetic.json. Identifiers must be aligned before comparing independently named proposals.",
+  "classes": [
+    {"id": "Bicycle", "label": "Bicycle"},
+    {"id": "Component", "label": "Component"},
+    {"id": "Brake", "label": "Brake", "parent_id": "Component"},
+    {"id": "Pad", "label": "Pad", "parent_id": "Component"},
+    {"id": "Coating", "label": "Coating"},
+    {"id": "Inspection", "label": "Inspection"},
+    {"id": "Demonstration", "label": "Demonstration"}
+  ],
+  "relations": [
+    {"id": "usesBrake", "label": "uses brake", "domain": "Bicycle", "range": "Brake"},
+    {"id": "includesPad", "label": "includes pad", "domain": "Brake", "range": "Pad"},
+    {"id": "requiresCoating", "label": "requires coating", "domain": "Pad", "range": "Coating"},
+    {"id": "requiresInspection", "label": "requires inspection", "domain": "Bicycle", "range": "Inspection"},
+    {"id": "exemptsFromInspection", "label": "exempts from inspection", "domain": "Demonstration", "range": "Inspection"}
+  ]
+}

@@ -8,6 +8,7 @@ import { Auth } from '../../../core/auth/auth';
 import { ShellService } from '../../../core/services/shell/shell';
 import { AdministrationDialog } from '../administration-dialog/administration-dialog';
 import { Avatar } from '../avatar/avatar';
+import { Language } from '../../../core/i18n/language';
 
 @Component({
   selector: 'app-toolbar',
@@ -23,6 +24,7 @@ import { Avatar } from '../avatar/avatar';
 })
 export class Toolbar {
   protected readonly auth = inject(Auth);
+  protected readonly language = inject(Language);
 
   private readonly dialog = inject(MatDialog);
   private readonly shellService = inject(ShellService);

@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import perf_counter
 from uuid import UUID, uuid4
@@ -15,12 +16,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..database import conversation  # noqa: F401  (register ORM relationships)
+from ..database.collection import CollectionModel, CollectionOntologyModel
 from ..database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
 from ..database.knowledge_graph import GraphIndexAttemptModel
 from ..dependencies.config import get_settings
 from ..dependencies.database import get_engine
 from ..dependencies.open_ai_model import build_open_ai_model
 from ..models.document import DocumentChunk, DocumentPage
+from ..models.ontology import OntologySchema
+from .domain_ontology import DomainVocabulary
 from .extraction import KnowledgeExtractor
 from .rdf import ONTOLOGY_VERSION
 from .repository import GraphRepository
@@ -36,8 +40,75 @@ INDEX_ERRORS = (
 )
 
 
+class StaleGraphIndex(LookupError):
+    """Membership, ontology or attempt changed while the LLM was running."""
+
+
+@dataclass(frozen=True)
+class IndexScope:
+    collection_id: UUID | None
+    ontology_version: str
+    vocabulary: DomainVocabulary | None = None
+
+
+def _resolve_scope(session: Session, document_id: UUID) -> IndexScope:
+    document = session.get(DocumentModel, document_id)
+    if document is None:
+        raise LookupError("Document not found.")
+    if document.collection_id is None:
+        return IndexScope(None, ONTOLOGY_VERSION)
+    collection = session.get(CollectionModel, document.collection_id)
+    if collection is None:
+        raise LookupError("Collection not found.")
+    if collection.active_ontology_id is None:
+        return IndexScope(collection.id, ONTOLOGY_VERSION)
+    ontology = session.get(CollectionOntologyModel, collection.active_ontology_id)
+    if (
+        ontology is None
+        or ontology.collection_id != collection.id
+        or ontology.status != "approved"
+    ):
+        raise ValueError("Collection active ontology is invalid.")
+    return IndexScope(
+        collection.id,
+        str(ontology.id),
+        DomainVocabulary(
+            OntologySchema.model_validate(ontology.schema_json), collection.id
+        ),
+    )
+
+
+def _scope_is_current(session: Session, document_id: UUID, scope: IndexScope) -> bool:
+    # Approval locks the collection row too. Hold it through the snapshot commit,
+    # so approval cannot race between this check and writing the graph.
+    if scope.collection_id is not None:
+        collection = session.scalar(
+            select(CollectionModel)
+            .where(CollectionModel.id == scope.collection_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if (
+            collection is None
+            or str(collection.active_ontology_id or ONTOLOGY_VERSION)
+            != scope.ontology_version
+        ):
+            return False
+    document = session.scalar(
+        select(DocumentModel)
+        .where(DocumentModel.id == document_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return document is not None and document.collection_id == scope.collection_id
+
+
 def index_document(
-    engine: Engine, extractor: KnowledgeExtractor, document_id: UUID
+    engine: Engine,
+    extractor: KnowledgeExtractor,
+    document_id: UUID,
+    *,
+    expected_collection_id: UUID | None = None,
 ) -> Graph:
     started = perf_counter()
     extractor.token_usage = None
@@ -46,7 +117,6 @@ def index_document(
     values = {
         "attempt_id": attempt_id,
         "status": "indexing",
-        "ontology_version": ONTOLOGY_VERSION,
         "started_at": datetime.now(UTC),
         "elapsed_seconds": None,
         "triple_count": None,
@@ -54,6 +124,20 @@ def index_document(
         "output_tokens": None,
     }
     with Session(engine) as session, session.begin():
+        scope = _resolve_scope(session, document_id)
+        if (
+            expected_collection_id is not None
+            and scope.collection_id != expected_collection_id
+        ):
+            raise StaleGraphIndex(
+                "Document no longer belongs to the requested collection."
+            )
+        # Publish the attempt under the same collection -> document lock order
+        # as forced reindex invalidation and final snapshot replacement.
+        if not _scope_is_current(session, document_id, scope):
+            raise StaleGraphIndex("Graph indexing scope changed before execution.")
+        run_extractor = extractor.for_collection(scope.collection_id, scope.vocabulary)
+        values["ontology_version"] = scope.ontology_version
         attempt = insert(model).values(document_id=document_id, **values)
         session.execute(
             attempt.on_conflict_do_update(
@@ -61,21 +145,16 @@ def index_document(
             )
         )
 
-    def finish(graph: Graph | None) -> None:
-        input_tokens, output_tokens = extractor.token_usage or (None, None)
+    def finish(graph: Graph | None) -> bool:
+        input_tokens, output_tokens = run_extractor.token_usage or (None, None)
+        extractor.token_usage = run_extractor.token_usage
         with Session(engine) as session, session.begin():
-            document = session.scalar(
-                select(DocumentModel.id)
-                .where(DocumentModel.id == document_id)
-                .with_for_update(read=True, key_share=True)
-            )
-            if document is None:
-                return
+            current = _scope_is_current(session, document_id, scope)
             completed = session.scalar(
                 update(model)
                 .where(model.document_id == document_id, model.attempt_id == attempt_id)
                 .values(
-                    status="ready" if graph is not None else "failed",
+                    status="ready" if graph is not None and current else "failed",
                     elapsed_seconds=perf_counter() - started,
                     triple_count=len(graph) if graph is not None else None,
                     input_tokens=input_tokens,
@@ -83,15 +162,19 @@ def index_document(
                 )
                 .returning(model.attempt_id)
             )
-            if completed is not None and graph is not None:
-                GraphRepository(session).replace(document_id, graph)
+            if completed is not None and graph is not None and current:
+                GraphRepository(session).replace(
+                    document_id, graph, ontology_version=scope.ontology_version
+                )
+            return completed is not None and current
 
     try:
-        graph = _extract_document(engine, extractor, document_id)
-        finish(graph)
+        graph = _extract_document(engine, run_extractor, document_id)
     except INDEX_ERRORS:
         finish(None)
         raise
+    if not finish(graph):
+        raise StaleGraphIndex("Graph indexing attempt is stale.")
     return graph
 
 
@@ -149,13 +232,61 @@ def _make_extractor() -> KnowledgeExtractor:
 
 def index_in_background(document_id: UUID) -> None:
     try:
-        index_document(get_engine(), _make_extractor(), document_id)
+        engine = get_engine()
+        with Session(engine) as session:
+            # Independent documents intentionally do not enter ontology indexing.
+            collection_id = session.scalar(
+                select(DocumentModel.collection_id).where(
+                    DocumentModel.id == document_id
+                )
+            )
+        if collection_id is not None:
+            index_document(
+                engine,
+                _make_extractor(),
+                document_id,
+                expected_collection_id=collection_id,
+            )
     except INDEX_ERRORS as error:
         logger.error(
             "Graph indexing failed document=%s error=%s",
             document_id,
             type(error).__name__,
         )
+
+
+def reindex_collection(
+    engine: Engine, collection_id: UUID, extractor: KnowledgeExtractor | None = None
+) -> list[UUID]:
+    """Rebuild only incompatible collection snapshots, reusing stored chunks."""
+    from ..database.knowledge_graph import DocumentKnowledgeGraphModel
+
+    with Session(engine) as session:
+        collection = session.get(CollectionModel, collection_id)
+        if collection is None:
+            raise LookupError("Collection not found.")
+        version = str(collection.active_ontology_id or ONTOLOGY_VERSION)
+        snapshot = DocumentKnowledgeGraphModel
+        document_ids = list(
+            session.scalars(
+                select(DocumentModel.id)
+                .outerjoin(snapshot, snapshot.document_id == DocumentModel.id)
+                .where(
+                    DocumentModel.collection_id == collection_id,
+                    (snapshot.document_id.is_(None))
+                    | (snapshot.ontology_version != version),
+                )
+                .order_by(DocumentModel.id)
+            )
+        )
+    if not document_ids:
+        return []
+    extractor = extractor or _make_extractor()
+    for document_id in document_ids:
+        index_document(
+            engine, extractor, document_id, expected_collection_id=collection_id
+        )
+    return document_ids
 
 
 def main() -> int:

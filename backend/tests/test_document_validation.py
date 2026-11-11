@@ -1,14 +1,15 @@
 import asyncio
 from io import BytesIO
+from uuid import uuid4
 
 import pytest
 from fastapi import UploadFile
 from pypdf import PdfWriter
 
-from app.errors import InvalidDocumentError, DocumentTooLargeError
-from app.services.document import DocumentService, MAX_DOCUMENT_BYTES
-from app.services.pdf_extractor import PdfExtractorService
+from app.errors import DocumentTooLargeError, InvalidDocumentError
 from app.models.document import Document
+from app.services.document import MAX_DOCUMENT_BYTES, DocumentService
+from app.services.pdf_extractor import PdfExtractorService
 
 
 def uploaded(name: str, content: bytes) -> UploadFile:
@@ -17,7 +18,16 @@ def uploaded(name: str, content: bytes) -> UploadFile:
 
 def convert(file: UploadFile):
     # The upload validation does not depend on the database or model services.
-    return asyncio.run(DocumentService.to_domain_document(None, file))
+    return asyncio.run(DocumentService(None, None, None).to_domain_document(file))
+
+
+def test_scoped_upload_associates_document_before_indexing():
+    collection_id = uuid4()
+    service = DocumentService(None, None, None, collection_id=collection_id)
+    document = asyncio.run(
+        service.to_domain_document(uploaded("manual.pdf", b"%PDF-1.7 header"))
+    )
+    assert document.collection_id == collection_id
 
 
 def test_pdf_upload_requires_extension_and_magic_bytes():

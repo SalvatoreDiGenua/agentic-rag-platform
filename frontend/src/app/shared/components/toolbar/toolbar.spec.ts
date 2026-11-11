@@ -15,6 +15,7 @@ import { provideApi, RetrievalMode } from '../../../api';
 import { Auth } from '../../../core/auth/auth';
 import { ShellService } from '../../../core/services/shell/shell';
 import { Toolbar } from './toolbar';
+import { Language } from '../../../core/i18n/language';
 
 describe('Toolbar - amministrazione', () => {
   const user = signal<{ id: string } | null>({ id: 'operatore.test' });
@@ -37,6 +38,10 @@ describe('Toolbar - amministrazione', () => {
         }),
       ],
       providers: [
+        {
+          provide: Language,
+          useValue: { language: signal('it'), toggle: vi.fn() },
+        },
         provideHttpClient(withInterceptors([requestLockInterceptor])),
         provideHttpClientTesting(),
         provideApi({ basePath: '/api' }),

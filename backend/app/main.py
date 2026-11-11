@@ -1,24 +1,43 @@
+import asyncio
 import os
+from contextlib import asynccontextmanager, suppress
+
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, Depends
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .api import (
     agent_settings,
     auth,
+    chat,
+    collections,
     conversations,
     documents,
     health,
     knowledge_graph,
     retrieval,
-    chat,
 )
 from .dependencies.auth import require_user
+from .dependencies.database import get_engine
 from .errors import DocumentTooLargeError, InvalidDocumentError
+from .services.collection_jobs import CollectionJobRunner
 
 load_dotenv()
-app = FastAPI()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    worker = asyncio.create_task(CollectionJobRunner(get_engine()).run())
+    try:
+        yield
+    finally:
+        worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await worker
+
+
+app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -45,6 +64,9 @@ async def invalid_document_handler(request: Request, exc: InvalidDocumentError):
 
 
 app.include_router(health.router, prefix="/health")
+app.include_router(
+    collections.router, prefix="/collections", dependencies=[Depends(require_user)]
+)
 app.include_router(auth.router, prefix="/auth")
 app.include_router(agent_settings.router, prefix="/agent-settings")
 app.include_router(

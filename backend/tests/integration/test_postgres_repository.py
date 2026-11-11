@@ -135,8 +135,8 @@ def test_indexes_existing_pdf_chunks_with_structured_extractor(session):
     (statement,) = graph.subjects(RDF.type, KG.Relation)
     assert graph.value(statement, RDF.predicate) == KG.partOf
 
-    from app.knowledge_graph.graph_retrieval import GraphRetrieval
     from app.database.knowledge_graph import GraphIndexAttemptModel
+    from app.knowledge_graph.graph_retrieval import GraphRetrieval
 
     engine = session.get_bind()
     retrieval = GraphRetrieval(engine, max_bytes=100_000, hops=2)
@@ -167,7 +167,6 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
 
     from fastapi.testclient import TestClient
 
-    from app.dependencies import document as document_dependencies
     from app.dependencies.auth import require_user
     from app.dependencies.chunking import get_chunking_service
     from app.dependencies.config import get_settings
@@ -197,13 +196,6 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
     settings = SimpleNamespace(
         graph_auto_index=True, graph_retrieval_max_bytes=100_000, graph_retrieval_hops=2
     )
-    monkeypatch.setattr(
-        document_dependencies,
-        "index_in_background",
-        lambda document_id: index_document(
-            engine, KnowledgeExtractor(model), document_id
-        ),
-    )
     for dependency, provider in {
         get_engine: lambda: engine,
         require_user: lambda: "test",
@@ -214,8 +206,11 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
         monkeypatch.setitem(app.dependency_overrides, dependency, provider)
 
     with TestClient(app) as client:
+        collection_id = client.post(
+            "/collections", json={"name": "Brake manuals"}
+        ).json()["id"]
         upload = client.post(
-            "/documents/bulk",
+            f"/collections/{collection_id}/documents",
             files=[("files", ("brake.pdf", synthetic_pdf([quote]), "application/pdf"))],
             headers={"Accept": "application/x-ndjson"},
         )
@@ -223,15 +218,25 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
         import json
 
         document = json.loads(upload.text)["document"]["document_id"]
+        # Upload durably queues KG work; exercise the worker's index operation deterministically.
+        from uuid import UUID
+
+        index_document(engine, KnowledgeExtractor(model), UUID(document))
         status = client.get(f"/knowledge-graph/documents/{document}").json()
         assert status["status"] == "ready" and status["snapshot_available"]
-        assert client.get("/knowledge-graph/stats").json()["indexed_documents"] == 1
+        assert (
+            client.get(
+                "/knowledge-graph/stats", params={"collection_id": collection_id}
+            ).json()["indexed_documents"]
+            == 1
+        )
 
         for mode, channels in [("graph", ["graph"]), ("hybrid", ["vector", "graph"])]:
             saved = client.put("/agent-settings", json={"retrieval_mode": mode})
             assert saved.status_code == 200
             found = client.post(
                 "/retrieval",
+                params={"collection_id": collection_id},
                 json={"query": "What parts does the Nimbus Brake have?"},
             )
             assert found.status_code == 200
@@ -243,19 +248,14 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
             assert chunk["source_spans"][0]["text"] == quote
 
 
-def test_agent_settings_migration_preserves_existing_agent_and_defaults_mode(session):
+def test_new_agent_settings_schema_defaults_mode_and_rejects_invalid_mode(session):
     from sqlalchemy.exc import IntegrityError
-
-    from app.database.initialize_db import ADD_RETRIEVAL_MODE
 
     session.execute(
         text(
-            "CREATE TEMP TABLE agent_settings (singleton bool PRIMARY KEY, active_agent text NOT NULL) ON COMMIT DROP"
+            "INSERT INTO agent_settings (singleton, active_agent) VALUES (true, 'langchain')"
         )
     )
-    session.execute(text("INSERT INTO agent_settings VALUES (true, 'langchain')"))
-    session.execute(ADD_RETRIEVAL_MODE)
-    session.execute(ADD_RETRIEVAL_MODE)
     assert session.execute(
         text("SELECT active_agent, retrieval_mode FROM agent_settings")
     ).one() == ("langchain", "vector")

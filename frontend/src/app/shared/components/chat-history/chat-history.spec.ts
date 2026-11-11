@@ -45,7 +45,10 @@ describe('ChatHistory: eliminazione delle conversazioni', () => {
         provideHttpClient(withInterceptors([requestLockInterceptor])),
         provideHttpClientTesting(),
         provideApi({ basePath: '/api' }),
-        { provide: ChatHistoryStore, useValue: { refresh } },
+        {
+          provide: ChatHistoryStore,
+          useValue: { refresh, collectionId: () => undefined },
+        },
         { provide: SnackbarService, useValue: { success, warning, error } },
       ],
     });
@@ -77,6 +80,7 @@ describe('ChatHistory: eliminazione delle conversazioni', () => {
     await pending;
     expect(navigate).toHaveBeenCalledWith(['/shell/chat'], {
       replaceUrl: true,
+      queryParams: { collection_id: undefined },
     });
     expect(refresh).toHaveBeenCalledOnce();
     expect(success).toHaveBeenCalledWith('Conversazione eliminata.');

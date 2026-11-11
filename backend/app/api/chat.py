@@ -1,13 +1,15 @@
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from ..models.types import NonEmptyString
-from ..models.chat import ChatResponse
-from ..models.document import Document
-from ..services.chat import ChatService
-from ..services.document import DocumentService
+
 from ..dependencies.chat import get_chat_service
 from ..dependencies.document import get_document_service
+from ..models.chat import ChatResponse
+from ..models.document import Document
+from ..models.types import NonEmptyString
+from ..services.chat import ChatService
+from ..services.document import DocumentService
 
 router = APIRouter()
 
@@ -31,7 +33,8 @@ async def chat(
                 name=document.name,
                 content=document.content,
                 uploaded_at=None,
-            )
+                collection_id=chat_service.retrieval_service.collection_id,
+            ),
         )
 
     return await run_in_threadpool(

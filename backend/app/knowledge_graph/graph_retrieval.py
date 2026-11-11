@@ -21,7 +21,7 @@ from ..models.document import (
 from ..repositories.document.postgres import PostgresDocumentRepository
 from ..services.document_structure import normalize_text
 from .rdf import KG, infer, normalize_name
-from .repository import GraphCorpusTooLarge, GraphRepository
+from .repository import GraphCorpusTooLarge, GraphRepository, GraphScopeUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +64,12 @@ _HINTS = {
 def _linked_entities(graph: Graph, question: str):
     matches = {}
     for entity, label in graph.subject_objects(RDFS.label):
+        if not (
+            (entity, KG.hasEvidence, None) in graph
+            or (None, RDF.subject, entity) in graph
+            or (None, RDF.object, entity) in graph
+        ):
+            continue
         name = normalize_name(str(label))
         if len(name) > 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", question):
             matches[entity] = max(len(name), matches.get(entity, 0))
@@ -82,6 +88,11 @@ def search_evidence(
         for predicate, pattern in _HINTS.items()
         if re.search(pattern, question)
     }
+    # Domain properties carry labels from the approved schema, not a hardcoded domain list.
+    for predicate in set(graph.objects(None, RDF.predicate)):
+        for label in graph.objects(predicate, RDFS.label):
+            if set(_mention_terms(str(label))).intersection(_mention_terms(question)):
+                hints.add(predicate)
     frontier = _linked_entities(graph, question)
     seeds = set(frontier)
     seen = set(seeds)
@@ -142,6 +153,12 @@ def _search_mentions(graph: Graph, query: str) -> list["GraphEvidence"]:
     terms = set(_mention_terms(query))
     ranked = {}
     for entity, label in graph.subject_objects(RDFS.label):
+        if not (
+            (entity, KG.hasEvidence, None) in graph
+            or (None, RDF.subject, entity) in graph
+            or (None, RDF.object, entity) in graph
+        ):
+            continue
         overlap = terms.intersection(_mention_terms(str(label)))
         if entity in exact or overlap:
             rank = (entity not in exact, -len(overlap), str(entity))
@@ -240,22 +257,36 @@ def _mention_context(
 
 
 class GraphRetrieval:
-    def __init__(self, engine: Engine, *, max_bytes: int, hops: int):
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        max_bytes: int,
+        hops: int,
+        collection_id: UUID | None = None,
+        scoped: bool = False,
+    ):
         self.engine = engine
         self.max_bytes = max_bytes
         self.hops = hops
+        self.collection_id = collection_id
+        self.scoped = scoped
 
     def retrieve(
         self, query: str, top_k: int
     ) -> tuple[DocumentRetrievedChunks, str | None]:
         try:
             with Session(self.engine) as session:
-                graph = GraphRepository(session).load_corpus(max_bytes=self.max_bytes)
+                graph = GraphRepository(
+                    session, collection_id=self.collection_id, scoped=self.scoped
+                ).load_corpus(max_bytes=self.max_bytes)
             if not graph:
                 return [], "not_indexed"
             hits = search_evidence(graph, query, hops=self.hops)
             with Session(self.engine) as session:
-                repository = PostgresDocumentRepository(session)
+                repository = PostgresDocumentRepository(
+                    session, collection_id=self.collection_id, scoped=self.scoped
+                )
                 results = [
                     chunk for chunk, _ in _supported_chunks(repository, hits).values()
                 ]
@@ -267,6 +298,8 @@ class GraphRetrieval:
                     status = "entity_mentions" if results else "no_graph_evidence"
         except GraphCorpusTooLarge:
             return [], "corpus_limit"
+        except GraphScopeUnavailable as exc:
+            return [], str(exc)
         except SQLAlchemyError as exc:
             logger.warning("Graph retrieval unavailable error=%s", type(exc).__name__)
             return [], "graph_unavailable"

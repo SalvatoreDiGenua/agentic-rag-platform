@@ -24,6 +24,22 @@ export const routes: Routes = [
         canActivate: [authGuard],
       },
       {
+        path: 'collections',
+        loadComponent: () =>
+          import('./features/collections/collections').then(
+            (m) => m.Collections,
+          ),
+        title: 'Raccolte | Agentic RAG',
+      },
+      {
+        path: 'collections/:collection_id',
+        loadComponent: () =>
+          import('./features/collections/collections').then(
+            (m) => m.Collections,
+          ),
+        title: 'Raccolta | Agentic RAG',
+      },
+      {
         path: 'documents',
         loadComponent: () =>
           import('./features/documents/documents').then((m) => m.Documents),

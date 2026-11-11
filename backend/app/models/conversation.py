@@ -2,7 +2,9 @@ from collections.abc import Iterator
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
+
 from pydantic import BaseModel, Field
+
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from .agent_settings import AgentType
 from .types import NonEmptyString
@@ -79,6 +81,7 @@ type ConversationMessages = list[ConversationMessage]
 
 
 class Conversation(BaseModel):
+    collection_id: UUID | None = None
     id: UUID
     created_at: datetime
     messages: ConversationMessages = Field(default_factory=list)

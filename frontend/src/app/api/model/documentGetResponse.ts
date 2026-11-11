@@ -9,6 +9,7 @@
  */
 
 export interface DocumentGetResponse {
+  collection_id?: string | null;
   id: string;
   filename: string;
   uploaded_at: string | null;

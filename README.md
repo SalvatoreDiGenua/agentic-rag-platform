@@ -5,6 +5,12 @@ cerca i passaggi pertinenti e verifica se sostengono la risposta. Le citazioni
 rimandano alle pagine originali. Dal pannello dell’avatar puoi alternare
 LangGraph e LangChain anche nella stessa conversazione.
 
+Le **Raccolte** separano i domini documentali e le relative chat. Dopo l'upload
+il backend propone nome, descrizione e keyword. Puoi generare un'ontologia,
+modificarla e approvarla prima di usarla nel Knowledge Graph. I documenti
+indipendenti conservano caricamento e chat vettoriale senza configurazione
+ontologica. [Architettura e API delle raccolte](docs/SMART_COLLECTIONS.md).
+
 [Avvio con Docker](#avvio-con-docker) · [Gestione dei container](#gestione-dei-container) ·
 [Frontend](frontend/README.md) · [Backend](backend/README.md)
 

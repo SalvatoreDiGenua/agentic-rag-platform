@@ -17,6 +17,9 @@ MESSAGE_AGENT_TYPE_CHECK = "agent_type IS NULL OR (role = 'assistant' AND agent_
 
 class ConversationModel(Base):
     __tablename__ = "conversations"
+    collection_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("collections.id", ondelete="CASCADE"), index=True
+    )
 
     id: Mapped[UUID] = mapped_column(
         primary_key=True,

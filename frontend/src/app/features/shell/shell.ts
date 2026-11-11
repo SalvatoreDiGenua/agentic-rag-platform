@@ -6,6 +6,7 @@ import { ShellService } from '../../core/services/shell/shell';
 import { Menu } from '../../shared/components/menu/menu';
 import { MatCardModule } from '@angular/material/card';
 import { ChatHistory } from '../../shared/components/chat-history/chat-history';
+import { Language } from '../../core/i18n/language';
 
 @Component({
   selector: 'app-shell',
@@ -22,4 +23,8 @@ import { ChatHistory } from '../../shared/components/chat-history/chat-history';
 })
 export class Shell {
   protected readonly shellService = inject(ShellService);
+
+  constructor() {
+    inject(Language);
+  }
 }

@@ -20,6 +20,7 @@ interface QueuedTurn {
 interface ConversationWorker {
   key: string;
   conversationId: string | undefined;
+  collectionId: string | undefined;
   messages: ChatMessage[];
   queue: QueuedTurn[];
   processing: boolean;
@@ -46,21 +47,28 @@ export class ChatMessageSender {
   private readonly workers = new Map<string, ConversationWorker>();
   private readonly snapshots = signal<Record<string, ConversationSnapshot>>({});
 
-  messagesFor(chatId: string | undefined): ChatMessage[] {
-    return this.snapshots()[this.keyFor(chatId)]?.messages ?? [];
+  messagesFor(
+    chatId: string | undefined,
+    collectionId?: string,
+  ): ChatMessage[] {
+    return this.snapshots()[this.keyFor(chatId, collectionId)]?.messages ?? [];
   }
 
-  isSending(chatId: string | undefined): boolean {
-    return this.snapshots()[this.keyFor(chatId)]?.processing ?? false;
+  isSending(chatId: string | undefined, collectionId?: string): boolean {
+    return (
+      this.snapshots()[this.keyFor(chatId, collectionId)]?.processing ?? false
+    );
   }
 
-  queuedCountFor(chatId: string | undefined): number {
-    return this.snapshots()[this.keyFor(chatId)]?.queuedCount ?? 0;
+  queuedCountFor(chatId: string | undefined, collectionId?: string): number {
+    return (
+      this.snapshots()[this.keyFor(chatId, collectionId)]?.queuedCount ?? 0
+    );
   }
 
   /** Interrompe solo la conversazione richiesta, non quelle in background. */
-  cancel(chatId: string | undefined): void {
-    const worker = this.workers.get(this.keyFor(chatId));
+  cancel(chatId: string | undefined, collectionId?: string): void {
+    const worker = this.workers.get(this.keyFor(chatId, collectionId));
     if (!worker?.processing) return;
 
     worker.cancelled = true;
@@ -72,16 +80,21 @@ export class ChatMessageSender {
    * Le chat sono indipendenti; i turni della stessa chat sono serializzati
    * per preservare l'ordine della cronologia usata dal grounding RAG.
    */
-  send(content: string, chatId: string | undefined): Promise<void> {
+  send(
+    content: string,
+    chatId: string | undefined,
+    collectionId?: string,
+  ): Promise<void> {
     const text = content.trim();
     if (!text) return Promise.resolve();
 
-    const key = this.keyFor(chatId);
+    const key = this.keyFor(chatId, collectionId);
     let worker = this.workers.get(key);
     if (!worker) {
       worker = {
         key,
         conversationId: chatId,
+        collectionId,
         messages: [],
         queue: [],
         processing: false,
@@ -107,8 +120,8 @@ export class ChatMessageSender {
     });
   }
 
-  private keyFor(chatId: string | undefined): string {
-    return chatId ?? NEW_CONVERSATION_KEY;
+  private keyFor(chatId: string | undefined, collectionId?: string): string {
+    return chatId ?? `${NEW_CONVERSATION_KEY}:${collectionId ?? 'independent'}`;
   }
 
   private publish(worker: ConversationWorker): void {
@@ -154,7 +167,9 @@ export class ChatMessageSender {
       if (!id) {
         try {
           const conversation = await firstValueFrom(
-            this.conversations.createConversationConversationsPost(),
+            this.conversations.createConversationConversationsPost(
+              worker.collectionId,
+            ),
           );
           id = conversation.id;
           this.attachId(worker, id);
@@ -166,10 +181,17 @@ export class ChatMessageSender {
           const currentUrl = this.router.parseUrl(this.router.url);
           if (
             this.router.url.split('?')[0] === '/shell/chat' &&
-            !currentUrl.queryParams['chat_id']
+            !currentUrl.queryParams['chat_id'] &&
+            (currentUrl.queryParams['collection_id'] ?? undefined) ===
+              worker.collectionId
           ) {
             await this.router.navigate(['/shell/chat'], {
-              queryParams: { chat_id: id },
+              queryParams: {
+                chat_id: id,
+                ...(worker.collectionId
+                  ? { collection_id: worker.collectionId }
+                  : {}),
+              },
             });
           }
           this.history.refresh();

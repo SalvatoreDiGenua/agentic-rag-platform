@@ -18,6 +18,9 @@ describe('ChatMessageSender: independent conversations', () => {
     parseUrl: vi.fn((url: string) => ({
       queryParams: {
         chat_id: new URL(url, 'http://localhost').searchParams.get('chat_id'),
+        collection_id: new URL(url, 'http://localhost').searchParams.get(
+          'collection_id',
+        ),
       },
     })),
   };
@@ -198,6 +201,39 @@ describe('ChatMessageSender: independent conversations', () => {
     await Promise.all([first, second]);
     expect(streams).toEqual(['chat-new:prima', 'chat-new:seconda']);
     expect(sender.messagesFor('chat-new')).toHaveLength(4);
+  });
+
+  it('captures collection scope and keeps simultaneous new drafts separate', async () => {
+    router.url = '/shell/chat?collection_id=collection-A';
+    const firstCreate = new Subject<{ id: string }>();
+    const secondCreate = new Subject<{ id: string }>();
+    createConversation.mockImplementation((collectionId: string) =>
+      collectionId === 'collection-A' ? firstCreate : secondCreate,
+    );
+    const first = sender.send('question A', undefined, 'collection-A');
+    router.url = '/shell/chat?collection_id=collection-B';
+    const second = sender.send('question B', undefined, 'collection-B');
+    expect(createConversation.mock.calls).toEqual([
+      ['collection-A'],
+      ['collection-B'],
+    ]);
+    expect(sender.messagesFor(undefined, 'collection-A')[0].content).toBe(
+      'question A',
+    );
+    expect(sender.messagesFor(undefined, 'collection-B')[0].content).toBe(
+      'question B',
+    );
+    firstCreate.next({ id: 'chat-A' });
+    firstCreate.complete();
+    await first;
+    expect(router.navigate).not.toHaveBeenCalled();
+    secondCreate.next({ id: 'chat-B' });
+    secondCreate.complete();
+    await second;
+    expect(router.navigate).toHaveBeenCalledWith(['/shell/chat'], {
+      queryParams: { chat_id: 'chat-B', collection_id: 'collection-B' },
+    });
+    expect(streams).toEqual(['chat-A:question A', 'chat-B:question B']);
   });
 
   it('marks queued messages with an error if conversation creation fails', async () => {

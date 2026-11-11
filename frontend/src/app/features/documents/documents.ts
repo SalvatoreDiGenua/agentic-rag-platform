@@ -1,5 +1,12 @@
 import { HttpEventType } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { createRequestLockContext, RequestLockService } from 'ngx-request-lock';
 import { filter, firstValueFrom, tap } from 'rxjs';
@@ -12,6 +19,7 @@ import { MatTableModule } from '@angular/material/table';
 import {
   DocumentBulkUploadResult,
   DocumentsService,
+  CollectionsService,
   DocumentSummary,
 } from '../../api';
 import { ApiHttpError } from '../../core/services/api-error/api-http-error';
@@ -19,6 +27,7 @@ import { DocumentUploadService } from '../../core/services/documents/document-up
 import { SnackbarService } from '../../shared/services/snackbar';
 import { DatePipe } from '@angular/common';
 import { DocumentGraphStatus } from './document-graph-status';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 const MAX_BULK_FILES = 10;
 const MAX_BULK_FILE_BYTES = 50 * 1024 * 1024;
@@ -37,12 +46,17 @@ const DOCUMENT_UPLOAD_LOCK_ID = 'documents-bulk-upload';
     MatPaginatorModule,
     DatePipe,
     DocumentGraphStatus,
+    TranslocoPipe,
   ],
 })
 export class Documents {
+  readonly collectionId = input<string>();
+  readonly documentsChanged = output<void>();
+  private readonly collectionsService = inject(CollectionsService);
   private readonly documentsService = inject(DocumentsService);
   private readonly documentUpload = inject(DocumentUploadService);
   private readonly snackbar = inject(SnackbarService);
+  private readonly t = inject(TranslocoService);
   private readonly requestLocks = inject(RequestLockService);
   readonly uploadPhase = signal<'idle' | 'uploading' | 'processing'>('idle');
   readonly isUploading = this.requestLocks.isPending(DOCUMENT_UPLOAD_LOCK_ID);
@@ -59,7 +73,13 @@ export class Documents {
   readonly pageIndex = signal(0);
 
   readonly documentsResource = rxResource({
-    stream: () => this.documentsService.listDocumentsDocumentsGet(),
+    params: () => ({ collectionId: this.collectionId() }),
+    stream: ({ params }) =>
+      params.collectionId
+        ? this.collectionsService.listDocumentsCollectionsCollectionIdDocumentsGet(
+            params.collectionId,
+          )
+        : this.documentsService.listDocumentsDocumentsGet(),
   });
 
   readonly isLoading = this.documentsResource.isLoading;
@@ -87,20 +107,18 @@ export class Documents {
       file.name.toLowerCase().endsWith('.pdf'),
     );
     if (pdfFiles.length !== files.length) {
-      this.snackbar.warning('Sono ammessi solamente file PDF.');
+      this.snackbar.warning(this.t.translate('documents.pdfOnly'));
       if (!pdfFiles.length) return;
     }
     if (pdfFiles.length > MAX_BULK_FILES) {
-      this.snackbar.warning('Puoi caricare fino a 10 PDF alla volta.');
+      this.snackbar.warning(this.t.translate('documents.fileLimit'));
       return;
     }
     if (
       pdfFiles.reduce((bytes, file) => bytes + file.size, 0) >
       MAX_BULK_FILE_BYTES
     ) {
-      this.snackbar.warning(
-        'I PDF selezionati superano il limite totale di 50 MiB.',
-      );
+      this.snackbar.warning(this.t.translate('documents.sizeLimit'));
       return;
     }
 
@@ -113,7 +131,11 @@ export class Documents {
     try {
       const response = await firstValueFrom(
         this.documentUpload
-          .upload(pdfFiles, createRequestLockContext(DOCUMENT_UPLOAD_LOCK_ID))
+          .upload(
+            pdfFiles,
+            createRequestLockContext(DOCUMENT_UPLOAD_LOCK_ID),
+            this.collectionId(),
+          )
           .pipe(
             tap((event) => {
               if (event.type === HttpEventType.UploadProgress && event.total) {
@@ -137,27 +159,22 @@ export class Documents {
       );
       results = completedUploadResults(response.body ?? '');
       if (results.length !== pdfFiles.length) {
-        throw new Error('Risposta di elaborazione incompleta.');
+        throw new Error(this.t.translate('documents.incompleteResponse'));
       }
       const uploaded = results.filter(({ document }) => document).length;
       const failed = results.length - uploaded;
       if (failed) {
         this.snackbar.warning(
-          `${uploaded} PDF elaborati, ${failed} non riusciti.`,
+          this.t.translate('documents.partialUpload', { uploaded, failed }),
         );
       } else {
         this.snackbar.success(
-          uploaded === 1
-            ? 'Documento caricato correttamente.'
-            : `${uploaded} documenti caricati.`,
-          'Upload completato',
+          this.t.translate('documents.uploadSuccess', { uploaded }),
         );
       }
     } catch (error) {
       if (!(error instanceof ApiHttpError)) {
-        this.snackbar.error(
-          'Elaborazione interrotta. Controlla gli esiti nella libreria.',
-        );
+        this.snackbar.error(this.t.translate('documents.uploadInterrupted'));
       }
     } finally {
       this.uploadFailures.set(
@@ -168,6 +185,7 @@ export class Documents {
       this.uploadPhase.set('idle');
       this.pageIndex.set(0);
       this.documentsResource.reload();
+      this.documentsChanged.emit();
     }
   }
 
@@ -181,11 +199,17 @@ export class Documents {
 
   async removeDocument(document: DocumentSummary): Promise<void> {
     if (this.isDeletingDocument(document.id)) return;
-    if (!confirm(`Eliminare definitivamente "${document.name}"?`)) return;
+    if (
+      !confirm(
+        this.t.translate('documents.confirmDelete', { name: document.name }),
+      )
+    )
+      return;
     try {
       await firstValueFrom(
         this.documentsService.deleteDocumentDocumentsDocumentIdDelete(
           document.id,
+          this.collectionId(),
           'body',
           false,
           {
@@ -195,10 +219,11 @@ export class Documents {
           },
         ),
       );
-      this.snackbar.success('Documento eliminato.');
+      this.snackbar.success(this.t.translate('documents.deleted'));
       this.documentsResource.reload();
+      this.documentsChanged.emit();
     } catch {
-      this.snackbar.error('Impossibile eliminare il documento.');
+      this.snackbar.error(this.t.translate('documents.deleteError'));
     }
   }
 

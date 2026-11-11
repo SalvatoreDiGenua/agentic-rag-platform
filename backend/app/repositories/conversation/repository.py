@@ -1,19 +1,20 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
+
 from ...models.conversation import (
     Conversation,
+    ConversationMessage,
     ConversationMessages,
     Conversations,
-    ConversationMessage,
 )
 
 
 class ConversationRepository(ABC):
     @abstractmethod
-    def create(self) -> Conversation: ...
+    def create(self, collection_id: UUID | None = None) -> Conversation: ...
 
     @abstractmethod
-    def get_all(self) -> Conversations: ...
+    def get_all(self, collection_id: UUID | None = None) -> Conversations: ...
 
     @abstractmethod
     def get(self, conversation_id: UUID) -> Conversation | None: ...

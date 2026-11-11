@@ -40,8 +40,8 @@ class PostgresConversationRepository(ConversationRepository):
     def __init__(self, session: Session):
         self.session = session
 
-    def create(self) -> Conversation:
-        conversation_model = ConversationModel()
+    def create(self, collection_id: UUID | None = None) -> Conversation:
+        conversation_model = ConversationModel(collection_id=collection_id)
         self.session.add(conversation_model)
         self.session.commit()
         self.session.refresh(conversation_model)
@@ -49,11 +49,16 @@ class PostgresConversationRepository(ConversationRepository):
             id=conversation_model.id,
             created_at=conversation_model.created_at,
             messages=[],
+            collection_id=conversation_model.collection_id,
         )
 
-    def get_all(self) -> Conversations:
-        query = select(ConversationModel).options(
-            selectinload(ConversationModel.messages).options(_MESSAGE_RESOURCES)
+    def get_all(self, collection_id: UUID | None = None) -> Conversations:
+        query = (
+            select(ConversationModel)
+            .options(
+                selectinload(ConversationModel.messages).options(_MESSAGE_RESOURCES)
+            )
+            .where(ConversationModel.collection_id == collection_id)
         )
 
         conversation_models = self.session.scalars(query).all()
@@ -107,6 +112,25 @@ class PostgresConversationRepository(ConversationRepository):
         chunk_scores = {
             resource.chunk_id: resource.score for resource in message.resources
         }
+        if chunk_scores:
+            conversation = self.session.get(ConversationModel, conversation_id)
+            if conversation is None:
+                raise LookupError("Conversation not found")
+            allowed = set(
+                self.session.scalars(
+                    select(DocumentChunkModel.id)
+                    .join(DocumentPageModel)
+                    .join(DocumentModel)
+                    .where(
+                        DocumentChunkModel.id.in_(chunk_scores),
+                        DocumentModel.collection_id == conversation.collection_id,
+                    )
+                )
+            )
+            if allowed != set(chunk_scores):
+                raise ValueError(
+                    "Citation chunks must belong to the conversation collection"
+                )
         conversation_message_model = ConversationMessageModel(
             conversation_id=conversation_id,
             role=message.role,
@@ -157,6 +181,7 @@ class PostgresConversationRepository(ConversationRepository):
         return Conversation(
             id=conversation_model.id,
             created_at=conversation_model.created_at,
+            collection_id=conversation_model.collection_id,
             messages=[
                 self.__to_domain_conversation_message(conversation_message_model)
                 for conversation_message_model in conversation_model.messages

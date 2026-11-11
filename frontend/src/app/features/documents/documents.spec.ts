@@ -12,10 +12,19 @@ import { requestLockInterceptor } from 'ngx-request-lock';
 import { provideApi } from '../../api';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { Documents } from './documents';
+import { TranslocoTestingModule } from '@jsverse/transloco';
+import italianTranslations from '../../../../public/i18n/it.json';
 
 describe('Documents request locks', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { it: italianTranslations },
+          translocoConfig: { defaultLang: 'it', availableLangs: ['it'] },
+          preloadLangs: true,
+        }),
+      ],
       providers: [
         provideHttpClient(withInterceptors([requestLockInterceptor])),
         provideHttpClientTesting(),
@@ -119,6 +128,38 @@ describe('Documents request locks', () => {
       false,
       false,
     ]);
+    http.verify();
+  });
+
+  it('uploads to the selected collection and never requests the independent document list', async () => {
+    const fixture = TestBed.createComponent(Documents);
+    fixture.componentRef.setInput('collectionId', 'collection-A');
+    const http = TestBed.inject(HttpTestingController);
+    const changed = vi.fn();
+    fixture.componentInstance.documentsChanged.subscribe(changed);
+    TestBed.tick();
+    http.expectOne('/api/collections/collection-A/documents').flush([]);
+    http.expectNone('/api/documents');
+    const pending = fixture.componentInstance.uploadFiles([
+      new File(['pdf'], 'paper.pdf'),
+    ]);
+    const request = http.expectOne({
+      method: 'POST',
+      url: '/api/collections/collection-A/documents',
+    });
+    expect(request.request.body.getAll('files')[0].name).toBe('paper.pdf');
+    expect(request.request.headers.get('Accept')).toBe('application/x-ndjson');
+    request.flush(
+      JSON.stringify({
+        filename: 'paper.pdf',
+        document: { document_name: 'paper.pdf' },
+      }) + '\n',
+    );
+    await pending;
+    expect(changed).toHaveBeenCalledOnce();
+    TestBed.tick();
+    http.expectOne('/api/collections/collection-A/documents').flush([]);
+    await fixture.whenStable();
     http.verify();
   });
 

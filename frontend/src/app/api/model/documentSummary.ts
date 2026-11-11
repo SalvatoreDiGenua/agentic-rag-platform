@@ -9,6 +9,7 @@
  */
 
 export interface DocumentSummary {
+  collection_id?: string | null;
   id: string;
   name: string;
   uploaded_at: string | null;

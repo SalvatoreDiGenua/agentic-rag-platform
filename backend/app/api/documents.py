@@ -6,11 +6,11 @@ from uuid import UUID
 from fastapi import (
     APIRouter,
     Depends,
-    Response,
-    Request,
-    UploadFile,
     File,
     HTTPException,
+    Request,
+    Response,
+    UploadFile,
 )
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
@@ -83,7 +83,10 @@ async def get_document(
         )
 
     return DocumentGetResponse(
-        id=document.id, uploaded_at=document.uploaded_at, filename=document.name
+        id=document.id,
+        uploaded_at=document.uploaded_at,
+        filename=document.name,
+        collection_id=document.collection_id,
     )
 
 

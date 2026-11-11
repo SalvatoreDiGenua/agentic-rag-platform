@@ -55,6 +55,13 @@ OpenAPI su [localhost:8000/openapi.json](http://localhost:8000/openapi.json).
 
 ## Indicizzazione e retrieval
 
+Le raccolte delimitano ricerca, conversazioni e ontologie. Per una ricerca
+diretta usa `POST /retrieval?collection_id=UUID`; per una nuova chat usa
+`POST /conversations?collection_id=UUID`. I turni successivi leggono la raccolta
+dal database e non possono cambiarla. L'assenza del parametro seleziona lo
+spazio dei documenti indipendenti. Gli endpoint di gestione sono sotto
+`/collections`; [contratti, schema e job](../docs/SMART_COLLECTIONS.md).
+
 1. `pypdf` estrae il testo conservando numeri e contenuto delle pagine. I PDF
    devono contenere testo estraibile. I file scansionati richiedono OCR a monte.
 2. La preparazione del testo ricongiunge le probabili continuazioni tra pagine
@@ -110,7 +117,8 @@ e per ogni messaggio di conversazione.
 ### Indicizzazione del grafo
 
 Con `GRAPH_AUTO_INDEX=true`, valore predefinito, il backend indicizza
-il grafo in background dopo aver salvato l’indice vettoriale. L’estrattore
+il grafo della raccolta tramite job persistente dopo aver salvato l'indice
+vettoriale. I PDF indipendenti non attivano questa elaborazione. L'estrattore
 identifica entità e relazioni dai chunk e verifica le citazioni contro il
 testo originale delle pagine. PostgreSQL conserva uno snapshot RDF per
 documento. Per indicizzare i PDF già presenti, esegui dalla root:
@@ -191,11 +199,9 @@ prima di inoltrare la richiesta.
 `app.database.initialize_db` abilita pgvector e crea le tabelle mancanti
 dai modelli ORM. In Docker viene eseguito prima di Uvicorn. Il bootstrap
 applica le definizioni delle colonne al momento della creazione delle tabelle
-e aggiunge `retrieval_mode` alle installazioni con la tabella `agent_settings`
-preesistente. Il valore iniziale è `vector`.
-Per inizializzare le tabelle del Knowledge Graph su un database esistente,
-esegui `python -m app.database.initialize_db`. Poi puoi indicizzare i PDF già
-presenti con `python -m app.knowledge_graph.indexing`. I comandi e il modello
+su un database nuovo; il valore iniziale della modalità di ricerca è `vector`.
+Registra anche raccolte, ontologie e job. L'operatore prepara il database vuoto
+prima dell'avvio. I comandi e il modello
 dei dati sono descritti nella [documentazione GraphRAG](../docs/GRAPH_RAG_ARCHITECTURE.md).
 
 Da `backend/` con l’ambiente Python attivo.

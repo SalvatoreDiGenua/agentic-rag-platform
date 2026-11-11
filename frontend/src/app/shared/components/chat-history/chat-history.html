@@ -44,7 +44,10 @@
           <a
             [routerLink]="['chat']"
             [relativeTo]="route"
-            [queryParams]="{ chat_id: chat.id }"
+            [queryParams]="{
+              chat_id: chat.id,
+              collection_id: chat.collectionId,
+            }"
             routerLinkActive="!border-border !bg-background"
             [routerLinkActiveOptions]="{ exact: true }"
             ariaCurrentWhenActive="page"

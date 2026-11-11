@@ -1,21 +1,19 @@
 from collections.abc import Callable
+from uuid import UUID
 
 from fastapi import UploadFile
-from uuid import UUID
+
+from ..errors import DocumentTooLargeError, InvalidDocumentError
 from ..models.document import (
     Document,
-    DocumentPages,
     DocumentChunks,
-    DocumentUploadResult,
+    DocumentPages,
     DocumentSummaries,
+    DocumentUploadResult,
 )
-from .pdf_extractor import PdfExtractorService
-from .chunking import ChunkingService
 from ..repositories.document.repository import DocumentRepository
-
-
-from ..errors import InvalidDocumentError, DocumentTooLargeError
-
+from .chunking import ChunkingService
+from .pdf_extractor import PdfExtractorService
 
 MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 
@@ -27,11 +25,13 @@ class DocumentService:
         chunking_service: ChunkingService,
         document_repository: DocumentRepository,
         schedule_graph_index: Callable[[UUID], None] | None = None,
+        collection_id: UUID | None = None,
     ):
         self.pdf_extractor_service = pdf_extractor_service
         self.chunking_service = chunking_service
         self.document_repository = document_repository
         self.schedule_graph_index = schedule_graph_index
+        self.collection_id = collection_id
 
     def list(self) -> DocumentSummaries:
         return self.document_repository.list_documents()
@@ -45,7 +45,10 @@ class DocumentService:
         document_added = self.document_repository.insert(document, pages, chunks)
         if document_added.uploaded_at is None:
             raise RuntimeError("Persisted document is missing its upload timestamp")
-        if self.schedule_graph_index is not None:
+        if (
+            self.schedule_graph_index is not None
+            and document_added.collection_id is not None
+        ):
             self.schedule_graph_index(document_added.id)
         return DocumentUploadResult(
             status="processed",
@@ -72,4 +75,9 @@ class DocumentService:
         if not content.startswith(b"%PDF-"):
             raise InvalidDocumentError("Invalid PDF file signature.")
 
-        return Document(name=name, content=content, uploaded_at=None)
+        return Document(
+            name=name,
+            content=content,
+            uploaded_at=None,
+            collection_id=self.collection_id,
+        )

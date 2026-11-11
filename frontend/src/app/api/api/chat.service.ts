@@ -47,6 +47,7 @@ export class ChatService extends BaseService {
    * Chat
    * @endpoint post /chat
    * @param query
+   * @param collectionId
    * @param topK
    * @param visualize
    * @param file
@@ -56,6 +57,7 @@ export class ChatService extends BaseService {
    */
   public chatChatPost(
     query: string,
+    collectionId?: string,
     topK?: number,
     visualize?: boolean,
     file?: Blob,
@@ -69,6 +71,7 @@ export class ChatService extends BaseService {
   ): Observable<ChatResponse>;
   public chatChatPost(
     query: string,
+    collectionId?: string,
     topK?: number,
     visualize?: boolean,
     file?: Blob,
@@ -82,6 +85,7 @@ export class ChatService extends BaseService {
   ): Observable<HttpResponse<ChatResponse>>;
   public chatChatPost(
     query: string,
+    collectionId?: string,
     topK?: number,
     visualize?: boolean,
     file?: Blob,
@@ -95,6 +99,7 @@ export class ChatService extends BaseService {
   ): Observable<HttpEvent<ChatResponse>>;
   public chatChatPost(
     query: string,
+    collectionId?: string,
     topK?: number,
     visualize?: boolean,
     file?: Blob,
@@ -111,6 +116,16 @@ export class ChatService extends BaseService {
         'Required parameter query was null or undefined when calling chatChatPost.',
       );
     }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
 
     let localVarHeaders = this.defaultHeaders;
 
@@ -190,6 +205,7 @@ export class ChatService extends BaseService {
         body: localVarConvertFormParamsToString
           ? localVarFormParams.toString()
           : localVarFormParams,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,

@@ -76,6 +76,7 @@ def get_conversation_agent_runtime(
         validation_service=validation_service,
         grounding_timeout_seconds=settings.grounding_timeout_seconds,
         retrieval_mode=agent_settings.retrieval_mode,
+        collection_id=retrieval_service.collection_id,
     )
     return AgentRuntime[KnowledgeBaseContext](
         agent=agent, context=context, agent_type=agent_type
