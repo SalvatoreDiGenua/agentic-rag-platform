@@ -1,48 +1,19 @@
 <section class="chat min-h-0 flex h-full flex-col" aria-label="Assistente chat">
-  <div
-    class="gap-3 px-5 py-3 flex flex-wrap items-center border-b border-border"
-  >
-    @if (chat_id()) {
-      <p class="text-sm text-foreground" role="status">
-        {{ 'collections.chatScope' | transloco }}:
-        {{ collectionName() || ('collections.independent' | transloco) }}
-      </p>
-      <span class="text-xs text-muted">
-        {{ 'collections.immutableScope' | transloco }}
-      </span>
-    } @else {
-      <mat-form-field appearance="outline" class="sm:max-w-sm w-full">
-        <mat-label>{{ 'collections.chatScope' | transloco }}</mat-label>
-        <select
-          matNativeControl
-          [value]="collectionId() || ''"
-          (change)="selectCollection($event)"
-        >
-          <option value="" [selected]="!collectionId()">
-            {{ 'collections.independent' | transloco }}
-          </option>
-          @for (collection of collectionOptions(); track collection.id) {
-            <option
-              [value]="collection.id"
-              [selected]="collection.id === collectionId()"
-            >
-              {{ collection.name }}
-            </option>
-          }
-        </select>
-      </mat-form-field>
-    }
-    @if (collections.error()) {
-      <button
-        type="button"
-        class="text-primary underline"
-        (click)="collections.reload()"
-      >
-        {{ 'collections.retry' | transloco }}
-      </button>
-    }
-  </div>
-  <app-chat-header [sending]="sending()" [queuedCount]="queuedCount()" />
+  <app-chat-header
+    [sending]="sending()"
+    [queuedCount]="queuedCount()"
+    [collections]="collectionOptions()"
+    [collectionId]="collectionId()"
+    [collectionName]="collectionName()"
+    [mode]="scopeMode()"
+    [persistedMode]="persistedMode()"
+    [immutable]="!!chat_id()"
+    [resolving]="!!routing()"
+    [collectionsError]="!!collections.error()"
+    (scopeChange)="selectScope($event)"
+    (newChat)="newChat()"
+    (retryCollections)="collections.reload()"
+  />
   <div
     class="chat__body min-h-0 flex-1 overflow-y-auto bg-background/50"
     aria-live="polite"
@@ -134,6 +105,59 @@
         </div>
       } @else {
         <app-chat-message-list [messages]="messages()" />
+        @if (routing(); as decision) {
+          <section
+            class="mt-5 rounded-xl p-5 border border-border bg-surface"
+            aria-labelledby="routing-heading"
+            role="status"
+          >
+            <h2
+              id="routing-heading"
+              class="text-base font-semibold text-foreground"
+            >
+              {{ 'chatRouting.' + decision.status | transloco }}
+            </h2>
+            <p class="mt-2 text-sm leading-6 text-muted">
+              {{ 'chatRouting.chooseHint' | transloco }}
+            </p>
+            <div class="mt-4 gap-2 flex flex-col items-start">
+              @for (
+                candidate of decision.candidates;
+                track candidate.collection_id
+              ) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  (click)="
+                    selectScope({
+                      mode: 'manual',
+                      collectionId: candidate.collection_id ?? undefined,
+                    })
+                  "
+                >
+                  {{
+                    candidate.collection_id
+                      ? candidate.name
+                      : ('collections.independent' | transloco)
+                  }}
+                </button>
+                @if (candidate.description) {
+                  <p class="mb-2 text-xs leading-5 text-muted">
+                    {{ candidate.description }}
+                  </p>
+                }
+              }
+            </div>
+            <button
+              mat-button
+              type="button"
+              class="mt-3"
+              (click)="cancelMessage()"
+            >
+              {{ 'chatRouting.cancelPending' | transloco }}
+            </button>
+          </section>
+        }
       }
     </div>
   </div>

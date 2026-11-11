@@ -25,10 +25,12 @@ model/chatResponse.ts
 model/claimEvidence.ts
 model/collection.ts
 model/collectionCreate.ts
+model/collectionRoutingCandidate.ts
 model/collectionUpdate.ts
 model/conversation.ts
 model/conversationMessage.ts
 model/conversationMessageResponse.ts
+model/conversationRoutingTrace.ts
 model/documentBulkUploadResult.ts
 model/documentGetResponse.ts
 model/documentRetrievedChunk.ts
@@ -50,6 +52,8 @@ model/retrievalChannel.ts
 model/retrievalMode.ts
 model/retrievalRequest.ts
 model/retrievalResponse.ts
+model/startConversationRequest.ts
+model/startConversationResult.ts
 model/streamMessageRequest.ts
 model/validationError.ts
 param.ts

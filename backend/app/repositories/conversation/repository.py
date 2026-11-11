@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
+from ...models.collection_routing import ConversationRoutingTrace
 from ...models.conversation import (
     Conversation,
     ConversationMessage,
@@ -11,7 +12,12 @@ from ...models.conversation import (
 
 class ConversationRepository(ABC):
     @abstractmethod
-    def create(self, collection_id: UUID | None = None) -> Conversation: ...
+    def create(
+        self,
+        collection_id: UUID | None = None,
+        *,
+        routing: ConversationRoutingTrace | None = None,
+    ) -> Conversation: ...
 
     @abstractmethod
     def get_all(self, collection_id: UUID | None = None) -> Conversations: ...

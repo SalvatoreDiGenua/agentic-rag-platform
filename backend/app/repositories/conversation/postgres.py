@@ -8,8 +8,10 @@ from ...database.conversation import (
     ConversationMessageModel,
     ConversationMessageToolTraceModel,
     ConversationModel,
+    ConversationRoutingDecisionModel,
 )
 from ...database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
+from ...models.collection_routing import ConversationRoutingTrace
 from ...models.conversation import (
     AgentToolStep,
     Conversation,
@@ -40,8 +42,17 @@ class PostgresConversationRepository(ConversationRepository):
     def __init__(self, session: Session):
         self.session = session
 
-    def create(self, collection_id: UUID | None = None) -> Conversation:
+    def create(
+        self,
+        collection_id: UUID | None = None,
+        *,
+        routing: ConversationRoutingTrace | None = None,
+    ) -> Conversation:
         conversation_model = ConversationModel(collection_id=collection_id)
+        if routing is not None:
+            conversation_model.routing_decision = ConversationRoutingDecisionModel(
+                details=routing.model_dump(mode="json")
+            )
         self.session.add(conversation_model)
         self.session.commit()
         self.session.refresh(conversation_model)
@@ -50,6 +61,7 @@ class PostgresConversationRepository(ConversationRepository):
             created_at=conversation_model.created_at,
             messages=[],
             collection_id=conversation_model.collection_id,
+            routing=routing,
         )
 
     def get_all(self, collection_id: UUID | None = None) -> Conversations:
@@ -182,6 +194,11 @@ class PostgresConversationRepository(ConversationRepository):
             id=conversation_model.id,
             created_at=conversation_model.created_at,
             collection_id=conversation_model.collection_id,
+            routing=ConversationRoutingTrace.model_validate(
+                conversation_model.routing_decision.details
+            )
+            if conversation_model.routing_decision is not None
+            else None,
             messages=[
                 self.__to_domain_conversation_message(conversation_message_model)
                 for conversation_message_model in conversation_model.messages

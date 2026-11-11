@@ -18,6 +18,7 @@ questa funzionalità non cancella il database e non converte schemi precedenti.
 | `documents`, `conversations` | FK `collection_id` indicizzata con cancellazione a cascata. `NULL` identifica lo spazio indipendente. |
 | `collection_ontologies` | UUID, FK raccolta, versione intera positiva univoca, stato, schema JSONB, Turtle, metadati di generazione e timestamptz. Indice parziale: una sola versione `approved` per raccolta. |
 | `collection_jobs` | Un job per raccolta/tipo, revisione UUID, lease UUID/scadenza, tentativi, data di disponibilità e ultimo errore. |
+| `conversation_routing_decisions` | Una decisione per conversazione, FK a cascata, modalità, motivo, modello, latenza e candidati in JSONB. Creata con `create_all()` senza modificare le colonne delle tabelle esistenti. |
 
 La cancellazione della raccolta elimina documenti, pagine, chunk, grafi,
 conversazioni, versioni e job collegati. Il frontend richiede conferma.
@@ -66,6 +67,30 @@ L'editor usa classi e relazioni tipizzate, con riferimenti controllati; le
 versioni approvate restano immutabili. Il client TypeScript deriva dall'OpenAPI.
 
 ## Scope della chat e dei retrieval
+
+Una nuova chat parte in modalità **Automatico**. Il menu compatto accanto al
+titolo consente una scelta manuale della raccolta o dello spazio indipendente.
+Dopo l'avvio mostra il contesto salvato e permette di aprire una nuova chat.
+
+`POST /conversations/start` riceve `query`, `mode` (`automatic` o `manual`) e
+`collection_id` (UUID o `null`, consentito solo in modalità manuale). In modalità
+automatica confronta la prima domanda con i metadati delle raccolte non vuote.
+La chiamata LLM usa il gateway esistente, un timeout di 30 secondi e output
+strutturato; la connessione DB viene rilasciata prima della richiesta al modello.
+Il catalogo è limitato a 100 raccolte, con nomi, descrizioni e keyword troncati;
+cataloghi più grandi richiedono una scelta manuale. I documenti indipendenti
+contribuiscono solo con il numero di PDF e fino a cinque nomi di file.
+
+La risposta ha `status`: `selected`, `ambiguous`, `no_match` o `unavailable`.
+Solo `selected` crea una conversazione, con scope e traccia della decisione nella
+stessa transazione. Gli altri stati restituiscono candidati senza avviare il RAG:
+il frontend conserva la domanda e la invia dopo la scelta manuale. Identificativi
+inventati, errori del provider e risposte malformate richiedono una scelta esplicita.
+Senza raccolte non vuote, si apre lo spazio indipendente senza chiamare il modello.
+La modalità manuale salta sempre il modello, anche con `collection_id: null`.
+La traccia non contiene la domanda né documenti e non interpreta la fiducia del
+modello come probabilità calibrata. La precisione sul corpus AI Act va misurata
+con domande rappresentative; i test deterministici verificano il flusso applicativo.
 
 `POST /conversations?collection_id=UUID` crea una chat contestualizzata e
 `GET /conversations?collection_id=UUID` filtra la cronologia. I turni successivi

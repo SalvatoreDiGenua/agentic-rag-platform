@@ -11,6 +11,12 @@ modificarla e approvarla prima di usarla nel Knowledge Graph. I documenti
 indipendenti conservano caricamento e chat vettoriale senza configurazione
 ontologica. [Architettura e API delle raccolte](docs/SMART_COLLECTIONS.md).
 
+Nelle nuove chat la prima domanda seleziona automaticamente la raccolta tramite
+LLM, usando nome, descrizione e keyword. Se il contesto è ambiguo, la domanda
+rimane in attesa della tua scelta. Il pulsante **Automatico** accanto al titolo
+permette di scegliere prima dell'invio una raccolta o i documenti indipendenti.
+La raccolta resta fissa per tutta la conversazione.
+
 [Avvio con Docker](#avvio-con-docker) · [Gestione dei container](#gestione-dei-container) ·
 [Frontend](frontend/README.md) · [Backend](backend/README.md)
 

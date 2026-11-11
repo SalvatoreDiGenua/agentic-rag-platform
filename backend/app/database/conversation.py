@@ -39,6 +39,24 @@ class ConversationModel(Base):
         order_by="ConversationMessageModel.created_at",
     )
 
+    routing_decision: Mapped["ConversationRoutingDecisionModel | None"] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class ConversationRoutingDecisionModel(Base):
+    __tablename__ = "conversation_routing_decisions"
+
+    conversation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    details: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("CURRENT_TIMESTAMP"),
+        nullable=False,
+    )
+
 
 class ConversationMessageModel(Base):
     __tablename__ = "conversation_messages"

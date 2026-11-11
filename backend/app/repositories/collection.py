@@ -8,13 +8,82 @@ from sqlalchemy.orm import Session
 from ..database.collection import CollectionModel, CollectionOntologyModel
 from ..database.document import DocumentModel, DocumentPageModel
 from ..models.collection import Collection
+from ..models.collection_routing import CollectionRoutingCandidate
 from ..models.document import DocumentSummary
 from ..models.ontology import OntologySchema
+
+
+class RoutingCatalogTooLarge(ValueError):
+    pass
 
 
 class CollectionRepository:
     def __init__(self, session: Session):
         self.session = session
+
+    def contains_documents(self, collection_id: UUID | None) -> bool:
+        return (
+            self.session.scalar(
+                select(DocumentModel.id)
+                .where(DocumentModel.collection_id == collection_id)
+                .limit(1)
+            )
+            is not None
+        )
+
+    def routing_candidates(self) -> list[CollectionRoutingCandidate]:
+        rows = self.session.execute(
+            select(
+                CollectionModel.id,
+                CollectionModel.name,
+                CollectionModel.description,
+                CollectionModel.keywords,
+                func.count(DocumentModel.id).label("document_count"),
+            )
+            .join(DocumentModel, DocumentModel.collection_id == CollectionModel.id)
+            .group_by(CollectionModel.id)
+            .order_by(CollectionModel.id)
+            .limit(101)
+        ).all()
+        if len(rows) > 100:
+            raise RoutingCatalogTooLarge(
+                "Select a collection manually for a catalog larger than 100 collections"
+            )
+        candidates = [
+            CollectionRoutingCandidate(
+                collection_id=row.id,
+                name=row.name[:200],
+                description=row.description[:600] if row.description else None,
+                keywords=row.keywords[:10],
+                document_count=row.document_count,
+            )
+            for row in rows
+        ]
+        independent_count = (
+            self.session.scalar(
+                select(func.count())
+                .select_from(DocumentModel)
+                .where(DocumentModel.collection_id.is_(None))
+            )
+            or 0
+        )
+        if independent_count:
+            names = self.session.scalars(
+                select(DocumentModel.name)
+                .where(DocumentModel.collection_id.is_(None))
+                .order_by(DocumentModel.id)
+                .limit(5)
+            ).all()
+            candidates.append(
+                CollectionRoutingCandidate(
+                    collection_id=None,
+                    name="Documenti indipendenti",
+                    description="Topic not classified. Available filenames: "
+                    + ", ".join(name[:200] for name in names),
+                    document_count=independent_count,
+                )
+            )
+        return candidates
 
     def get(self, collection_id: UUID, *, lock: bool = False) -> CollectionModel:
         query = select(CollectionModel).where(CollectionModel.id == collection_id)

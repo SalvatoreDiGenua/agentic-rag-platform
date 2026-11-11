@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from loguru import logger
 from pydantic import BaseModel
 
+from ..dependencies.collection_routing import get_collection_routing_service
 from ..dependencies.conversation import (
     get_conversation_repository,
     get_conversation_service,
@@ -22,13 +23,31 @@ from ..models.conversation import (
     Conversations,
     citation_fragments,
 )
+from ..models.conversation_start import (
+    StartConversationRequest,
+    StartConversationResult,
+)
 from ..models.document import Document
 from ..models.types import NonEmptyString
 from ..repositories.conversation.repository import ConversationRepository
+from ..services.collection_routing import CollectionRoutingService
 from ..services.conversation import ConversationService
 from ..services.document import DocumentService
 
 router = APIRouter()
+
+
+@router.post("/start", tags=["conversations"], response_model=StartConversationResult)
+def start_conversation(
+    payload: StartConversationRequest,
+    service: Annotated[
+        CollectionRoutingService, Depends(get_collection_routing_service)
+    ],
+) -> StartConversationResult:
+    try:
+        return service.start(payload)
+    except LookupError as exc:
+        raise HTTPException(404, "Collection not found") from exc
 
 
 class StreamMessageRequest(BaseModel):

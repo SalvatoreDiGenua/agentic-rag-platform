@@ -1,5 +1,5 @@
 <header
-  class="gap-3 px-5 py-4 sm:px-7 flex shrink-0 items-center justify-between border-b border-border bg-surface"
+  class="gap-3 px-4 py-3 sm:px-7 flex shrink-0 items-center justify-between border-b border-border bg-surface"
 >
   <div class="min-w-0 gap-3 flex items-center">
     <div
@@ -9,11 +9,50 @@
       <mat-icon fontIcon="forum" />
     </div>
     <div class="min-w-0">
-      <h1 class="font-bold tracking-tight truncate text-[15px] text-foreground">
-        Assistente documentale
-      </h1>
-      <p class="mt-0.5 text-xs text-muted">
-        Fai domande, verifica le fonti, approfondisci
+      <div class="min-w-0 gap-x-3 flex flex-wrap items-center">
+        <h1 class="font-bold tracking-tight text-[15px] text-foreground">
+          {{ 'chatRouting.title' | transloco }}
+        </h1>
+        <button
+          mat-button
+          type="button"
+          [matMenuTriggerFor]="scopeMenu"
+          class="!min-h-11 !text-xs !max-w-[min(60vw,280px)]"
+          [attr.aria-label]="
+            ('collections.chatScope' | transloco) +
+            ': ' +
+            (immutable() || mode() === 'manual'
+              ? collectionName() || ('collections.independent' | transloco)
+              : ('chatRouting.automatic' | transloco))
+          "
+        >
+          <span class="min-w-0 gap-1 inline-flex max-w-full items-center">
+            <mat-icon
+              [fontIcon]="
+                immutable()
+                  ? 'lock_outline'
+                  : mode() === 'automatic'
+                    ? 'auto_awesome'
+                    : 'folder_open'
+              "
+              class="!h-4 !w-4 shrink-0 !text-[16px]"
+            />
+            <span class="truncate">
+              {{
+                immutable() || mode() === 'manual'
+                  ? collectionName() || ('collections.independent' | transloco)
+                  : ('chatRouting.automatic' | transloco)
+              }}
+            </span>
+            <mat-icon
+              fontIcon="expand_more"
+              class="!h-4 !w-4 shrink-0 !text-[16px]"
+            />
+          </span>
+        </button>
+      </div>
+      <p class="mt-0.5 text-xs sm:block hidden text-muted">
+        {{ 'chatRouting.subtitle' | transloco }}
       </p>
     </div>
   </div>
@@ -27,16 +66,84 @@
         diameter="14"
         strokeWidth="2"
       />
-      <span class="sm:inline hidden">Elaborazione</span>
+      <span class="sm:inline hidden">
+        {{ 'chatRouting.processing' | transloco }}
+      </span>
       @if (queuedCount() > 0) {
-        <span>({{ queuedCount() }} in coda)</span>
+        <span>({{ queuedCount() }})</span>
       }
     } @else {
       <span
         class="h-1.5 w-1.5 rounded-full bg-primary"
         aria-hidden="true"
       ></span>
-      <span>Pronto</span>
+      <span>{{ 'chatRouting.ready' | transloco }}</span>
     }
   </div>
 </header>
+<mat-menu #scopeMenu="matMenu" xPosition="after">
+  @if (immutable()) {
+    <div class="max-w-72 px-4 py-3 text-sm text-muted">
+      <p class="font-semibold text-foreground">
+        {{ collectionName() || ('collections.independent' | transloco) }}
+      </p>
+      @if (persistedMode()) {
+        <p class="mt-1">
+          {{
+            (persistedMode() === 'automatic'
+              ? 'chatRouting.selectedAutomatically'
+              : 'chatRouting.selectedManually'
+            ) | transloco
+          }}
+        </p>
+      }
+      <p class="mt-2 text-xs leading-5">
+        {{ 'collections.immutableScope' | transloco }}
+      </p>
+    </div>
+    <button mat-menu-item (click)="newChat.emit()">
+      <mat-icon fontIcon="add" />
+      {{ 'chatRouting.newChat' | transloco }}
+    </button>
+  } @else {
+    <button
+      mat-menu-item
+      [disabled]="resolving()"
+      (click)="scopeChange.emit({ mode: 'automatic' })"
+    >
+      <mat-icon
+        [fontIcon]="mode() === 'automatic' ? 'check' : 'auto_awesome'"
+      />
+      {{ 'chatRouting.automatic' | transloco }}
+    </button>
+    <button mat-menu-item (click)="scopeChange.emit({ mode: 'manual' })">
+      <mat-icon
+        [fontIcon]="
+          mode() === 'manual' && !collectionId() ? 'check' : 'description'
+        "
+      />
+      {{ 'collections.independent' | transloco }}
+    </button>
+    @for (collection of collections(); track collection.id) {
+      <button
+        mat-menu-item
+        (click)="
+          scopeChange.emit({ mode: 'manual', collectionId: collection.id })
+        "
+      >
+        <mat-icon
+          [fontIcon]="
+            collectionId() === collection.id ? 'check' : 'folder_open'
+          "
+        />
+        {{ collection.name }}
+      </button>
+    }
+    @if (collectionsError()) {
+      <button mat-menu-item (click)="retryCollections.emit()">
+        <mat-icon fontIcon="refresh" />
+        {{ 'collections.retry' | transloco }}
+      </button>
+    }
+  }
+</mat-menu>

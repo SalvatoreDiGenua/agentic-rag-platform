@@ -21,6 +21,7 @@ from app.database.collection import (
     CollectionModel,
     CollectionOntologyModel,
 )
+from app.database.conversation import ConversationRoutingDecisionModel
 from app.database.document import DocumentModel
 from app.database.knowledge_graph import (
     DocumentKnowledgeGraphModel,
@@ -37,6 +38,7 @@ from app.knowledge_graph.rdf import (
 )
 from app.knowledge_graph.repository import GraphRepository
 from app.models.collection import CollectionCreate
+from app.models.collection_routing import ConversationRoutingTrace
 from app.models.conversation import ConversationMessage
 from app.models.document import (
     Document,
@@ -117,6 +119,64 @@ def corpus():
                 session.delete(collection)
         session.commit()
     engine.dispose()
+
+
+def test_routing_catalog_uses_only_nonempty_collections_and_independent_metadata(
+    corpus,
+):
+    _, session, a, b, _ = corpus
+    empty = CollectionModel(
+        name="Empty collection", description="No uploaded documents"
+    )
+    independent = DocumentModel(
+        id=uuid4(), name="AI Act independent.pdf", content=b"%PDF"
+    )
+    session.add_all([empty, independent])
+    session.commit()
+    try:
+        candidates = CollectionRepository(session).routing_candidates()
+        assert {c.collection_id for c in candidates} == {a.id, b.id, None}
+        assert all(c.document_count == 1 for c in candidates)
+        assert "AI Act independent.pdf" in next(
+            c.description for c in candidates if c.collection_id is None
+        )
+        assert CollectionRepository(session).contains_documents(a.id)
+        assert not CollectionRepository(session).contains_documents(empty.id)
+    finally:
+        session.delete(independent)
+        session.delete(empty)
+        session.commit()
+
+
+def test_routing_trace_survives_reload_and_cascades_with_conversation(corpus):
+    _, session, a, _, _ = corpus
+    repository = PostgresConversationRepository(session)
+    trace = ConversationRoutingTrace(
+        mode="automatic",
+        reason="La domanda cita AI Act.",
+        model="fixture-router",
+        elapsed_ms=12,
+        candidate_ids=[a.id],
+    )
+    conversation = repository.create(a.id, routing=trace)
+    identifier = conversation.id
+    session.expire_all()
+    restored = repository.get(identifier)
+    assert restored.collection_id == a.id
+    assert restored.routing == trace
+    assert session.get(ConversationRoutingDecisionModel, identifier) is not None
+    repository.delete(identifier)
+    assert session.get(ConversationRoutingDecisionModel, identifier) is None
+
+
+def test_legacy_conversations_keep_scope_without_routing_trace(corpus):
+    _, session, a, _, _ = corpus
+    repository = PostgresConversationRepository(session)
+    conversation = repository.create(a.id)
+    restored = repository.get(conversation.id)
+    assert restored.collection_id == a.id
+    assert restored.routing is None
+    repository.delete(conversation.id)
 
 
 @pytest.mark.parametrize("mode", list(RetrievalMode))

@@ -123,5 +123,20 @@
       "unavailable": "Status unavailable",
       "retryError": "Could not start reindexing."
     }
+  },
+  "chatRouting": {
+    "title": "Document assistant",
+    "subtitle": "Ask questions, check sources, explore further",
+    "automatic": "Automatic",
+    "processing": "Processing",
+    "ready": "Ready",
+    "selectedAutomatically": "Collection selected automatically",
+    "selectedManually": "Scope selected manually",
+    "newChat": "Start a new chat",
+    "ambiguous": "Which collection would you like to search?",
+    "no_match": "No collection matches your question",
+    "unavailable": "Automatic selection is unavailable",
+    "chooseHint": "Your question is waiting. Choose a collection here or from the menu next to the title to send it.",
+    "cancelPending": "Cancel the pending question"
   }
 }

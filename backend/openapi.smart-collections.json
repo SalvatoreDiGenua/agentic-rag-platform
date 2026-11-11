@@ -1496,6 +1496,47 @@
         }
       }
     },
+    "/conversations/start": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Start Conversation",
+        "operationId": "start_conversation_conversations_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartConversationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartConversationResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/conversations/{conversation_id}/messages/stream": {
       "post": {
         "tags": [
@@ -2299,6 +2340,55 @@
         "type": "object",
         "title": "CollectionCreate"
       },
+      "CollectionRoutingCandidate": {
+        "properties": {
+          "collection_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keywords"
+          },
+          "document_count": {
+            "type": "integer",
+            "title": "Document Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection_id",
+          "name",
+          "document_count"
+        ],
+        "title": "CollectionRoutingCandidate"
+      },
       "CollectionUpdate": {
         "properties": {
           "name": {
@@ -2374,6 +2464,16 @@
           },
           "messages": {
             "$ref": "#/components/schemas/ConversationMessages"
+          },
+          "routing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationRoutingTrace"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2535,6 +2635,60 @@
           "$ref": "#/components/schemas/ConversationMessage"
         },
         "type": "array"
+      },
+      "ConversationRoutingTrace": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "manual"
+            ],
+            "title": "Mode"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "elapsed_ms": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Elapsed Ms"
+          },
+          "candidate_ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Candidate Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "reason",
+          "elapsed_ms"
+        ],
+        "title": "ConversationRoutingTrace"
       },
       "Conversations": {
         "items": {
@@ -3312,6 +3466,109 @@
           "processing_time_ms"
         ],
         "title": "RetrievalResponse"
+      },
+      "StartConversationRequest": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Query"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "manual"
+            ],
+            "title": "Mode",
+            "default": "automatic"
+          },
+          "collection_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "title": "StartConversationRequest"
+      },
+      "StartConversationResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "selected",
+              "ambiguous",
+              "no_match",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "conversation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Conversation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionRoutingCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "manual"
+            ],
+            "title": "Mode"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "elapsed_ms": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Elapsed Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "reason",
+          "mode",
+          "elapsed_ms"
+        ],
+        "title": "StartConversationResult"
       },
       "StreamMessageRequest": {
         "properties": {

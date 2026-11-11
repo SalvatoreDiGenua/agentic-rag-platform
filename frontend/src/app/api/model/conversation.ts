@@ -7,6 +7,7 @@
  * https://openapi-generator.tech
  * Do not edit the class manually.
  */
+import { ConversationRoutingTrace } from './conversationRoutingTrace';
 import { ConversationMessage } from './conversationMessage';
 
 export interface Conversation {
@@ -14,4 +15,5 @@ export interface Conversation {
   id: string;
   created_at: string;
   messages?: Array<ConversationMessage>;
+  routing?: ConversationRoutingTrace | null;
 }

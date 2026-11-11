@@ -1,8 +1,7 @@
 import { Component, computed, effect, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
+import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { CollectionsService } from '../../api';
 import { ChatHistoryStore } from '../../shared/services/chat-history-store';
@@ -13,7 +12,10 @@ import { ChatComposer } from './components/chat-composer/chat-composer';
 import { ChatHeader } from './components/chat-header/chat-header';
 import { ChatMessageList } from './components/chat-message-list/chat-message-list';
 import { ChatSession } from '../../core/services/chat/chat-session';
-import { ChatMessageSender } from '../../core/services/chat/chat-message-sender';
+import {
+  ChatMessageSender,
+  ChatScopeMode,
+} from '../../core/services/chat/chat-message-sender';
 import { getApiErrorMessage } from '../../core/services/api-error/api-error-message';
 
 @Component({
@@ -22,8 +24,7 @@ import { getApiErrorMessage } from '../../core/services/api-error/api-error-mess
   styleUrl: './chat.scss',
   imports: [
     MatIconModule,
-    MatFormFieldModule,
-    MatInputModule,
+    MatButtonModule,
     TranslocoPipe,
     MatProgressSpinnerModule,
     ChatHeader,
@@ -35,6 +36,14 @@ import { getApiErrorMessage } from '../../core/services/api-error/api-error-mess
 export class Chat {
   readonly chat_id = input<string | undefined>();
   readonly collection_id = input<string | undefined>();
+  readonly scope = input<string | undefined>();
+  readonly scopeMode = computed<ChatScopeMode>(() =>
+    this.chat_id()
+      ? (this.persistedMode() ?? 'manual')
+      : this.collection_id() || this.scope() === 'independent'
+        ? 'manual'
+        : 'automatic',
+  );
   private readonly router = inject(Router);
   private readonly history = inject(ChatHistoryStore);
   private readonly collectionsApi = inject(CollectionsService);
@@ -43,13 +52,21 @@ export class Chat {
   });
 
   private readonly session = inject(ChatSession);
+  private readonly sender = inject(ChatMessageSender);
   private readonly sessionState = this.session.createResource(
     this.chat_id,
     this.collection_id,
+    this.scopeMode,
   );
 
   readonly chatResource = this.sessionState.resource;
-  readonly messages = this.sessionState.messages;
+  readonly messages = computed(() =>
+    this.routing()
+      ? this.sessionState
+          .messages()
+          .filter((message) => message.status !== 'queued')
+      : this.sessionState.messages(),
+  );
   readonly collectionId = computed(() =>
     this.chat_id()
       ? ((this.chatResource.hasValue()
@@ -71,13 +88,43 @@ export class Chat {
     effect(() => this.history.collectionId.set(this.collectionId()));
   }
 
-  selectCollection(event: Event): void {
+  readonly routing = computed(() =>
+    this.sender.routingFor(
+      this.chat_id(),
+      this.collectionId(),
+      this.scopeMode(),
+    ),
+  );
+  readonly persistedMode = computed(() =>
+    this.chatResource.hasValue()
+      ? this.chatResource.value()?.routing?.mode
+      : undefined,
+  );
+
+  selectScope(choice: { mode: ChatScopeMode; collectionId?: string }): void {
     if (this.chat_id()) return;
+    if (this.routing()) {
+      if (choice.mode === 'manual')
+        this.sender.resolveRouting(
+          choice.collectionId,
+          this.collectionId(),
+          this.scopeMode(),
+        );
+      return;
+    }
     void this.router.navigate(['/shell/chat'], {
       queryParams: {
-        collection_id: (event.target as HTMLSelectElement).value || undefined,
+        collection_id: choice.collectionId,
+        scope:
+          choice.mode === 'manual' && !choice.collectionId
+            ? 'independent'
+            : undefined,
       },
     });
+  }
+
+  newChat(): void {
+    void this.router.navigate(['/shell/chat']);
   }
 
   readonly loading = this.chatResource.isLoading;
@@ -86,17 +133,26 @@ export class Chat {
   // component on chat_id changes, so a background request must not lock
   // the composer or show Stop in another conversation.
   readonly sending = computed(() =>
-    this.session.isSending(this.chat_id(), this.collectionId()),
+    this.session.isSending(
+      this.chat_id(),
+      this.collectionId(),
+      this.scopeMode(),
+    ),
   );
   readonly queuedCount = computed(() =>
-    this.session.queuedCount(this.chat_id(), this.collectionId()),
+    this.session.queuedCount(
+      this.chat_id(),
+      this.collectionId(),
+      this.scopeMode(),
+    ),
   );
 
   readonly canCompose = computed(
     () =>
-      !this.chat_id() ||
-      this.sending() ||
-      (!this.loading() && !this.loadError()),
+      !this.routing() &&
+      (!this.chat_id() ||
+        this.sending() ||
+        (!this.loading() && !this.loadError())),
   );
 
   readonly loadErrorMessage = computed(() => {
@@ -106,10 +162,15 @@ export class Chat {
   });
 
   sendMessage(content: string): void {
-    void this.session.send(content, this.chat_id(), this.collectionId());
+    void this.session.send(
+      content,
+      this.chat_id(),
+      this.collectionId(),
+      this.scopeMode(),
+    );
   }
 
   cancelMessage(): void {
-    this.session.cancel(this.chat_id(), this.collectionId());
+    this.session.cancel(this.chat_id(), this.collectionId(), this.scopeMode());
   }
 }

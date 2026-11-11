@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from .agent_settings import AgentType
+from .collection_routing import ConversationRoutingTrace
 from .types import NonEmptyString
 
 MessageRole = Literal["user", "assistant"]
@@ -85,6 +86,7 @@ class Conversation(BaseModel):
     id: UUID
     created_at: datetime
     messages: ConversationMessages = Field(default_factory=list)
+    routing: ConversationRoutingTrace | None = None
 
 
 type Conversations = list[Conversation]

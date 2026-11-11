@@ -82,7 +82,7 @@
     }
   },
   "documents": {
-    "intro": "Carica e gestisci i PDF che l'assistente pu\u00f2 consultare.",
+    "intro": "Carica e gestisci i PDF che l'assistente può consultare.",
     "upload": "Carica PDF",
     "progress": "PDF elaborati",
     "processed": "Elaborazione in corso: {{count}} di {{total}} PDF",
@@ -123,5 +123,20 @@
       "unavailable": "Stato non disponibile",
       "retryError": "Impossibile avviare la reindicizzazione."
     }
+  },
+  "chatRouting": {
+    "title": "Assistente documentale",
+    "subtitle": "Fai domande, verifica le fonti, approfondisci",
+    "automatic": "Automatico",
+    "processing": "Elaborazione",
+    "ready": "Pronto",
+    "selectedAutomatically": "Raccolta scelta automaticamente",
+    "selectedManually": "Ambito scelto manualmente",
+    "newChat": "Inizia una nuova chat",
+    "ambiguous": "Quale raccolta vuoi consultare?",
+    "no_match": "Nessuna raccolta corrisponde alla domanda",
+    "unavailable": "Selezione automatica non disponibile",
+    "chooseHint": "La domanda resta in attesa. Scegli una raccolta qui o dal menu accanto al titolo per inviarla.",
+    "cancelPending": "Annulla la domanda in attesa"
   }
 }

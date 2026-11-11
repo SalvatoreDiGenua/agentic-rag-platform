@@ -12,7 +12,7 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { Subject } from 'rxjs';
 
 describe('Chat: switching between conversations', () => {
-  it('selects a scoped collection after the asynchronous options arrive', async () => {
+  it('shows a scoped collection in the compact header after the asynchronous options arrive', async () => {
     const collections = new Subject<{ id: string; name: string }[]>();
     TestBed.configureTestingModule({
       imports: [
@@ -36,7 +36,7 @@ describe('Chat: switching between conversations', () => {
     TestBed.overrideComponent(Chat, {
       set: {
         providers: [
-          { provide: ChatMessageSender, useValue: {} },
+          { provide: ChatMessageSender, useValue: { routingFor: () => null } },
           {
             provide: ChatSession,
             useValue: {
@@ -60,11 +60,16 @@ describe('Chat: switching between conversations', () => {
     TestBed.tick();
     collections.next([{ id: 'collection-A', name: 'Energy' }]);
     await fixture.whenStable();
-    const select = (fixture.nativeElement as HTMLElement).querySelector(
-      'select',
+    const header = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-chat-header',
     );
-    expect(select?.value).toBe('collection-A');
-    expect(select?.selectedOptions[0].textContent).toContain('Energy');
+    expect(header?.textContent).toContain('Energy');
+    expect(
+      header?.querySelector('button')?.getAttribute('aria-label'),
+    ).toContain('Energy');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('select'),
+    ).toBeNull();
   });
 
   it('keeps New chat editable while the previous conversation is processing', () => {
@@ -106,7 +111,7 @@ describe('Chat: switching between conversations', () => {
         template: '',
         providers: [
           { provide: ChatSession, useValue: session },
-          { provide: ChatMessageSender, useValue: {} },
+          { provide: ChatMessageSender, useValue: { routingFor: () => null } },
         ],
       },
     });
@@ -126,6 +131,7 @@ describe('Chat: switching between conversations', () => {
       'Quali componenti?',
       'chat-1',
       'collection-persisted',
+      'manual',
     );
 
     // The router reuses the same component while changing only chat_id.
@@ -138,7 +144,11 @@ describe('Chat: switching between conversations', () => {
 
     // Stop from the new chat must not abort the background reply.
     fixture.componentInstance.cancelMessage();
-    expect(session.cancel).toHaveBeenCalledWith(undefined, undefined);
+    expect(session.cancel).toHaveBeenCalledWith(
+      undefined,
+      undefined,
+      'automatic',
+    );
 
     fixture.componentRef.setInput('chat_id', 'chat-2');
     fixture.detectChanges();
