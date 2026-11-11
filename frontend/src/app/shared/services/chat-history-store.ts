@@ -11,9 +11,7 @@ export class ChatHistoryStore {
   readonly collectionId = signal<string | undefined>(undefined);
 
   private readonly resource = rxResource({
-    params: () => ({ collectionId: this.collectionId() }),
-    stream: ({ params }) =>
-      this.chatService.getAllConversationsConversationsGet(params.collectionId),
+    stream: () => this.chatService.getAllConversationsConversationsGet(),
   });
 
   readonly items = computed<ChatHistoryItem[]>(() => {

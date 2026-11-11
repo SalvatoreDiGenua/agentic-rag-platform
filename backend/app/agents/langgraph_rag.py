@@ -50,6 +50,14 @@ Scegli un intento per la richiesta così interpretata:
   indispensabile mancante o domande che l'utente presenta esplicitamente
   come generali o da trattare senza consultare i PDF.
 
+Per direct specifica sempre direct_reason: social per saluti/ringraziamenti,
+clarification quando manca un riferimento indispensabile, explicit_general
+solo quando l'utente chiede esplicitamente una risposta generale o senza PDF.
+Una domanda ampia su un argomento non è automaticamente explicit_general.
+Ad esempio "spiegami cosa vuole risolvere la normativa EU AI Act" richiede
+search, anche senza la parola "documenti". Non rispondere dalla conoscenza
+generale a domande sul dominio della raccolta. In caso di dubbio usa search.
+
 Per search e overview, se la domanda dipende dalla cronologia, scrivi una domanda
 autonoma che mantenga lingua, intenzione, titoli e vincoli dell'utente.
 Lascia standalone_question a null se l'ultima domanda è già autonoma.
@@ -66,6 +74,12 @@ _DRAFT_PROMPT = (
 
 class QuestionRoute(BaseModel):
     intent: Literal["catalog", "overview", "search", "direct"]
+    direct_reason: Literal["social", "clarification", "explicit_general"] | None = (
+        Field(
+            default=None,
+            description="Required for direct: social exchange, missing reference, or user's explicit general/no-PDF request. A broad factual question is search, not explicit_general.",
+        )
+    )
     standalone_question: NonEmptyString | None = Field(
         default=None, description="Domanda autonoma se serve la cronologia."
     )
@@ -135,7 +149,7 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
                 },
                 goto="list_documents",
             )
-        if route.intent == "direct":
+        if route.intent == "direct" and route.direct_reason is not None:
             return Command(update=update, goto="answer_directly")
         return Command(update=update, goto="search_knowledge_base")
 

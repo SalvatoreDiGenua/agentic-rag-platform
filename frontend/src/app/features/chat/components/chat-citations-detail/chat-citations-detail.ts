@@ -15,7 +15,13 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { createRequestLockContext, RequestLockService } from 'ngx-request-lock';
+import { finalize } from 'rxjs';
 
+import {
+  CollectionsService,
+  DocumentsService,
+  DocumentSummary,
+} from '../../../../api';
 import { ChatCitation } from '../../../../core/models/chat';
 import {
   PdfViewer,
@@ -24,6 +30,13 @@ import {
 import { CitationSearchResult } from '../../../../shared/components/pdf-viewer/citation-search';
 import { GetFileExtension } from '../../../../shared/pipes/get-file-extension';
 import { DocumentFileService } from '../../../../core/services/documents/document-file';
+
+export interface ChatCitationsDetailData {
+  citations: ChatCitation[];
+  collectionId?: string;
+  collectionName?: string;
+  independentDocuments?: boolean;
+}
 
 @Component({
   selector: 'app-chat-citations-detail',
@@ -43,11 +56,26 @@ export class ChatCitationsDetail {
   private readonly destroyRef = inject(DestroyRef);
   private readonly documentFiles = inject(DocumentFileService);
   private readonly dialogRef = inject(MatDialogRef<ChatCitationsDetail>);
-  private readonly citations = inject<ChatCitation[]>(MAT_DIALOG_DATA);
+  private readonly data = inject<ChatCitationsDetailData>(MAT_DIALOG_DATA);
+  private readonly citations = this.data.citations;
+  private readonly collectionsApi = inject(CollectionsService);
+  private readonly documentsApi = inject(DocumentsService);
   private readonly requestLocks = inject(RequestLockService);
   private readonly pendingFileRequest = signal<Signal<boolean> | null>(null);
 
-  readonly files = computed(() => {
+  readonly collectionLabel = this.data.collectionName ?? this.data.collectionId;
+  readonly independentDocuments = this.data.independentDocuments === true;
+  readonly hasCatalogScope =
+    !!this.data.collectionId || this.independentDocuments;
+  readonly citationCount = this.citations.length;
+  readonly view = signal<'citations' | 'catalog'>(
+    this.citations.length ? 'citations' : 'catalog',
+  );
+  readonly catalog = signal<DocumentSummary[]>([]);
+  readonly loadingCatalog = signal(false);
+  readonly catalogError = signal(false);
+
+  readonly citedFiles = computed(() => {
     const files = new Map<string, ChatCitation[]>();
 
     for (const citation of this.citations) {
@@ -62,7 +90,19 @@ export class ChatCitationsDetail {
     }));
   });
 
-  readonly selectedFileId = signal(this.citations[0]?.document_id ?? null);
+  readonly files = computed(() =>
+    this.view() === 'citations'
+      ? this.citedFiles()
+      : this.catalog().map((document) => ({
+          documentId: document.id,
+          filename: document.name,
+          citations: [] as ChatCitation[],
+        })),
+  );
+
+  readonly selectedFileId = signal<string | null>(
+    this.citations[0]?.document_id ?? null,
+  );
   readonly selectedCitationPageIndex = signal(0);
   readonly selectedCitationIndex = signal(0);
   readonly citationMatch = signal<CitationSearchResult | null>(null);
@@ -154,12 +194,14 @@ export class ChatCitationsDetail {
   private loadGeneration = 0;
 
   constructor() {
+    this.loadCatalog();
     effect(() => {
       const file = this.selectedFile();
-      if (!file) {
+      if (!file || !this.isSelectedFilePdf()) {
         this.loadGeneration++;
         this.pendingFileRequest.set(null);
         this.pdfBlob.set(null);
+        this.fileError.set(false);
         return;
       }
       this.loadFile(file.documentId);
@@ -170,7 +212,42 @@ export class ChatCitationsDetail {
     this.dialogRef.close();
   }
 
-  selectFile(documentId: string): void {
+  selectView(view: 'citations' | 'catalog'): void {
+    if (this.view() === view) return;
+    this.view.set(view);
+    this.selectedCitationPageIndex.set(0);
+    this.selectedCitationIndex.set(0);
+    this.citationMatch.set(null);
+    this.selectFile(this.files()[0]?.documentId ?? null);
+  }
+
+  loadCatalog(): void {
+    if (!this.hasCatalogScope || this.loadingCatalog()) return;
+    this.loadingCatalog.set(true);
+    this.catalogError.set(false);
+    const request = this.data.collectionId
+      ? this.collectionsApi.listDocumentsCollectionsCollectionIdDocumentsGet(
+          this.data.collectionId,
+        )
+      : this.documentsApi.listDocumentsDocumentsGet();
+    request
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.loadingCatalog.set(false)),
+      )
+      .subscribe({
+        next: (documents) => {
+          const scoped = this.data.collectionId
+            ? documents
+            : documents.filter((document) => !document.collection_id);
+          this.catalog.set(scoped);
+          if (this.view() === 'catalog') this.selectFile(scoped[0]?.id ?? null);
+        },
+        error: () => this.catalogError.set(true),
+      });
+  }
+
+  selectFile(documentId: string | null): void {
     if (documentId === this.selectedFileId()) return;
     this.selectedCitationPageIndex.set(0);
     this.selectedCitationIndex.set(0);

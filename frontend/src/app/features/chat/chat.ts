@@ -83,6 +83,12 @@ export class Chat {
         (value) => value.id === this.collectionId(),
       )?.name ?? this.collectionId(),
   );
+  readonly independentDocuments = computed(() =>
+    this.chat_id()
+      ? this.chatResource.hasValue() &&
+        this.chatResource.value()?.collection_id === null
+      : this.scope() === 'independent' && !this.collectionId(),
+  );
 
   constructor() {
     effect(() => this.history.collectionId.set(this.collectionId()));

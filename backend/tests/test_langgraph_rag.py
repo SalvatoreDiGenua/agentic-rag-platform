@@ -20,6 +20,7 @@ from tests.helpers import (
     page_details,
     question_route_message,
     summary,
+    tool_call_message,
 )
 
 
@@ -188,7 +189,10 @@ def test_explicit_general_question_bypasses_document_search():
     retrieval = FakeRetrievalService()
     context = make_context(retrieval)
     model = ScriptedChatModel(
-        responses=[question_route_message("direct"), AIMessage("Fa quattro.")]
+        responses=[
+            question_route_message("direct", direct_reason="explicit_general"),
+            AIMessage("Fa quattro."),
+        ]
     )
     graph = build_langgraph_conversation_agent(model)
 
@@ -279,6 +283,74 @@ def test_missing_or_invalid_route_falls_back_to_document_search(invalid_route):
     assert [call["query"] for call in retrieval.calls] == [question]
     assert result["messages"][-1].text == answer
     assert context.verification_status == "verified"
+
+
+@pytest.mark.parametrize("direct_reason", [None, "general"])
+def test_ai_act_explanation_cannot_bypass_retrieval_with_an_unqualified_direct_route(
+    direct_reason,
+):
+    question = "spiegami cosa vuole risolvere la normativa EU AI Act"
+    answer = "La normativa tutela la sicurezza e i diritti fondamentali."
+    chunk = make_chunk(answer)
+    retrieval = FakeRetrievalService([chunk])
+    context = make_context(
+        retrieval,
+        make_validation_service(
+            verdict=GroundingVerdict(
+                grounded=True,
+                supported_claims=[SupportedClaim(claim=answer, evidence_numbers=[1])],
+            )
+        ),
+    )
+    context.collection_id = uuid4()
+    route = {"intent": "direct"}
+    if direct_reason is not None:
+        route["direct_reason"] = direct_reason
+    model = ScriptedChatModel(
+        responses=[
+            tool_call_message("QuestionRoute", route, "route"),
+            AIMessage(answer),
+        ]
+    )
+
+    result = build_langgraph_conversation_agent(model).invoke(
+        {"messages": [HumanMessage(question)]},
+        context=context,
+    )
+
+    assert retrieval.calls[0]["query"] == question
+    assert context.verification_status == "verified"
+    assert context.verified_retrieved_chunks() == [chunk]
+    assert [step.name for step in result["tool_activity"]] == [
+        "search_knowledge_base",
+        "grade_retrieved_chunks",
+        "check_answer_grounding",
+    ]
+
+
+@pytest.mark.parametrize(
+    "question,reason,answer",
+    [
+        ("Ciao!", "social", "Ciao, come posso aiutarti?"),
+        ("Spiegami quell'articolo", "clarification", "A quale articolo ti riferisci?"),
+    ],
+)
+def test_service_messages_keep_a_qualified_direct_route(question, reason, answer):
+    retrieval = FakeRetrievalService()
+    context = make_context(retrieval)
+    model = ScriptedChatModel(
+        responses=[
+            question_route_message("direct", direct_reason=reason),
+            AIMessage(answer),
+        ]
+    )
+    result = build_langgraph_conversation_agent(model).invoke(
+        {"messages": [HumanMessage(question)]},
+        context=context,
+    )
+    assert not retrieval.calls
+    assert context.verification_status == "not_required"
+    assert result["messages"][-1].text == answer
 
 
 def test_truncated_relevant_chunks_on_the_same_page_trigger_one_read():

@@ -102,7 +102,12 @@
           </div>
         </div>
       } @else {
-        <app-chat-message-list [messages]="messages()" />
+        <app-chat-message-list
+          [messages]="messages()"
+          [collectionId]="collectionId()"
+          [collectionName]="collectionName()"
+          [independentDocuments]="independentDocuments()"
+        />
         @if (routing(); as decision) {
           <section
             class="mt-5 rounded-xl p-5 border border-border bg-surface"

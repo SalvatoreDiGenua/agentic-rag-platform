@@ -131,7 +131,12 @@ La modalità è fissata dalla richiesta e non dal modello. Il tool condiviso
 registra i risultati nello stesso contesto usato per grading, lettura di
 pagina, grounding e citazioni. I trace mostrano la modalità richiesta e
 quella effettiva per le ricerche a grafo e ibride. Il routing può rispondere
-direttamente a richieste che non dipendono dai documenti.
+direttamente a richieste che non dipendono dai documenti. In LangGraph una
+decisione `direct` richiede anche `direct_reason`: `social`, `clarification`
+oppure `explicit_general`. L'ultima categoria richiede una richiesta esplicita
+di risposta generale/senza PDF: una domanda ampia sul dominio resta `search`.
+Una decisione diretta senza motivo valido passa alla ricerca, come gli altri
+output di routing non validi.
 
 ## Esecuzione
 

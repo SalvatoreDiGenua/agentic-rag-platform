@@ -16,6 +16,9 @@ export class ChatCitations {
   private readonly dialog = inject(MatDialog);
 
   readonly citations = input<ChatCitation[]>([]);
+  readonly collectionId = input<string | undefined>();
+  readonly collectionName = input<string | undefined>();
+  readonly independentDocuments = input(false);
 
   readonly visibleCitations = computed(() => this.citations().slice(0, 2));
 
@@ -26,13 +29,14 @@ export class ChatCitations {
   );
 
   openDetails(): void {
-    if (!this.citations().length) {
-      return;
-    }
-
     this.dialog.open(ChatCitationsDetail, {
-      data: this.citations(),
-      ariaLabel: 'Dettaglio delle citazioni',
+      data: {
+        citations: this.citations(),
+        collectionId: this.collectionId(),
+        collectionName: this.collectionName(),
+        independentDocuments: this.independentDocuments(),
+      },
+      ariaLabel: 'Fonti e contesto della risposta',
       width: '95dvw',
       minWidth: '95dvw',
       height: '95dvh',

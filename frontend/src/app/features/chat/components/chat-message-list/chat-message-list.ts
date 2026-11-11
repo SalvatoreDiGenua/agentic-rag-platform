@@ -19,6 +19,9 @@ const SCROLL_BOTTOM_THRESHOLD = 80;
 })
 export class ChatMessageList {
   readonly messages = input.required<ChatMessageModel[]>();
+  readonly collectionId = input<string | undefined>();
+  readonly collectionName = input<string | undefined>();
+  readonly independentDocuments = input(false);
 
   private readonly elementRef = inject(ElementRef<HTMLElement>);
   private readonly destroyRef = inject(DestroyRef);

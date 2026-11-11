@@ -43,9 +43,12 @@ class FakeRetrievalService:
 
     def retrieve(self, query, top_k=10, score_threshold=0.5, rerank=False):
         self.calls.append(
-            dict(
-                query=query, top_k=top_k, score_threshold=score_threshold, rerank=rerank
-            )
+            {
+                "query": query,
+                "top_k": top_k,
+                "score_threshold": score_threshold,
+                "rerank": rerank,
+            }
         )
         return [c for c in self.chunks if c.score >= score_threshold][:top_k]
 
@@ -118,6 +121,7 @@ def question_route_message(
     *,
     standalone_question: str | None = None,
     catalog_in_english: bool = False,
+    direct_reason: str | None = None,
 ) -> AIMessage:
     return tool_call_message(
         "QuestionRoute",
@@ -125,6 +129,7 @@ def question_route_message(
             "intent": intent,
             "standalone_question": standalone_question,
             "catalog_in_english": catalog_in_english,
+            "direct_reason": direct_reason,
         },
         "route",
     )

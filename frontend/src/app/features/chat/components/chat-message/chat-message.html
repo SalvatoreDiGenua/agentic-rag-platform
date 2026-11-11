@@ -101,8 +101,16 @@
         </p>
       }
     </div>
-    @if (isAssistant() && message().citations?.length) {
-      <app-chat-citations [citations]="message().citations ?? []" />
+    @if (
+      isAssistant() &&
+      (message().status === 'complete' || message().citations?.length)
+    ) {
+      <app-chat-citations
+        [citations]="message().citations ?? []"
+        [collectionId]="collectionId()"
+        [collectionName]="collectionName()"
+        [independentDocuments]="independentDocuments()"
+      />
     }
   </div>
 </article>

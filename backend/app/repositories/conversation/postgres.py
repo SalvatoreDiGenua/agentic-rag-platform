@@ -65,13 +65,11 @@ class PostgresConversationRepository(ConversationRepository):
         )
 
     def get_all(self, collection_id: UUID | None = None) -> Conversations:
-        query = (
-            select(ConversationModel)
-            .options(
-                selectinload(ConversationModel.messages).options(_MESSAGE_RESOURCES)
-            )
-            .where(ConversationModel.collection_id == collection_id)
+        query = select(ConversationModel).options(
+            selectinload(ConversationModel.messages).options(_MESSAGE_RESOURCES)
         )
+        if collection_id is not None:
+            query = query.where(ConversationModel.collection_id == collection_id)
 
         conversation_models = self.session.scalars(query).all()
 
@@ -194,11 +192,13 @@ class PostgresConversationRepository(ConversationRepository):
             id=conversation_model.id,
             created_at=conversation_model.created_at,
             collection_id=conversation_model.collection_id,
-            routing=ConversationRoutingTrace.model_validate(
-                conversation_model.routing_decision.details
-            )
-            if conversation_model.routing_decision is not None
-            else None,
+            routing=(
+                ConversationRoutingTrace.model_validate(
+                    conversation_model.routing_decision.details
+                )
+                if conversation_model.routing_decision is not None
+                else None
+            ),
             messages=[
                 self.__to_domain_conversation_message(conversation_message_model)
                 for conversation_message_model in conversation_model.messages
@@ -239,9 +239,11 @@ class PostgresConversationRepository(ConversationRepository):
             content=conversation_message_model.content,
             role=conversation_message_model.role,
             resources=list(citation_fragments(resources)),
-            tool_activity=[AgentToolStep.model_validate(step) for step in trace.steps]
-            if trace
-            else [],
+            tool_activity=(
+                [AgentToolStep.model_validate(step) for step in trace.steps]
+                if trace
+                else []
+            ),
             created_at=conversation_message_model.created_at,
             verification_status=conversation_message_model.verification_status,
             agent_type=conversation_message_model.agent_type,
