@@ -147,3 +147,33 @@ def page_details(page_id: UUID, text: str, number: int = 1) -> DocumentPageDetai
 
 def summary(name: str, pages: int) -> DocumentSummary:
     return DocumentSummary(id=uuid4(), name=name, uploaded_at=None, page_count=pages)
+
+
+class QueryAwareRetrievalService(FakeRetrievalService):
+    """Exact query/mode results and deterministic seed resolution for policy tests."""
+
+    def __init__(self, results=None, statuses=None, seeds=None, candidates=None):
+        super().__init__()
+        self.results = results or {}
+        self.statuses = statuses or {}
+        self.seeds = seeds or {}
+        self.candidates = candidates or []
+
+    def graph_candidates(self, query):
+        return self.candidates
+
+    def graph_seed_ids(self, query, entity_ids=()):
+        return tuple(self.seeds.get(query, entity_ids))
+
+    def retrieve(self, query, top_k=10, score_threshold=0.5, rerank=False):
+        from app.models.retrieval import RetrievalMode
+
+        self.calls.append((RetrievalMode.VECTOR, query, ()))
+        return self.results.get((RetrievalMode.VECTOR, query), [])
+
+    def retrieve_mode(self, query, mode, *, entity_ids=(), intent="search", **kwargs):
+        from app.services.retrieval import RetrievalOutcome
+
+        self.calls.append((mode, query, tuple(entity_ids)))
+        status = self.statuses.get((mode, query))
+        return RetrievalOutcome(self.results.get((mode, query), []), mode, status)

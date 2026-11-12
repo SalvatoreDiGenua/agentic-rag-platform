@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from app.database import conversation  # noqa: F401
+from app.knowledge_graph.repository import GraphRepository
 from app.repositories.document.postgres import PostgresDocumentRepository
 
 
@@ -64,3 +65,14 @@ def test_administrative_repository_can_list_all_documents():
     session.execute.return_value.mappings.return_value.all.return_value = []
     PostgresDocumentRepository(session).list_documents()
     assert "documents.collection_id =" not in sql(session.execute.call_args.args[0])
+
+
+def test_graph_snapshot_filters_collection_before_candidate_enumeration(monkeypatch):
+    session = MagicMock()
+    session.scalar.return_value = None
+    session.scalars.return_value = []
+    monkeypatch.setattr(GraphRepository, "_ontology", lambda _: ("1", None))
+    repository = GraphRepository(session, collection_id=uuid4(), scoped=True)
+    repository.load_corpus(max_bytes=1000)
+    assert "documents.collection_id =" in sql(session.scalar.call_args.args[0])
+    assert "documents.collection_id =" in sql(session.scalars.call_args.args[0])

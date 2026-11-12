@@ -210,6 +210,29 @@ ancora indicizzato. [Architettura e benchmark GraphRAG](../docs/GRAPH_RAG_ARCHIT
 
 ## Agenti e citazioni
 
+La comprensione semantica delle domande è opt-in: `QUERY_UNDERSTANDING_ENABLED`
+ha default `false`. Per provarla abilita `QUERY_UNDERSTANDING_ENABLED=true`
+nell'ambiente di uno stack di valutazione dedicato e ricrea il backend.
+Il rollback consiste nel ripristinare `false` e ricreare il backend; RDF e
+conversazioni esistenti non richiedono migrazioni o reindicizzazione.
+Il planner usa lo stesso modello configurato per la chat con reasoning `low`
+locale al ruolo, senza cambiare l'impostazione principale: al massimo una
+chiamata separata per turno, timeout 8 secondi, zero retry del provider e
+768 token di output. Restano due tentativi logici di ricerca e il limite
+LangChain di 12 chiamate nel ciclo principale. In modalità `graph` non
+si usano embedding, ricerca vettoriale o ricerca testuale nell'intero documento.
+
+Il dataset `benchmarks/query_understanding.json` contiene domande IT/EN e
+varianti AI/IA con fonti reali già presenti; non caricare PDF sintetici e non
+reindicizzare per questa prova. La definizione annotata è sulla pagina PDF
+fisica 3 (pagina stampata 2), distinta dall'introduzione sulla pagina fisica 2.
+Nello snapshot ispezionato la pagina 3 manca di evidenze a grafo: una risposta
+limitata è un esito sicuro, non un recupero completo della definizione.
+Le metriche `answer_citation_recall` e `answer_evidence_complete` usano le
+citazioni effettive dello stream e restano separate da precision/recall del
+`/retrieval` grezzo. Per protocollo, limiti e gate di rilascio consulta il
+[benchmark di comprensione delle domande](../docs/GRAPH_RAG_ARCHITECTURE.md#comprensione-delle-domande-e-rollout).
+
 - **LangGraph**, predefinito, usa un grafo esplicito per instradare la domanda.
   Per le domande sui documenti il grafo ricerca, valuta la pertinenza, integra
   evidenze dalle pagine quando necessario, genera una bozza e verifica il

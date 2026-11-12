@@ -12,6 +12,7 @@ from app.models.ontology import OntologySchema
 from benchmarks import graph_rag
 from benchmarks.graph_rag import (
     Dataset,
+    Question,
     Reference,
     retrieval_metrics,
     run,
@@ -34,6 +35,190 @@ def test_metrics_count_each_reference_once_and_handle_empty_gold():
         1 / 2,
     )
     assert retrieval_metrics([], [], 3) == (0, None)
+
+
+def _definition_question():
+    return Question(
+        id="definition-it-acronym",
+        category="factual",
+        query="Che cosa si intende per sistema AI?",
+        reference_answer="Un sistema automatizzato che inferisce come generare output.",
+        required_phrases=["sistema automatizzato", "inferisce"],
+        evidence=[
+            Reference(
+                document="definition.pdf",
+                page=4,
+                quote="Un sistema automatizzato che inferisce come generare output.",
+            )
+        ],
+    )
+
+
+@pytest.mark.parametrize("page, recall, complete", [(2, 0.0, False), (4, 1.0, True)])
+def test_agent_definition_metrics_reject_intro_only_citation(page, recall, complete):
+    question = _definition_question()
+
+    def dispatch(request):
+        if request.url.path == "/conversations":
+            return httpx.Response(200, json={"id": "definition"})
+        if request.method == "DELETE":
+            return httpx.Response(200)
+        events = [
+            {"type": "content", "delta": question.reference_answer},
+            {
+                "type": "citations",
+                "references": [
+                    {
+                        "filename": "definition.pdf",
+                        "page_number": page,
+                        "text_quote": question.evidence[0].quote,
+                    }
+                ],
+            },
+            {"type": "done"},
+        ]
+        return httpx.Response(200, content="\n".join(map(json.dumps, events)))
+
+    with httpx.Client(
+        transport=httpx.MockTransport(dispatch), base_url="https://test.invalid"
+    ) as client:
+        answer = graph_rag._answer(client, question, (None, None))
+    assert answer["answer_citation_recall"] == recall
+    assert answer["answer_evidence_complete"] is complete
+
+
+def test_answer_reference_metrics_count_unique_expected_and_unknown_no_gold():
+    first = Reference(document="definition.pdf", page=4, quote="full definition")
+    second = Reference(document="definition.pdf", page=5, quote="explanation")
+    assert graph_rag.answer_reference_metrics([first, first], [first, second]) == (
+        0.5,
+        False,
+    )
+    assert graph_rag.answer_reference_metrics([], [first]) == (0.0, False)
+    intro_on_gold_page = Reference(document="definition.pdf", page=4, quote="intro")
+    assert graph_rag.answer_reference_metrics([intro_on_gold_page], [first]) == (
+        0.0,
+        False,
+    )
+    assert graph_rag.answer_reference_metrics([first], []) == (None, None)
+
+
+@pytest.mark.parametrize("with_usage", [False, True])
+def test_agent_query_evaluation_does_not_claim_raw_endpoint_recall_improved(with_usage):
+    question = _definition_question()
+    dataset = Dataset(corpus="real", questions=[question])
+    collection_id = uuid4()
+    mode = "vector"
+
+    def dispatch(request):
+        nonlocal mode
+        route = request.url.path
+        if route == f"/collections/{collection_id}":
+            return httpx.Response(200, json={"active_ontology_id": None})
+        if route == "/agent-settings":
+            if request.method == "PUT":
+                payload = json.loads(request.content)
+                assert set(payload) == {"retrieval_mode"}
+                mode = payload["retrieval_mode"]
+            return httpx.Response(200, json={"retrieval_mode": mode})
+        if route == "/retrieval":
+            return httpx.Response(
+                200,
+                json={
+                    "chunks": [],
+                    "retrieval_mode": mode,
+                    "effective_mode": mode,
+                    "graph_status": "ready",
+                    "processing_time_ms": 1,
+                },
+            )
+        if route == "/conversations":
+            return httpx.Response(200, json={"id": "rewritten"})
+        if request.method == "DELETE":
+            return httpx.Response(200)
+        steps = [
+            {"call_id": "search-1", "status": "running", "result": None},
+            {
+                "call_id": "search-1",
+                "status": "success",
+                "result": "Retrieval: graph → graph\nQuery: sistema IA",
+            },
+            {
+                "call_id": "search-1",
+                "status": "success",
+                "result": "Retrieval: graph → graph\nQuery: sistema IA",
+            },
+            {"call_id": "search-2", "status": "error", "result": "timeout"},
+            {"call_id": "search-3", "status": "running", "result": None},
+        ]
+        events = [
+            {
+                "type": "tool_activity",
+                "step": {
+                    "name": "search_knowledge_base",
+                    "arguments": '{"query":"sistema IA"}',
+                    **step,
+                },
+            }
+            for step in steps
+        ]
+        events += [
+            {"type": "content", "delta": question.reference_answer},
+            {
+                "type": "citations",
+                "references": [
+                    {
+                        "filename": "definition.pdf",
+                        "page_number": 4,
+                        "text_quote": question.evidence[0].quote,
+                    }
+                ],
+            },
+            {
+                "type": "done",
+                "agent_type": "langgraph",
+                **(
+                    {
+                        "token_usage": {
+                            "same-chat-and-planner-model": {
+                                "input_tokens": 120,
+                                "output_tokens": 30,
+                            }
+                        }
+                    }
+                    if with_usage
+                    else {}
+                ),
+            },
+        ]
+        return httpx.Response(200, content="\n".join(map(json.dumps, events)))
+
+    with httpx.Client(
+        transport=httpx.MockTransport(dispatch), base_url="https://test.invalid"
+    ) as client:
+        (row,) = run(
+            client,
+            dataset,
+            2,
+            True,
+            collection_id=collection_id,
+            regimes=["graph-generic"],
+        )
+    assert row["recall_at_k"] == 0.0
+    assert row["evidence_complete"] is False
+    assert row["retrieval_metric_scope"] == "raw_retrieval"
+    assert row["answer_citation_recall"] == 1.0
+    assert row["answer_evidence_complete"] is True
+    assert row["answer_search_tool_count"] == 2
+    assert row["answer_effective_modes"] == ["graph"]
+    assert len(row["answer_retrieval_traces"]) == 2
+    assert row["answer_agent_type"] == "langgraph"
+    assert row["answer_input_tokens"] == (120 if with_usage else None)
+    assert row["answer_output_tokens"] == (30 if with_usage else None)
+    assert row["answer_token_scope"] == "total_including_planner"
+    assert row["planner_input_tokens"] is None
+    assert row["planner_output_tokens"] is None
+    assert mode == "vector"
 
 
 def test_benchmark_uses_same_query_in_each_mode_and_keeps_effective_mode():
@@ -230,12 +415,16 @@ def test_domain_regime_refuses_unexpected_active_version_before_retrieval():
     assert requests == [f"/collections/{collection_id}"]
 
 
-def test_answer_conversation_creation_stream_and_cleanup_keep_collection_scope():
+@pytest.mark.parametrize("no_gold", [False, True])
+def test_answer_conversation_creation_stream_and_cleanup_keep_collection_scope(no_gold):
     collection_id = uuid4()
     dataset = Dataset.model_validate_json(
         (Path(__file__).parents[1] / "benchmarks" / "synthetic.json").read_bytes()
     )
     calls = []
+    question = dataset.questions[0].model_copy(
+        update={"evidence": []} if no_gold else {}
+    )
 
     def dispatch(request):
         assert request.url.params["collection_id"] == str(collection_id)
@@ -254,9 +443,12 @@ def test_answer_conversation_creation_stream_and_cleanup_keep_collection_scope()
         transport=httpx.MockTransport(dispatch), base_url="https://test.invalid"
     ) as client:
         answer = graph_rag._answer(
-            client, dataset.questions[0], (None, None), collection_id=collection_id
+            client, question, (None, None), collection_id=collection_id
         )
     assert answer["answer"] == "Ceramic Coating"
+    assert answer["answer_citation_recall"] == (None if no_gold else 0.0)
+    assert answer["answer_evidence_complete"] is (None if no_gold else False)
+    assert answer["citation_accuracy"] is None
     assert calls == [
         ("POST", "/conversations"),
         ("POST", "/conversations/chat/messages/stream"),

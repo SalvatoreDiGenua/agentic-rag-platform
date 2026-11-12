@@ -1,10 +1,11 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.models.agent_runtime import AgentRuntime
 from app.models.conversation import ConversationMessage
+from app.models.query_understanding import QueryInterpretation, QueryVariant
 from app.services.conversation import ConversationService
 from tests.helpers import ScriptedChatModel, make_chunk, make_context, tool_call_message
 
@@ -15,7 +16,7 @@ class FakeConversationRepository:
 
     def add_message(self, conversation_id, message):
         saved = message.model_copy(
-            update={"id": uuid4(), "created_at": datetime.now(timezone.utc)}
+            update={"id": uuid4(), "created_at": datetime.now(UTC)}
         )
         self.messages.append(saved)
         return saved
@@ -41,8 +42,43 @@ def _message(role, content, conversation_id):
         role=role,
         content=content,
         resources=[],
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
+
+
+def test_start_turn_binds_original_conversation_and_last_four_prior_messages():
+    conversation_id = uuid4()
+    history = [
+        _message("user" if n % 2 == 0 else "assistant", str(n), conversation_id)
+        for n in range(6)
+    ]
+    context = make_context()
+    service = ConversationService(
+        FakeConversationRepository(history), AgentRuntime(FakeAgent([]), context)
+    )
+    service._start_turn(conversation_id, "riprova")
+    assert context.conversation_id == conversation_id
+    assert context.original_question == "riprova"
+    assert [message.text for message in context.prior_messages] == ["2", "3", "4", "5"]
+
+
+def test_ambiguous_search_persists_clarification_without_insufficiency():
+    context = make_context()
+    context.search_attempted = True
+    context.policy_stop_reason = "ambiguous"
+    context.interpretation = QueryInterpretation(
+        standalone_question="Quale?",
+        primary=QueryVariant(query="query"),
+        clarification_question="Quale intendi?",
+    )
+    service = ConversationService(
+        FakeConversationRepository(),
+        AgentRuntime(FakeAgent([AIMessage("altro")]), context),
+    )
+    _, response = service.add_message_with_agent(uuid4(), "Quale?")
+    assert response.content == "Quale intendi?"
+    assert response.verification_status == "not_required"
+    assert response.resources == []
 
 
 def test_tool_activity_is_yielded_before_completion_and_saved_with_the_answer():

@@ -1,6 +1,7 @@
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -34,6 +35,7 @@ class RetrievalOutcome:
     effective_mode: RetrievalMode
     graph_status: str | None = None
     channels: dict[UUID, list[RetrievalChannel]] = field(default_factory=dict)
+    matched_entity_ids: tuple[str, ...] = ()
 
 
 def _fuse(vector: DocumentRetrievedChunks, graph: DocumentRetrievedChunks, top_k: int):
@@ -90,40 +92,80 @@ class RetrievalService:
         top_k: int = 10,
         score_threshold: float = 0.5,
         rerank: bool = False,
+        entity_ids: Sequence[str] = (),
+        intent: Literal["search", "definition"] = "search",
     ) -> RetrievalOutcome:
         options = RetrievalOptions(
             top_k=top_k, score_threshold=score_threshold, rerank=rerank
         )
         graph: DocumentRetrievedChunks = []
         status = None
+        matched: tuple[str, ...] = ()
         if mode != RetrievalMode.VECTOR:
-            graph, status = (
-                self.graph_retrieval.retrieve(query, options.top_k)
-                if self.graph_retrieval is not None
-                else ([], "graph_unavailable")
-            )
+            retrieval = self.graph_retrieval
+            if retrieval is None:
+                status = "graph_unavailable"
+            elif callable(getattr(type(retrieval), "retrieve_detailed", None)):
+                detailed = retrieval.retrieve_detailed(
+                    query, options.top_k, entity_ids=entity_ids, intent=intent
+                )
+                graph, status, matched = (
+                    detailed.chunks,
+                    detailed.status,
+                    detailed.matched_entity_ids,
+                )
+            elif callable(getattr(retrieval, "retrieve", None)):
+                graph, status = retrieval.retrieve(query, options.top_k)
+            else:
+                status = "graph_unavailable"
         if mode == RetrievalMode.GRAPH:
             return RetrievalOutcome(
-                graph, mode, status, {chunk.chunk_id: ["graph"] for chunk in graph}
+                graph,
+                mode,
+                status,
+                {chunk.chunk_id: ["graph"] for chunk in graph},
+                matched,
             )
         vector = self.retrieve(
             query, options.top_k, options.score_threshold, options.rerank
         )
         if mode == RetrievalMode.HYBRID and graph and vector:
-            return _fuse(vector, graph, options.top_k)
+            outcome = _fuse(vector, graph, options.top_k)
+            outcome.matched_entity_ids = matched
+            return outcome
         if mode == RetrievalMode.HYBRID and graph:
             return RetrievalOutcome(
                 graph,
                 RetrievalMode.GRAPH,
                 "no_vector_evidence",
                 {chunk.chunk_id: ["graph"] for chunk in graph},
+                matched,
             )
         return RetrievalOutcome(
             vector,
             RetrievalMode.VECTOR,
             status,
             {chunk.chunk_id: ["vector"] for chunk in vector},
+            matched,
         )
+
+    def graph_candidates(self, query: str):
+        graph = self.graph_retrieval
+        if graph is None or not callable(
+            getattr(type(graph), "candidate_entities", None)
+        ):
+            return []
+        return graph.candidate_entities(query)
+
+    def graph_seed_ids(
+        self, query: str, entity_ids: Sequence[str] = ()
+    ) -> tuple[str, ...]:
+        graph = self.graph_retrieval
+        if graph is None or not callable(
+            getattr(type(graph), "resolve_seed_ids", None)
+        ):
+            return ()
+        return graph.resolve_seed_ids(query, entity_ids)
 
     def retrieve(
         self,

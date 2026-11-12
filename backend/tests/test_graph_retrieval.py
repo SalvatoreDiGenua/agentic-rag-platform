@@ -1,8 +1,14 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+import pytest
+from rdflib import RDFS, Literal, URIRef
 from sqlalchemy import create_engine
 
-from app.knowledge_graph.graph_retrieval import GraphRetrieval, search_evidence
+from app.knowledge_graph.graph_retrieval import (
+    GraphEvidence,
+    GraphRetrieval,
+    search_evidence,
+)
 from app.knowledge_graph.rdf import (
     Entity,
     Evidence,
@@ -155,3 +161,426 @@ def test_graph_recovers_documented_mentions_and_context_without_asserted_relatio
         [],
         "no_graph_evidence",
     )
+
+
+@pytest.fixture
+def scoped_graph(monkeypatch):
+    from app.knowledge_graph.repository import GraphRepository
+    from app.repositories.document.postgres import PostgresDocumentRepository
+
+    collection, other = uuid4(), uuid4()
+    chunk = make_chunk("L'IA è una tecnologia.")
+    evidence = Evidence(
+        chunk.document_id,
+        chunk.chunk_id,
+        DocumentSourceSpan(
+            page_id=chunk.page_id,
+            page_number=1,
+            start_offset=0,
+            end_offset=len(chunk.text),
+            text=chunk.text,
+        ),
+    )
+    ia = Entity("IA", aliases=("sistemi basati sull'IA",), collection_id=collection)
+    homonym = Entity("IA", collection_id=collection, identity="other")
+    foreign = Entity("foreign", collection_id=other)
+    extras = [Entity(f"Entity {i}", collection_id=collection) for i in range(70)]
+    graph = build_document_graph(
+        chunk.document_id,
+        [],
+        mentions=[(entity, evidence) for entity in [ia, homonym, *extras]],
+    )
+    graph.add((URIRef("urn:schema-only"), RDFS.label, Literal("schema only")))
+    foreign_graph = build_document_graph(
+        chunk.document_id, [], mentions=[(foreign, evidence)]
+    )
+    calls = []
+
+    def load(repo, **kwargs):
+        calls.append(repo.collection_id)
+        return foreign_graph if repo.collection_id == other else graph
+
+    monkeypatch.setattr(GraphRepository, "load_corpus", load)
+    monkeypatch.setattr(
+        PostgresDocumentRepository,
+        "get_retrieved_chunks",
+        lambda _, ids: {chunk.chunk_id: chunk} if chunk.chunk_id in ids else {},
+    )
+    monkeypatch.setattr(
+        PostgresDocumentRepository, "get_parent_chunks", lambda _, ids: {}
+    )
+
+    def make():
+        return GraphRetrieval(
+            create_engine("sqlite://"),
+            max_bytes=100_000,
+            hops=2,
+            collection_id=collection,
+            scoped=True,
+        )
+
+    return make, ia, homonym, foreign, extras, calls, chunk
+
+
+def test_candidates_are_bounded_stable_and_evidence_eligible(scoped_graph):
+    make, ia, homonym, foreign, _, _, _ = scoped_graph
+    retrieval = make()
+    candidates = retrieval.candidate_entities("SISTEMI BASATI SULL'IA: perché IA?")
+    ids = [candidate.uri for candidate in candidates]
+    assert len(ids) == 64
+    assert ids == [
+        candidate.uri
+        for candidate in retrieval.candidate_entities(
+            "SISTEMI BASATI SULL'IA: perché IA?"
+        )
+    ]
+    assert str(ia.uri) in ids and str(homonym.uri) in ids
+    assert str(foreign.uri) not in ids and "urn:schema-only" not in ids
+    assert all(
+        len(c.labels) <= 3 and all(len(label) <= 120 for label in c.labels)
+        for c in candidates
+    )
+    assert retrieval.resolve_seed_ids("tricycle") == ()
+    assert retrieval.resolve_seed_ids("magia") == ()
+
+
+def test_candidate_labels_remain_distinct_after_truncation(monkeypatch):
+    from app.knowledge_graph.repository import GraphRepository
+
+    prefix = "Long label " + "x" * 110
+    entity = Entity("IA", aliases=(prefix + " first", prefix + " second"))
+    chunk = make_chunk("IA")
+    evidence = Evidence(
+        chunk.document_id,
+        chunk.chunk_id,
+        DocumentSourceSpan(
+            page_id=chunk.page_id,
+            page_number=1,
+            start_offset=0,
+            end_offset=2,
+            text="IA",
+        ),
+    )
+    graph = build_document_graph(chunk.document_id, [], mentions=[(entity, evidence)])
+    monkeypatch.setattr(GraphRepository, "load_corpus", lambda _, **kwargs: graph)
+    retrieval = GraphRetrieval(create_engine("sqlite://"), max_bytes=100_000, hops=1)
+
+    candidate = retrieval.candidate_entities("IA")[0]
+    assert candidate.labels == ["IA", prefix[:120]]
+
+
+def test_explicit_seed_resolves_only_in_active_snapshot(scoped_graph):
+    make, ia, _, foreign, _, _, chunk = scoped_graph
+    retrieval = make()
+    result = retrieval.retrieve_detailed(
+        "artificial intelligence", 5, entity_ids=[str(ia.uri)]
+    )
+    assert result.matched_entity_ids == (str(ia.uri),)
+    assert [item.chunk_id for item in result.chunks] == [chunk.chunk_id]
+    assert (
+        retrieval.retrieve_detailed(
+            "unrelated", 5, entity_ids=[str(foreign.uri), "urn:invented"]
+        ).chunks
+        == []
+    )
+
+
+def test_explicit_and_literal_seeds_share_one_eight_seed_cap(scoped_graph):
+    make, ia, homonym, _, extras, _, _ = scoped_graph
+    retrieval = make()
+    explicit = [str(ia.uri), str(ia.uri), *(str(e.uri) for e in extras[:6])]
+    expected = (str(ia.uri), *(str(e.uri) for e in extras[:6]), str(homonym.uri))
+    assert retrieval.resolve_seed_ids("IA", explicit) == expected
+    assert (
+        retrieval.retrieve_detailed("IA", 5, entity_ids=explicit).matched_entity_ids
+        == expected
+    )
+    disjoint = [str(e.uri) for e in extras[:8]]
+    assert retrieval.resolve_seed_ids("IA", disjoint) == tuple(disjoint)
+
+
+def test_snapshot_is_loaded_once_per_request_and_new_turn_refreshes(
+    scoped_graph, monkeypatch
+):
+    from app.knowledge_graph.repository import GraphCorpusTooLarge, GraphRepository
+
+    make, _, _, _, _, calls, _ = scoped_graph
+    retrieval = make()
+    retrieval.candidate_entities("IA")
+    retrieval.retrieve_detailed("IA", 3)
+    retrieval.retrieve_detailed("IA", 3)
+    assert len(calls) == 1
+    make().candidate_entities("IA")
+    assert len(calls) == 2
+    failed = []
+
+    def fail(*args, **kwargs):
+        failed.append(1)
+        raise GraphCorpusTooLarge()
+
+    monkeypatch.setattr(GraphRepository, "load_corpus", fail)
+    broken = make()
+    assert broken.candidate_entities("IA") == []
+    assert broken.retrieve("IA", 3) == ([], "corpus_limit")
+    assert len(failed) == 1
+
+
+def _retrieval_for_graph(monkeypatch, graph, chunks, parents=()):
+    from app.knowledge_graph.repository import GraphRepository
+    from app.repositories.document.postgres import PostgresDocumentRepository
+
+    indexed = {chunk.chunk_id: chunk for chunk in chunks}
+    parent_index = {chunk.chunk_id: chunk for chunk in parents}
+    monkeypatch.setattr(GraphRepository, "load_corpus", lambda _, **kwargs: graph)
+    monkeypatch.setattr(
+        PostgresDocumentRepository,
+        "get_retrieved_chunks",
+        lambda _, ids: {key: indexed[key] for key in ids if key in indexed},
+    )
+    monkeypatch.setattr(
+        PostgresDocumentRepository,
+        "get_parent_chunks",
+        lambda _, ids: {key: parent_index[key] for key in ids if key in parent_index},
+    )
+    return GraphRetrieval(create_engine("sqlite://"), max_bytes=100_000, hops=2)
+
+
+def _documented_chunk(document_id, text, page_number, *, start=100):
+    chunk = make_chunk(text).model_copy(update={"document_id": document_id})
+    span = DocumentSourceSpan(
+        page_id=chunk.page_id,
+        page_number=page_number,
+        start_offset=start,
+        end_offset=start + len(text),
+        text=text,
+    )
+    chunk = chunk.model_copy(
+        update={"page_number": page_number, "source_spans": [span]}
+    )
+    return chunk, Evidence(document_id, chunk.chunk_id, span)
+
+
+def test_definition_outranks_intro_even_when_relations_exist(monkeypatch):
+    document_id = uuid4()
+    definition = "IA is a machine-based system that infers outputs from inputs."
+    entity = Entity("IA", description=definition)
+    intro, intro_evidence = _documented_chunk(
+        document_id,
+        "IA systems and their outputs are discussed in this introduction.",
+        2,
+    )
+    gold, gold_evidence = _documented_chunk(document_id, definition, 4)
+    relation, relation_evidence = _documented_chunk(
+        document_id, "A compiler processes programs.", 7
+    )
+    graph = build_document_graph(
+        document_id,
+        [(Fact(entity, Predicate.USES, Entity("Compiler")), relation_evidence)],
+        mentions=[(entity, intro_evidence), (entity, gold_evidence)],
+    )
+    retrieval = _retrieval_for_graph(monkeypatch, graph, [intro, gold, relation])
+
+    ordinary = retrieval.retrieve_detailed("What is IA?", 1)
+    assert [chunk.chunk_id for chunk in ordinary.chunks] == [relation.chunk_id]
+    result = retrieval.retrieve_detailed("What is IA?", 1, intent="definition")
+
+    assert [chunk.chunk_id for chunk in result.chunks] == [gold.chunk_id]
+    assert result.chunks[0].text == definition
+    assert result.chunks[0].source_spans == [gold_evidence.span]
+    assert result.chunks[0].page_number == 4
+    assert result.matched_entity_ids == (str(entity.uri),)
+
+
+def test_intro_only_graph_does_not_synthesize_definition(monkeypatch):
+    document_id = uuid4()
+    invented = "IA is a machine-based system that infers outputs from inputs."
+    entity = Entity("IA", description=invented)
+    intro, evidence = _documented_chunk(
+        document_id, "This introduction discusses IA systems.", 2
+    )
+    graph = build_document_graph(document_id, [], mentions=[(entity, evidence)])
+    retrieval = _retrieval_for_graph(monkeypatch, graph, [intro])
+
+    result = retrieval.retrieve_detailed("What is IA?", 3, intent="definition")
+
+    assert [chunk.chunk_id for chunk in result.chunks] == [intro.chunk_id]
+    assert result.chunks[0].text == "This introduction discusses IA systems."
+    assert result.chunks[0].source_spans == [evidence.span]
+    assert invented not in result.chunks[0].text
+    assert all(span.page_number != 4 for c in result.chunks for span in c.source_spans)
+
+
+@pytest.mark.parametrize("invalid", ["description", "quote", "offsets", "parent"])
+def test_definition_drops_invalid_description_or_source_span(monkeypatch, invalid):
+    document_id = uuid4()
+    definition = "IA infers outputs from inputs."
+    entity = Entity("IA", description=definition)
+    intro, intro_evidence = _documented_chunk(
+        document_id, "IA systems systems systems systems systems are introduced.", 2
+    )
+    text = "IA receives inputs." if invalid == "description" else definition
+    candidate, evidence = _documented_chunk(document_id, text, 4)
+    parents = []
+    if invalid == "quote":
+        evidence = Evidence(
+            document_id,
+            candidate.chunk_id,
+            evidence.span.model_copy(update={"end_offset": 102, "text": "IA"}),
+        )
+    if invalid == "offsets":
+        evidence = Evidence(
+            document_id,
+            candidate.chunk_id,
+            evidence.span.model_copy(
+                update={"start_offset": 101, "end_offset": 101 + len(text)}
+            ),
+        )
+    if invalid == "parent":
+        parent = candidate.model_copy(
+            update={"chunk_id": uuid4(), "text": "Unrelated incompatible parent text."}
+        )
+        candidate = candidate.model_copy(update={"parent_id": parent.chunk_id})
+        parents = [parent]
+        assert not GraphEvidence(
+            document_id, candidate.chunk_id, evidence.span
+        ).supports(parent)
+    graph = build_document_graph(
+        document_id, [], mentions=[(entity, intro_evidence), (entity, evidence)]
+    )
+    retrieval = _retrieval_for_graph(
+        monkeypatch, graph, [intro, candidate], parents=parents
+    )
+
+    result = retrieval.retrieve_detailed("Define IA systems", 1, intent="definition")
+
+    expected = candidate if invalid == "parent" else intro
+    assert [chunk.chunk_id for chunk in result.chunks] == [expected.chunk_id]
+    assert result.chunks[0].source_spans == expected.source_spans
+    if invalid == "offsets":
+        assert not GraphEvidence(
+            document_id, candidate.chunk_id, evidence.span
+        ).supports(candidate)
+
+
+def test_definition_promotes_parent_with_normalized_text_and_preserves_raw_span(
+    monkeypatch,
+):
+    document_id = uuid4()
+    raw = "IA is a machine-based\n  system that infers outputs."
+    entity = Entity("IA", description=raw)
+    leaf, evidence = _documented_chunk(document_id, raw, 4)
+    leaf = leaf.model_copy(
+        update={"text": "IA is a machine-based system that infers outputs."}
+    )
+    parent = leaf.model_copy(
+        update={
+            "chunk_id": uuid4(),
+            "text": "Definitions. IA is a machine-based system that infers outputs.",
+        }
+    )
+    leaf = leaf.model_copy(update={"parent_id": parent.chunk_id})
+    graph = build_document_graph(document_id, [], mentions=[(entity, evidence)])
+    retrieval = _retrieval_for_graph(monkeypatch, graph, [leaf], [parent])
+
+    result = retrieval.retrieve_detailed("What is IA?", 1, intent="definition")
+
+    assert [chunk.chunk_id for chunk in result.chunks] == [parent.chunk_id]
+    assert result.chunks[0].source_spans == [evidence.span]
+    assert GraphEvidence(document_id, leaf.chunk_id, evidence.span).supports(parent)
+
+
+def test_definition_ranks_capped_overlap_then_page_and_chunk_uuid(monkeypatch):
+    document_id = uuid4()
+    entity = Entity("IA")
+    chunks, mentions = [], []
+    for number, page, text in [
+        (4, 1, "IA systems systems systems systems."),
+        (3, 4, "IA systems systems systems systems systems systems."),
+        (2, 2, "IA systems systems systems systems systems."),
+        (1, 2, "IA systems systems systems systems systems."),
+    ]:
+        chunk, evidence = _documented_chunk(document_id, text, page)
+        span = evidence.span.model_copy(update={"page_id": UUID(int=5 - number)})
+        chunk = chunk.model_copy(
+            update={
+                "chunk_id": UUID(int=number),
+                "page_id": span.page_id,
+                "source_spans": [span],
+            }
+        )
+        evidence = Evidence(document_id, chunk.chunk_id, span)
+        chunks.append(chunk)
+        mentions.append((entity, evidence))
+    graph = build_document_graph(document_id, [], mentions=mentions)
+    retrieval = _retrieval_for_graph(monkeypatch, graph, chunks)
+
+    result = retrieval.retrieve_detailed("Define IA systems", 4, intent="definition")
+
+    assert [chunk.chunk_id for chunk in result.chunks] == [
+        UUID(int=1),
+        UUID(int=2),
+        UUID(int=3),
+        UUID(int=4),
+    ]
+
+
+def test_definition_merges_explicit_seed_mentions_without_term_fanout(monkeypatch):
+    document_id = uuid4()
+    entity = Entity("IA", description="IA infers outputs.")
+    gold, evidence = _documented_chunk(document_id, "IA infers outputs.", 4)
+    distractor, other_evidence = _documented_chunk(
+        document_id, "Systems systems systems are discussed here.", 1
+    )
+    graph = build_document_graph(
+        document_id,
+        [],
+        mentions=[(entity, evidence), (Entity("Systems overview"), other_evidence)],
+    )
+    retrieval = _retrieval_for_graph(monkeypatch, graph, [gold, distractor])
+
+    result = retrieval.retrieve_detailed(
+        "Define systems", 3, entity_ids=[str(entity.uri)], intent="definition"
+    )
+
+    assert [chunk.chunk_id for chunk in result.chunks] == [gold.chunk_id]
+
+
+def test_definition_keeps_defining_quote_when_chunk_also_has_relation_evidence(
+    monkeypatch,
+):
+    document_id = uuid4()
+    description = "IA infers outputs."
+    entity = Entity("IA", description=description)
+    prefix = "IA uses a compiler. "
+    gold, full = _documented_chunk(document_id, prefix + description, 4)
+    relation = Evidence(
+        document_id,
+        gold.chunk_id,
+        full.span.model_copy(
+            update={"text": prefix.rstrip(), "end_offset": 100 + len(prefix.rstrip())}
+        ),
+    )
+    defining = Evidence(
+        document_id,
+        gold.chunk_id,
+        full.span.model_copy(
+            update={"text": description, "start_offset": 100 + len(prefix)}
+        ),
+    )
+    intro, intro_evidence = _documented_chunk(
+        document_id, "IA systems systems systems are introduced.", 2
+    )
+    graph = build_document_graph(
+        document_id,
+        [(Fact(entity, Predicate.USES, Entity("Compiler")), relation)],
+        mentions=[(entity, relation), (entity, defining), (entity, intro_evidence)],
+    )
+    retrieval = _retrieval_for_graph(monkeypatch, graph, [intro, gold])
+
+    result = retrieval.retrieve_detailed("Define IA systems", 5, intent="definition")
+
+    assert [chunk.chunk_id for chunk in result.chunks] == [
+        gold.chunk_id,
+        intro.chunk_id,
+    ]
+    assert result.chunks[0].source_spans == [full.span]

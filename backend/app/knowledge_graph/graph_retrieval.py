@@ -3,11 +3,15 @@
 import logging
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
-from itertools import islice
+from difflib import SequenceMatcher
+from itertools import chain, islice
+from threading import Lock
+from typing import Literal
 from uuid import UUID
 
-from rdflib import RDF, RDFS, Graph
+from rdflib import RDF, RDFS, Graph, URIRef
 from rdflib.plugins.sparql import prepareQuery
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
@@ -18,6 +22,7 @@ from ..models.document import (
     DocumentRetrievedChunks,
     DocumentSourceSpan,
 )
+from ..models.query_understanding import EntityCandidate
 from ..repositories.document.postgres import PostgresDocumentRepository
 from ..services.document_structure import normalize_text
 from .rdf import KG, infer, normalize_name
@@ -77,7 +82,7 @@ def _linked_entities(graph: Graph, question: str):
 
 
 def search_evidence(
-    graph: Graph, question: str, *, hops: int = 2
+    graph: Graph, question: str, *, hops: int = 2, seed_ids: Sequence[str] | None = None
 ) -> list["GraphEvidence"]:
     """Rank asserted edges near linked entities, then resolve their provenance."""
     if hops not in (1, 2):
@@ -93,7 +98,11 @@ def search_evidence(
         for label in graph.objects(predicate, RDFS.label):
             if set(_mention_terms(str(label))).intersection(_mention_terms(question)):
                 hints.add(predicate)
-    frontier = _linked_entities(graph, question)
+    frontier = (
+        _linked_entities(graph, question)
+        if seed_ids is None
+        else [URIRef(value) for value in seed_ids]
+    )
     seeds = set(frontier)
     seen = set(seeds)
     ranked = {}
@@ -178,6 +187,8 @@ class GraphEvidence:
             return False
         if not chunk.source_spans:
             return self.span.page_id == chunk.page_id and self.span.text in chunk.text
+        if normalize_text(self.span.text) not in normalize_text(chunk.text):
+            return False
         return any(
             span.page_id == self.span.page_id
             and span.page_number == self.span.page_number
@@ -229,8 +240,18 @@ def _supported_chunks(
 
 
 def _mention_context(
-    repository: PostgresDocumentRepository, hits: list[GraphEvidence], query: str
+    repository: PostgresDocumentRepository,
+    hits: list[GraphEvidence],
+    query: str,
+    *,
+    descriptions: Sequence[str] | None = None,
 ) -> DocumentRetrievedChunks:
+    def defining(hit: GraphEvidence) -> bool:
+        return any(description in hit.span.text for description in descriptions or ())
+
+    if descriptions is not None:
+        # Keep a defining quote when the same chunk also supports a relation/intro.
+        hits = sorted(hits, key=lambda hit: not defining(hit))
     supported = _supported_chunks(repository, hits)
     parents = repository.get_parent_chunks(
         list(
@@ -243,17 +264,35 @@ def _mention_context(
     )
     candidates = {}
     for chunk, evidence in supported.values():
+        has_definition = bool(chunk.source_spans) and defining(evidence)
         parent = parents.get(chunk.parent_id) if chunk.parent_id is not None else None
         if parent is not None and evidence.supports(parent):
             chunk = parent
-        candidates.setdefault(chunk.chunk_id, chunk)
+        previous = candidates.get(chunk.chunk_id)
+        if previous is None or has_definition:
+            candidates[chunk.chunk_id] = (chunk, evidence, has_definition)
     terms = set(_mention_terms(query[:4000]))
 
-    def rank(chunk: DocumentRetrievedChunk) -> int:
+    def rank(candidate):
+        chunk, evidence, has_definition = candidate
         counts = Counter(_mention_terms(chunk.text))
-        return -sum(min(counts[term], 5) for term in terms)
+        overlap = -sum(min(counts[term], 5) for term in terms)
+        if descriptions is None:
+            return (overlap,)
+        page = chunk.page_number or min(
+            (span.page_number for span in chunk.source_spans),
+            default=evidence.span.page_number,
+        )
+        return (not has_definition, overlap, page, str(chunk.chunk_id))
 
-    return sorted(candidates.values(), key=rank)
+    return [chunk for chunk, _, _ in sorted(candidates.values(), key=rank)]
+
+
+@dataclass
+class GraphRetrievalResult:
+    chunks: DocumentRetrievedChunks
+    status: str | None
+    matched_entity_ids: tuple[str, ...] = ()
 
 
 class GraphRetrieval:
@@ -271,40 +310,186 @@ class GraphRetrieval:
         self.hops = hops
         self.collection_id = collection_id
         self.scoped = scoped
+        self._snapshot_lock = Lock()
+        self._snapshot_loaded = False
+        self._graph: Graph | None = None
+        self._snapshot_status: str | None = None
+
+    def _snapshot(self) -> tuple[Graph | None, str | None]:
+        with self._snapshot_lock:
+            if not self._snapshot_loaded:
+                try:
+                    with Session(self.engine) as session:
+                        self._graph = GraphRepository(
+                            session,
+                            collection_id=self.collection_id,
+                            scoped=self.scoped,
+                        ).load_corpus(max_bytes=self.max_bytes)
+                    if not self._graph:
+                        self._snapshot_status = "not_indexed"
+                except GraphCorpusTooLarge:
+                    self._snapshot_status = "corpus_limit"
+                except GraphScopeUnavailable as exc:
+                    self._snapshot_status = str(exc)
+                except SQLAlchemyError as exc:
+                    logger.warning(
+                        "Graph retrieval unavailable error=%s", type(exc).__name__
+                    )
+                    self._snapshot_status = "graph_unavailable"
+                self._snapshot_loaded = True
+            return self._graph, self._snapshot_status
+
+    @staticmethod
+    def _eligible_labels(graph: Graph) -> dict[str, list[str]]:
+        labels: dict[str, list[str]] = {}
+        for entity, label in graph.subject_objects(RDFS.label):
+            if (
+                (entity, KG.hasEvidence, None) in graph
+                or (None, RDF.subject, entity) in graph
+                or (None, RDF.object, entity) in graph
+            ):
+                value = str(label).strip()
+                if value:
+                    labels.setdefault(str(entity), []).append(value)
+        return labels
+
+    def candidate_entities(
+        self, query: str, *, limit: int = 64
+    ) -> list[EntityCandidate]:
+        graph, _ = self._snapshot()
+        if not graph:
+            return []
+        question = normalize_name(query[:4000])
+        query_tokens = set(re.findall(r"\w+", question))
+        long_tokens = {token for token in query_tokens if len(token) >= 5}
+        candidates = []
+        for uri, values in self._eligible_labels(graph).items():
+            ordered = sorted(values, key=lambda value: (normalize_name(value), value))
+            unique = {}
+            for value in ordered:
+                emitted = value[:120].strip()
+                unique.setdefault(normalize_name(emitted), emitted)
+            labels = list(unique.values())[:3]
+            normalized = [normalize_name(value) for value in ordered]
+            boundary = any(
+                re.search(rf"(?<!\w){re.escape(label)}(?!\w)", question)
+                for label in normalized
+            )
+            tokens = {
+                token
+                for label in normalized
+                for token in re.findall(r"\w+", label)
+                if len(token) >= 5
+            }
+            overlap = len(tokens & long_tokens)
+            ratio = max(
+                (
+                    SequenceMatcher(None, left, right, autojunk=False).ratio()
+                    for left in long_tokens
+                    for right in tokens
+                ),
+                default=0.0,
+            )
+            ratio = ratio if ratio >= 0.85 else 0.0
+            short = any(2 <= len(label) <= 4 for label in normalized)
+            candidates.append(
+                (
+                    (not boundary, -overlap, -ratio, not short, uri),
+                    EntityCandidate(uri=uri, labels=labels),
+                )
+            )
+        candidates.sort(key=lambda item: item[0])
+        return [candidate for _, candidate in candidates[: max(0, min(limit, 64))]]
+
+    def resolve_seed_ids(
+        self, query: str, entity_ids: Sequence[str] = ()
+    ) -> tuple[str, ...]:
+        graph, _ = self._snapshot()
+        if not graph:
+            return ()
+        eligible = self._eligible_labels(graph)
+        explicit = (value for value in entity_ids if value in eligible)
+        literal = (
+            str(entity)
+            for entity in _linked_entities(graph, normalize_name(query[:4000]))
+        )
+        return tuple(islice(dict.fromkeys((*explicit, *literal)), 8))
 
     def retrieve(
         self, query: str, top_k: int
     ) -> tuple[DocumentRetrievedChunks, str | None]:
+        result = self.retrieve_detailed(query, top_k)
+        return result.chunks, result.status
+
+    def retrieve_detailed(
+        self,
+        query: str,
+        top_k: int,
+        *,
+        entity_ids: Sequence[str] = (),
+        intent: Literal["search", "definition"] = "search",
+    ) -> GraphRetrievalResult:
+        graph, status = self._snapshot()
+        if not graph:
+            return GraphRetrievalResult([], status)
+        seeds = self.resolve_seed_ids(query, entity_ids)
         try:
-            with Session(self.engine) as session:
-                graph = GraphRepository(
-                    session, collection_id=self.collection_id, scoped=self.scoped
-                ).load_corpus(max_bytes=self.max_bytes)
-            if not graph:
-                return [], "not_indexed"
-            hits = search_evidence(graph, query, hops=self.hops)
+            hits = search_evidence(graph, query, hops=self.hops, seed_ids=seeds)
             with Session(self.engine) as session:
                 repository = PostgresDocumentRepository(
                     session, collection_id=self.collection_id, scoped=self.scoped
                 )
-                results = [
-                    chunk for chunk, _ in _supported_chunks(repository, hits).values()
-                ]
+                descriptions = None
+                if intent == "definition":
+                    descriptions = tuple(
+                        str(description)
+                        for seed in seeds
+                        for description in graph.objects(URIRef(seed), RDFS.comment)
+                        if str(description).strip()
+                    )
+                    # Direct seeds and traversed assertions share the source budget.
+                    seed_hits = _sources(graph, [URIRef(seed) for seed in seeds])
+                    merged = list(islice(chain(seed_hits, hits), 200))
+                    results = _mention_context(
+                        repository, merged, query, descriptions=descriptions
+                    )
+                else:
+                    results = [
+                        chunk
+                        for chunk, _ in _supported_chunks(repository, hits).values()
+                    ]
                 status = None
                 if not results:
+                    mention_hits = _search_mentions(graph, query)
+                    if intent == "search":
+                        seed_hits = list(
+                            islice(
+                                _sources(graph, [URIRef(seed) for seed in seeds]), 200
+                            )
+                        )
+                        mention_hits = seed_hits + mention_hits
                     results = _mention_context(
-                        repository, _search_mentions(graph, query), query
+                        repository,
+                        mention_hits,
+                        query,
+                        descriptions=descriptions,
                     )
                     status = "entity_mentions" if results else "no_graph_evidence"
+                elif intent == "definition" and not hits:
+                    status = "entity_mentions"
         except GraphCorpusTooLarge:
-            return [], "corpus_limit"
+            return GraphRetrievalResult([], "corpus_limit", seeds)
         except GraphScopeUnavailable as exc:
-            return [], str(exc)
+            return GraphRetrievalResult([], str(exc), seeds)
         except SQLAlchemyError as exc:
             logger.warning("Graph retrieval unavailable error=%s", type(exc).__name__)
-            return [], "graph_unavailable"
+            return GraphRetrievalResult([], "graph_unavailable", seeds)
 
-        return [
-            chunk.model_copy(update={"score": 1.0 / rank})
-            for rank, chunk in enumerate(results[:top_k], start=1)
-        ], status
+        return GraphRetrievalResult(
+            [
+                chunk.model_copy(update={"score": 1.0 / rank})
+                for rank, chunk in enumerate(results[:top_k], start=1)
+            ],
+            status,
+            seeds,
+        )

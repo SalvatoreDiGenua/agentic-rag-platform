@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     agent_history_window: int = Field(
         default=12, validation_alias="AGENT_HISTORY_WINDOW", ge=1
     )
+    query_understanding_enabled: bool = Field(
+        default=False, validation_alias="QUERY_UNDERSTANDING_ENABLED"
+    )
     reranker_model: str | None = Field(
         default="jinaai/jina-reranker-v2-base-multilingual",
         validation_alias="RERANKER_MODEL",

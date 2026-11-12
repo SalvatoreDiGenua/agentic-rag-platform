@@ -73,7 +73,9 @@ def test_each_message_reads_both_settings_and_builds_an_isolated_context(streami
     )
     api.dependency_overrides[get_validation_service] = lambda: Mock()
     api.dependency_overrides[get_settings] = lambda: SimpleNamespace(
-        grounding_timeout_seconds=None, agent_history_window=12
+        grounding_timeout_seconds=None,
+        agent_history_window=12,
+        query_understanding_enabled=False,
     )
     path = f"/conversations/{uuid4()}/messages"
     with (

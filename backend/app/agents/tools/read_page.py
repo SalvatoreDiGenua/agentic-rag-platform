@@ -28,6 +28,11 @@ def read_page(page_id: str, runtime: ToolRuntime[KnowledgeBaseContext]) -> str:
 
 
 def read_document_page(page_id: str, context: KnowledgeBaseContext) -> str:
+    with context.grounding_lock:
+        return _read_document_page(page_id, context)
+
+
+def _read_document_page(page_id: str, context: KnowledgeBaseContext) -> str:
     if context.grounding_checks:
         return (
             "La fase di verifica è già iniziata: la lettura di nuove pagine "

@@ -1,6 +1,6 @@
 from collections.abc import Generator
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from langchain_core.callbacks import UsageMetadataCallbackHandler
@@ -53,7 +53,7 @@ class ConversationService:
             role=role,
             resources=_resources,
             tool_activity=tool_activity or [],
-            created_at=datetime.now(timezone.utc) if role == "assistant" else None,
+            created_at=datetime.now(UTC) if role == "assistant" else None,
             verification_status=verification_status,
             agent_type=agent_type,
         )
@@ -89,9 +89,7 @@ class ConversationService:
         self,
         conversation_id: UUID,
         content: str,
-    ) -> Generator[
-        AgentToolStep | tuple[ConversationMessage, ConversationMessage], None, None
-    ]:
+    ) -> Generator[AgentToolStep | tuple[ConversationMessage, ConversationMessage]]:
         user_message, messages = self._start_turn(conversation_id, content)
         steps: dict[str, AgentToolStep] = {}
         native_activity = self.agent.agent_type == AgentType.LANGGRAPH
@@ -135,7 +133,12 @@ class ConversationService:
         conversation_messages = self.repository.get_messages(
             conversation_id=conversation_id
         )
-        return user_message, self._map_messages_to_langchain(conversation_messages)
+        messages = self._map_messages_to_langchain(conversation_messages)
+        context = self.agent.context
+        context.conversation_id = conversation_id
+        context.original_question = content
+        context.prior_messages = messages[:-1][-4:]
+        return user_message, messages
 
     def _save_agent_response(
         self,
@@ -169,6 +172,12 @@ class ConversationService:
         """
         assistant_content, resources = self._extract_agent_response(messages)
         context = self.agent.context
+        if (
+            context.policy_stop_reason == "ambiguous"
+            and not context.resolve_evidence(None)[0]
+        ):
+            context.verification_status = "not_required"
+            return best_effort_document_response(context), []
         if context.search_attempted or context.retrieved or context.pages_read:
             if context.has_verified_answer and context.verified_draft:
                 # La bozza verificata va salvata senza modifiche: un testo diverso
@@ -265,9 +274,12 @@ class ConversationService:
                     ):
                         resources_map[resource_key] = resource
 
-            elif isinstance(message, AIMessage) and not message.tool_calls:
-                if not message.text.startswith("Model call limit exceeded"):
-                    assistant_content = message.text
+            elif (
+                isinstance(message, AIMessage)
+                and not message.tool_calls
+                and not message.text.startswith("Model call limit exceeded")
+            ):
+                assistant_content = message.text
 
         return assistant_content, list(resources_map.values())
 

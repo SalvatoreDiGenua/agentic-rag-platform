@@ -154,6 +154,19 @@ def _matches(candidate: Reference, reference: Reference) -> bool:
     )
 
 
+def answer_reference_metrics(
+    citations: list[Reference], expected: list[Reference]
+) -> tuple[float | None, bool | None]:
+    """Measure gold evidence coverage from answer citations, once per gold item."""
+    if not expected:
+        return None, None
+    matched = sum(
+        any(_matches(citation, reference) for citation in citations)
+        for reference in expected
+    )
+    return matched / len(expected), matched == len(expected)
+
+
 def retrieval_metrics(
     hits: list[list[Reference]], expected: list[Reference], k: int
 ) -> tuple[float, float | None]:
@@ -328,7 +341,8 @@ def _answer(
     )
     path = f"/conversations/{created['id']}"
     started = perf_counter()
-    content, citations, traces, done = [], [], [], None
+    content, citations, done = [], [], None
+    completed_searches = {}
     try:
         with client.stream(
             "POST",
@@ -348,10 +362,10 @@ def _answer(
                         citations.extend(event["references"])
                     case "tool_activity":
                         step = event["step"]
-                        if step["name"] == "search_knowledge_base" and step.get(
-                            "result"
-                        ):
-                            traces.append(step["result"].splitlines()[0])
+                        if step["name"] == "search_knowledge_base" and step[
+                            "status"
+                        ] in {"success", "error"}:
+                            completed_searches[step["call_id"]] = step
                     case "done":
                         done = event
                     case "error":
@@ -367,6 +381,19 @@ def _answer(
         Reference(document=c["filename"], page=c["page_number"], quote=c["text_quote"])
         for c in citations
     ]
+    recall, complete = answer_reference_metrics(refs, question.evidence)
+    traces = [
+        step["result"].splitlines()[0]
+        for step in completed_searches.values()
+        if step.get("result")
+    ]
+    effective_modes = list(
+        dict.fromkeys(
+            trace.split(" → ", 1)[1].split()[0]
+            for trace in traces
+            if trace.startswith("Retrieval: ") and " → " in trace
+        )
+    )
     usage = done.get("token_usage", {})
     input_tokens, output_tokens = (
         (
@@ -383,8 +410,11 @@ def _answer(
             any(_matches(cite, ref) for ref in question.evidence) for cite in refs
         )
         / len(refs)
-        if refs
+        if refs and question.evidence
         else None,
+        "answer_citation_recall": recall,
+        "answer_evidence_complete": complete,
+        "answer_citations": [reference.model_dump() for reference in refs],
         "answer_phrase_match": all(
             _normalized(phrase) in _normalized(answer)
             for phrase in question.required_phrases
@@ -392,8 +422,14 @@ def _answer(
         and (bool(refs) if question.evidence else not refs),
         "verification_status": done.get("verification_status"),
         "answer_retrieval_traces": traces,
+        "answer_search_tool_count": len(completed_searches),
+        "answer_effective_modes": effective_modes,
+        "answer_agent_type": done.get("agent_type"),
         "answer_input_tokens": input_tokens,
         "answer_output_tokens": output_tokens,
+        "answer_token_scope": "total_including_planner",
+        "planner_input_tokens": None,
+        "planner_output_tokens": None,
         "answer_estimated_cost": _estimate_cost((input_tokens, output_tokens), rates),
     }
 
@@ -491,6 +527,7 @@ def run(
                     "active_ontology_id": active_id,
                     "effective_mode": retrieved["effective_mode"],
                     "graph_status": retrieved["graph_status"],
+                    "retrieval_metric_scope": "raw_retrieval",
                     "precision_at_k": precision,
                     "recall_at_k": recall,
                     "evidence_complete": recall == 1.0 if recall is not None else None,

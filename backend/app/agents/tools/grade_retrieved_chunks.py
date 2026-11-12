@@ -75,6 +75,15 @@ def grade_retrieved_chunks(
 def grade_retrieval(
     question: str, context: KnowledgeBaseContext, chunk_ids: list[str] | None = None
 ) -> str:
+    with context.grounding_lock:
+        return _grade_retrieval(question, context, chunk_ids)
+
+
+def _grade_retrieval(
+    question: str, context: KnowledgeBaseContext, chunk_ids: list[str] | None = None
+) -> str:
+    if context.query_understanding_enabled and context.grounding_checks:
+        return "La verifica è già iniziata: non è consentita una nuova valutazione."
     chunks, invalid_ids = context.resolve(chunk_ids)
     # The model may give only a subset of IDs; always include ALL pending
     # results so it cannot skip grading unrelated relaxed-search matches.
@@ -88,8 +97,10 @@ def grade_retrieval(
         return "Nessun chunk da valutare: esegui prima search_knowledge_base." + detail
 
     try:
-        grade = context.validation_service.grade_relevance(question, chunks)
-    except Exception:
+        grade = context.validation_service.grade_relevance(
+            context.evidence_question(question), chunks
+        )
+    except Exception:  # noqa: BLE001 - grading failures must leave evidence quarantined.
         logger.exception("grade_retrieved_chunks: valutazione fallita")
         return (
             "La valutazione automatica non è disponibile in questo momento. "
