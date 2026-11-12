@@ -2,3 +2,13 @@
 .env
 .env.*
 !.env.example
+
+.env.local
+.env.*.local
+.claude-flow/
+.swarm/
+
+.claude/
+CLAUDE.md
+.agents/
+
