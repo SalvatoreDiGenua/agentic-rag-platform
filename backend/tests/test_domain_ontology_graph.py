@@ -37,6 +37,39 @@ def vocabulary(collection_id=None):
     )
 
 
+def test_provider_parsed_domain_model_uses_the_same_validation_schema():
+    vocab = vocabulary()
+    document = uuid4()
+    page = DocumentPage(document_id=document, page_number=1, text="Nimbus Press.")
+    chunk = DocumentChunk(
+        id=uuid4(), page_id=page.id, chunk_index=0, text=page.text, embedding=None
+    )
+    provider = Mock()
+
+    def structured(schema, **kwargs):
+        parsed = schema(
+            entities=[
+                {"id": "p", "name": "Nimbus Press", "kind": "Press", "quote": page.text}
+            ],
+            relations=[],
+        )
+        return Mock(
+            invoke=Mock(
+                return_value={"raw": None, "parsed": parsed, "parsing_error": None}
+            )
+        )
+
+    provider.with_structured_output.side_effect = structured
+    extractor = KnowledgeExtractor(Mock())
+    extractor.model = provider
+    scoped = extractor.for_collection(vocab.collection_id, vocab)
+    graph = scoped.extract(document, [page], [chunk])
+    assert any(graph.triples((None, RDF.type, vocab.class_uri("Press"))))
+    provider.with_structured_output.assert_called_once_with(
+        scoped.schema, method="function_calling", include_raw=True
+    )
+
+
 def extract(
     vocab,
     *,

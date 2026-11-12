@@ -223,22 +223,19 @@ class KnowledgeExtractor:
         """Make job-local configuration without mutating a shared extractor."""
         if vocabulary is not None and vocabulary.collection_id != collection_id:
             raise ValueError("Vocabulary belongs to a different collection.")
-        runnable = (
-            self.model.with_structured_output(
-                _extraction_schema(vocabulary),
-                method="function_calling",
-                include_raw=True,
-            )
-            if self.model is not None
-            else self.extractor
-        )
-        return KnowledgeExtractor(
-            runnable,
+        configured = KnowledgeExtractor(
+            self.extractor,
             max_concurrency=self.max_concurrency,
             vocabulary=vocabulary,
             collection_id=collection_id,
             slice_seconds=self.slice_seconds,
         )
+        if self.model is not None:
+            # Dynamic Pydantic classes must share identity across parsing and validation.
+            configured.extractor = self.model.with_structured_output(
+                configured.schema, method="function_calling", include_raw=True
+            )
+        return configured
 
     def _check_current(self):
         check_stop(self.stop_event)

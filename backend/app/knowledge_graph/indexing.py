@@ -297,7 +297,12 @@ def index_document(
     except GraphContinuation:
         finish(None, continuation=True)
         raise
-    except Exception:
+    except Exception as error:
+        logger.warning(
+            "Graph indexing failed document=%s error=%s",
+            document_id,
+            type(error).__name__,
+        )
         finish(None)
         raise
     if not finish(graph):
