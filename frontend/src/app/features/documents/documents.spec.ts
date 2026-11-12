@@ -82,6 +82,54 @@ describe('Durable document ingestion', () => {
     };
   }
 
+  it('pauses polling in hidden views and browser tabs, retaining jobs and refreshing on return', async () => {
+    const { fixture, component, http } = await create(undefined, [
+      job('retained'),
+    ]);
+    component.refreshJobs();
+    const pending = http.expectOne(listUrl());
+    fixture.componentRef.setInput('active', false);
+    fixture.detectChanges();
+    expect(pending.cancelled).toBe(true);
+    component.refreshJobs();
+    http.expectNone(listUrl());
+    expect(component.jobs()[0].id).toBe('retained');
+    fixture.componentRef.setInput('active', true);
+    fixture.detectChanges();
+    await vi.waitFor(() => http.expectOne(listUrl()).flush([job('retained')]));
+
+    const original = Object.getOwnPropertyDescriptor(
+      document,
+      'visibilityState',
+    );
+    try {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      fixture.detectChanges();
+      component.refreshJobs();
+      http.expectNone(listUrl());
+      expect(component.jobs()[0].id).toBe('retained');
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'visible',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      fixture.detectChanges();
+      await vi.waitFor(() =>
+        http.expectOne(listUrl()).flush([job('retained')]),
+      );
+    } finally {
+      if (original)
+        Object.defineProperty(document, 'visibilityState', original);
+      else Reflect.deleteProperty(document, 'visibilityState');
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    fixture.destroy();
+  });
+
   it('collapses completed job history, preserves native toggles and opens jobs needing attention', async () => {
     const cancelled = job('terminal', {
       status: 'cancelled' as IngestionJob['status'],

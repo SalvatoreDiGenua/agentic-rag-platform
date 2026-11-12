@@ -51,6 +51,7 @@ import { PendingChangesDialog } from './pending-changes-guard';
     ':host { display: flex; flex: 1; min-height: 0; flex-direction: column; }',
 })
 export class Collections {
+  readonly selectedTab = signal(0);
   readonly editor = viewChild(OntologyEditor);
   private readonly dialog = inject(MatDialog);
   private discardDecision: Promise<boolean> | undefined;

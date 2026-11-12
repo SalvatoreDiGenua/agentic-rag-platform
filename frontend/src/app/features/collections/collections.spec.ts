@@ -25,6 +25,7 @@ import { Documents } from '../documents/documents';
 
 @Component({ selector: 'app-documents', template: '' })
 class DocumentsStub {
+  readonly active = input(true);
   readonly collectionId = input<string>();
   readonly graphRefreshKey = input<string>();
   readonly documentsChanged = output<void>();

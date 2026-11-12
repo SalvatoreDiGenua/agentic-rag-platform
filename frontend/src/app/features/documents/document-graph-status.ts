@@ -13,6 +13,7 @@ import { createRequestLockContext, RequestLockService } from 'ngx-request-lock';
 import { firstValueFrom, Subject, Subscription } from 'rxjs';
 import { GraphIndexStatus, KnowledgeGraphService } from '../../api';
 import { SnackbarService } from '../../shared/services/snackbar';
+import { PageVisibility } from '../../core/services/page-visibility';
 
 @Component({
   selector: 'app-document-graph-status',
@@ -104,6 +105,8 @@ import { SnackbarService } from '../../shared/services/snackbar';
   `,
 })
 export class DocumentGraphStatus {
+  readonly active = input(true);
+  private readonly visibility = inject(PageVisibility);
   readonly documentId = input.required<string>();
   readonly collectionId = input<string>();
   readonly documentName = input.required<string>();
@@ -163,13 +166,19 @@ export class DocumentGraphStatus {
   );
 
   constructor() {
-    effect((cleanup) => {
-      const id = this.documentId(),
-        scope = this.collectionId();
+    effect(() => {
+      this.documentId();
+      this.collectionId();
       this.refreshKey();
       this.status.set(null);
       this.awaitingAttempt.set(false);
       this.fetchError.set(false);
+    });
+    effect((cleanup) => {
+      const id = this.documentId(),
+        scope = this.collectionId();
+      this.refreshKey();
+      if (!this.active() || !this.visibility.visible()) return;
       let request: Subscription | undefined;
       let timeout: ReturnType<typeof setTimeout> | undefined;
       const load = () => {

@@ -39,6 +39,7 @@ import {
   getApiErrorStatus,
 } from '../../core/services/api-error/api-error-message';
 import { DocumentUploadService } from '../../core/services/documents/document-upload';
+import { PageVisibility } from '../../core/services/page-visibility';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { DatePipe } from '@angular/common';
 import { DocumentGraphStatus } from './document-graph-status';
@@ -66,6 +67,8 @@ const DOCUMENT_UPLOAD_LOCK_ID = 'documents-bulk-upload';
   ],
 })
 export class Documents {
+  readonly active = input(true);
+  private readonly visibility = inject(PageVisibility);
   readonly collectionId = input<string>();
   readonly graphRefreshKey = input<string>();
   readonly documentsChanged = output<void>();
@@ -136,11 +139,15 @@ export class Documents {
   ];
 
   constructor() {
-    effect((onCleanup) => {
-      const scope = this.collectionId();
+    effect(() => {
+      this.collectionId();
       this.jobs.set([]);
       this.jobsError.set('');
       this.jobActionErrors.set({});
+    });
+    effect((onCleanup) => {
+      const scope = this.collectionId();
+      if (!this.active() || !this.visibility.visible()) return;
       const subscription = merge(timer(0, 5000), this.jobsRefresh)
         .pipe(
           exhaustMap(() => {
