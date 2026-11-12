@@ -269,6 +269,8 @@ describe('Smart Collections', () => {
       expect.objectContaining({
         data: { collectionId: collection.id, collectionName: collection.name },
         restoreFocus: true,
+        width: '1440px',
+        maxWidth: '96vw',
       }),
     );
     const options = vi

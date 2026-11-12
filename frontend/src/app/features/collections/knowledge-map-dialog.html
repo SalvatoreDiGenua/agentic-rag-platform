@@ -172,152 +172,21 @@
           class="min-w-0"
           [attr.aria-label]="'knowledgeMap.diagram' | transloco"
         >
-          <div class="gap-2 mb-3 flex flex-wrap items-center">
-            <button
-              mat-icon-button
-              type="button"
-              [disabled]="zoom() <= 0.1"
-              [attr.aria-label]="'knowledgeMap.zoomOut' | transloco"
-              (click)="zoomBy(-0.2)"
-            >
-              <mat-icon fontIcon="remove" />
-            </button>
-            <output class="min-w-12 text-sm text-center">
-              {{ zoomPercent() }}%
-            </output>
-            <button
-              mat-icon-button
-              type="button"
-              [disabled]="zoom() >= 2"
-              [attr.aria-label]="'knowledgeMap.zoomIn' | transloco"
-              (click)="zoomBy(0.2)"
-            >
-              <mat-icon fontIcon="add" />
-            </button>
-            <button mat-button type="button" (click)="fit()">
-              {{ 'knowledgeMap.fit' | transloco }}
-            </button>
-            <span class="text-sm text-muted">
-              {{
-                'knowledgeMap.counts'
-                  | transloco
-                    : {
-                        nodes: graph().nodes.length,
-                        edges: graph().edges.length,
-                      }
-              }}
-            </span>
-          </div>
-          <div
-            #viewport
-            class="graph-viewport"
-            tabindex="0"
-            role="region"
-            [attr.aria-label]="'knowledgeMap.panHint' | transloco"
-          >
-            <svg
-              [attr.width]="layout().width * zoom()"
-              [attr.height]="layout().height * zoom()"
-              [attr.viewBox]="
-                layout().minX +
-                ' ' +
-                layout().minY +
-                ' ' +
-                layout().width +
-                ' ' +
-                layout().height
-              "
-              role="group"
-              aria-labelledby="knowledge-map-svg-title knowledge-map-svg-description"
-            >
-              <title id="knowledge-map-svg-title">
-                {{ 'knowledgeMap.diagram' | transloco }}
-              </title>
-              <desc id="knowledge-map-svg-description">
-                {{ 'knowledgeMap.svgHint' | transloco }}
-              </desc>
-              <defs>
-                <marker
-                  id="knowledge-map-arrow"
-                  markerWidth="8"
-                  markerHeight="8"
-                  refX="7"
-                  refY="4"
-                  orient="auto"
-                >
-                  <path d="M 0 0 L 8 4 L 0 8 z" class="arrow" />
-                </marker>
-              </defs>
-              @for (edge of layout().edges; track edge.id) {
-                <g
-                  class="graph-edge"
-                  [class.selected]="selection()?.id === edge.id"
-                  tabindex="0"
-                  role="button"
-                  [attr.aria-label]="relationName(edge)"
-                  [attr.aria-pressed]="selection()?.id === edge.id"
-                  (click)="select('edge', edge.id)"
-                  (keydown.enter)="select('edge', edge.id)"
-                  (keydown.space)="
-                    $event.preventDefault(); select('edge', edge.id)
-                  "
-                >
-                  <title>{{ relationName(edge) }}</title>
-                  <path [attr.d]="edge.path" class="edge-hit" />
-                  <path
-                    [attr.d]="edge.path"
-                    class="edge-line"
-                    marker-end="url(#knowledge-map-arrow)"
-                  />
-                  <text
-                    aria-hidden="true"
-                    [attr.x]="edge.labelX"
-                    [attr.y]="edge.labelY"
-                    class="edge-label"
-                  >
-                    {{ edge.label }}
-                  </text>
-                </g>
-              }
-              @for (node of layout().nodes; track node.id) {
-                <g
-                  class="graph-node"
-                  [class.schema]="node.kind === 'class'"
-                  [class.concept]="node.kind === 'concept'"
-                  [class.selected]="selection()?.id === node.id"
-                  tabindex="0"
-                  role="button"
-                  [attr.aria-label]="
-                    node.shortLabel === node.label
-                      ? node.label
-                      : node.shortLabel + ' (' + node.label + ')'
-                  "
-                  [attr.aria-pressed]="selection()?.id === node.id"
-                  (click)="select('node', node.id)"
-                  (keydown.enter)="select('node', node.id)"
-                  (keydown.space)="
-                    $event.preventDefault(); select('node', node.id)
-                  "
-                >
-                  <title>{{ node.label }}</title>
-                  <rect
-                    [attr.x]="node.x"
-                    [attr.y]="node.y"
-                    width="180"
-                    height="64"
-                    rx="8"
-                  />
-                  <text
-                    aria-hidden="true"
-                    [attr.x]="node.x + 90"
-                    [attr.y]="node.y + 37"
-                  >
-                    {{ node.shortLabel }}
-                  </text>
-                </g>
-              }
-            </svg>
-          </div>
+          @defer (on immediate) {
+            <app-knowledge-map-canvas
+              [nodes]="graph().nodes"
+              [edges]="graph().edges"
+              [view]="view()"
+              [selected]="selection()"
+              (selection)="selection.set($event)"
+            />
+          } @placeholder {
+            <div class="canvas-placeholder" role="status">
+              {{ 'knowledgeMap.layoutLoading' | transloco }}
+            </div>
+          } @error {
+            <p role="alert">{{ 'knowledgeMap.canvasError' | transloco }}</p>
+          }
           <p class="mt-2 text-sm text-muted">
             {{ 'knowledgeMap.legend' | transloco }}
           </p>
@@ -417,7 +286,10 @@
                 <li>
                   <button
                     type="button"
-                    [attr.aria-pressed]="selection()?.id === node.id"
+                    [attr.aria-pressed]="
+                      selection()?.type === 'node' &&
+                      selection()?.id === node.id
+                    "
                     (click)="select('node', node.id)"
                   >
                     {{ node.label }}
@@ -435,7 +307,10 @@
                 <li>
                   <button
                     type="button"
-                    [attr.aria-pressed]="selection()?.id === edge.id"
+                    [attr.aria-pressed]="
+                      selection()?.type === 'edge' &&
+                      selection()?.id === edge.id
+                    "
                     (click)="select('edge', edge.id)"
                   >
                     {{ relationName(edge) }}

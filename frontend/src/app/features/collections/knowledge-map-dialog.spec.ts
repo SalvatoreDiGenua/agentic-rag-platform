@@ -3,12 +3,25 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import {
+  DeferBlockBehavior,
+  DeferBlockState,
+  TestBed,
+} from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import {
+  NgDiagramSelectionService,
+  NgDiagramViewportService,
+} from 'ng-diagram';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { CollectionGraphVisualization, GraphNode, provideApi } from '../../api';
 import english from '../../../../public/i18n/en.json';
 import { KnowledgeMapDialog } from './knowledge-map-dialog';
+import {
+  KNOWLEDGE_MAP_LAYOUT,
+  KnowledgeMapCanvas,
+} from './knowledge-map-canvas';
 
 const node = (id: string, label: string): GraphNode => ({
   id,
@@ -92,6 +105,7 @@ describe('KnowledgeMapDialog', () => {
   const url = '/api/knowledge-graph/collections/collection-a/visualization';
   beforeEach(() =>
     TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       imports: [
         KnowledgeMapDialog,
         TranslocoTestingModule.forRoot({
@@ -101,6 +115,11 @@ describe('KnowledgeMapDialog', () => {
         }),
       ],
       providers: [
+        {
+          provide: KNOWLEDGE_MAP_LAYOUT,
+          useValue: () =>
+            Promise.reject(new Error('fixture layout unavailable')),
+        },
         provideHttpClient(),
         provideHttpClientTesting(),
         provideApi({ basePath: '/api' }),
@@ -115,8 +134,26 @@ describe('KnowledgeMapDialog', () => {
       ],
     }),
   );
-  function create() {
+  beforeEach(() =>
+    TestBed.overrideComponent(KnowledgeMapCanvas, {
+      set: {
+        template: '',
+        providers: [
+          {
+            provide: NgDiagramSelectionService,
+            useValue: {
+              deselectAll: vi.fn().mockResolvedValue(undefined),
+              select: vi.fn().mockResolvedValue(undefined),
+            },
+          },
+          { provide: NgDiagramViewportService, useValue: {} },
+        ],
+      },
+    }),
+  );
+  function create(chooseDocuments = true) {
     const fixture = TestBed.createComponent(KnowledgeMapDialog);
+    if (chooseDocuments) fixture.componentInstance.setView('documents');
     const http = TestBed.inject(HttpTestingController);
     return {
       fixture,
@@ -140,24 +177,71 @@ describe('KnowledgeMapDialog', () => {
     http.verify();
   });
 
-  it('keeps full SVG accessible labels while hiding shortened visual text', async () => {
+  it('keeps untrusted and long names intact in equivalent native lists when the canvas is deferred', async () => {
     const { fixture, http, element } = create();
     const label =
-      'An isolated entity with a label longer than twenty eight characters';
+      '<script>plain text</script> An isolated entity with a label longer than twenty eight characters';
     http
       .expectOne(url)
       .flush({ ...graph, nodes: [node('long', label)], edges: [] });
     await fixture.whenStable();
-    const mark = element.querySelector('.graph-node')!;
-    expect(mark.getAttribute('aria-label')).toContain(label);
-    expect(mark.getAttribute('aria-label')).toContain(`${label.slice(0, 27)}…`);
-    expect(mark.querySelector('title')?.textContent).toBe(label);
-    expect(mark.querySelector('text')?.textContent?.trim()).toBe(
-      `${label.slice(0, 27)}…`,
+    const button = element.querySelector('.accessible-list button')!;
+    expect(button.textContent?.trim()).toBe(label);
+    expect(element.querySelector('script')).toBeNull();
+    expect(element.textContent).toContain(english.knowledgeMap.noRelations);
+    expect(element.querySelector('app-knowledge-map-canvas')).toBeNull();
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('starts with approved ontology once and preserves the user view across refreshes', async () => {
+    const { fixture, component, http } = create(false);
+    http.expectOne(url).flush(graph);
+    await fixture.whenStable();
+    expect(component.view()).toBe('ontology');
+    component.setView('documents');
+    component.refresh();
+    http.expectOne(url).flush(graph);
+    await fixture.whenStable();
+    expect(component.view()).toBe('documents');
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('binds native-list selection to the deferred canvas and keeps source evidence usable after layout failure', async () => {
+    const { fixture, component, http, element } = create();
+    http.expectOne(url).flush(graph);
+    await fixture.whenStable();
+    const [deferred] = await fixture.getDeferBlocks();
+    await deferred.render(DeferBlockState.Complete);
+    await fixture.whenStable();
+    const canvas = fixture.debugElement.query(By.directive(KnowledgeMapCanvas))
+      .componentInstance as KnowledgeMapCanvas;
+    expect(canvas.failed()).toBe(true);
+    const relation = [
+      ...element.querySelectorAll<HTMLButtonElement>('.accessible-list button'),
+    ].find((button) => button.textContent?.includes('supports'))!;
+    relation.click();
+    await fixture.whenStable();
+    expect(canvas.selected()).toEqual({ type: 'edge', id: 'relation' });
+    expect(element.querySelector('aside')?.textContent).toContain(
+      'Physical page 4',
     );
-    expect(mark.querySelector('text')?.getAttribute('aria-hidden')).toBe(
-      'true',
+    canvas.selection.emit({ type: 'node', id: 'isolated' });
+    await fixture.whenStable();
+    expect(component.selection()).toEqual({ type: 'node', id: 'isolated' });
+    expect(element.querySelector('aside')?.textContent).toContain(
+      'No direct excerpt',
     );
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('starts in document view when there is no approved ontology', async () => {
+    const { fixture, component, http } = create(false);
+    http.expectOne(url).flush({ ...graph, ontology_id: null });
+    await fixture.whenStable();
+    expect(component.view()).toBe('documents');
     fixture.destroy();
     http.verify();
   });
@@ -237,14 +321,11 @@ describe('KnowledgeMapDialog', () => {
       'No direct excerpt',
     );
     expect(element.querySelector('aside')?.textContent).toContain('Concept');
-    const mark = element.querySelector('.graph-edge')!;
-    expect(mark.querySelector('text')?.getAttribute('aria-hidden')).toBe(
-      'true',
-    );
-    expect(mark.getAttribute('aria-label')).toContain('supports');
-    mark.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
-    );
+    const relation = [
+      ...element.querySelectorAll<HTMLButtonElement>('.accessible-list button'),
+    ].find((button) => button.textContent?.includes('supports'))!;
+    expect(relation.textContent).toContain('Battery — supports → Storage');
+    relation.click();
     await fixture.whenStable();
     const inspector = element.querySelector('aside')!;
     expect(inspector.textContent).toContain('Physical page 4');
@@ -270,7 +351,6 @@ describe('KnowledgeMapDialog', () => {
     http.expectOne(url).flush(graph);
     component.setSearch('Battery');
     component.select('node', 'battery');
-    component.zoomBy(0.2);
     component.setView('ontology');
     await fixture.whenStable();
     expect(component.search()).toBe('');
@@ -293,13 +373,6 @@ describe('KnowledgeMapDialog', () => {
     );
     expect(element.querySelector('aside blockquote')).toBeNull();
     component.setView('documents');
-    for (let i = 0; i < 30; i++) component.zoomBy(0.2);
-    expect(component.zoom()).toBe(2);
-    for (let i = 0; i < 30; i++) component.zoomBy(-0.2);
-    expect(component.zoom()).toBe(0.1);
-    component.fit();
-    expect(component.zoom()).toBe(component.fitScale());
-    expect(component.zoom()).toBeLessThanOrEqual(1);
     fixture.destroy();
     http.verify();
   });

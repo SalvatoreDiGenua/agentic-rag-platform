@@ -170,7 +170,7 @@ export class Collections {
         collectionId: collection.id,
         collectionName: collection.name,
       }),
-      width: '1200px',
+      width: '1440px',
       maxWidth: '96vw',
       maxHeight: '96dvh',
       panelClass: 'knowledge-map-dialog-panel',

@@ -1,13 +1,4 @@
-import {
-  afterRenderEffect,
-  Component,
-  computed,
-  effect,
-  ElementRef,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -22,7 +13,9 @@ import {
   GraphEdge,
   KnowledgeGraphService,
 } from '../../api';
-import { filterGraph, layoutGraph } from './graph-layout';
+import { filterGraph } from './graph-layout';
+import { KnowledgeMapCanvas } from './knowledge-map-canvas';
+import type { KnowledgeMapSelection } from './knowledge-map-layout';
 
 export interface KnowledgeMapDialogData {
   collectionId: string;
@@ -38,6 +31,7 @@ export interface KnowledgeMapDialogData {
     MatInputModule,
     MatProgressBarModule,
     TranslocoPipe,
+    KnowledgeMapCanvas,
   ],
   selector: 'app-knowledge-map-dialog',
   styleUrl: './knowledge-map-dialog.scss',
@@ -57,12 +51,8 @@ export class KnowledgeMapDialog {
   readonly documentId = signal('');
   readonly view = signal<'documents' | 'ontology'>('documents');
   readonly search = signal('');
-  readonly selection = signal<{ type: 'node' | 'edge'; id: string } | null>(
-    null,
-  );
-  readonly viewport = viewChild<ElementRef<HTMLElement>>('viewport');
-  private readonly viewportSize = signal({ width: 800, height: 440 });
-  private readonly zoomOverride = signal<number | null>(null);
+  private initialViewChosen = false;
+  readonly selection = signal<KnowledgeMapSelection>(null);
   readonly graph = computed(() => {
     const model = this.model();
     return filterGraph(
@@ -75,21 +65,6 @@ export class KnowledgeMapDialog {
       this.search(),
     );
   });
-  readonly layout = computed(() =>
-    layoutGraph(this.graph().nodes, this.graph().edges),
-  );
-  readonly fitScale = computed(() =>
-    Math.max(
-      0.1,
-      Math.min(
-        1,
-        (this.viewportSize().width - 24) / this.layout().width,
-        (this.viewportSize().height - 24) / this.layout().height,
-      ),
-    ),
-  );
-  readonly zoom = computed(() => this.zoomOverride() ?? this.fitScale());
-  readonly zoomPercent = computed(() => Math.round(this.zoom() * 100));
   readonly selected = computed(() => {
     const selection = this.selection();
     if (!selection) return null;
@@ -117,7 +92,6 @@ export class KnowledgeMapDialog {
           this.error.set(false);
           this.model.set(null);
           this.selection.set(null);
-          this.fit();
           return this.api
             .getCollectionGraphVisualization(this.data.collectionId, documentId)
             .pipe(
@@ -128,24 +102,16 @@ export class KnowledgeMapDialog {
         takeUntilDestroyed(),
       )
       .subscribe(({ value, failed }) => {
+        if (value && !this.initialViewChosen) {
+          this.view.set(value.ontology_id ? 'ontology' : 'documents');
+          this.initialViewChosen = true;
+        }
         this.model.set(value);
         this.error.set(failed);
         this.loading.set(false);
       });
     effect(() => {
       if (this.selection() && !this.selected()) this.selection.set(null);
-    });
-    afterRenderEffect((cleanup) => {
-      const element = this.viewport()?.nativeElement;
-      if (!element || typeof ResizeObserver === 'undefined') return;
-      const observer = new ResizeObserver(() =>
-        this.viewportSize.set({
-          width: element.clientWidth,
-          height: element.clientHeight,
-        }),
-      );
-      observer.observe(element);
-      cleanup(() => observer.disconnect());
     });
   }
   selectDocument(id: string): void {
@@ -156,26 +122,16 @@ export class KnowledgeMapDialog {
     this.requests.next(this.documentId() || undefined);
   }
   setView(view: 'documents' | 'ontology'): void {
+    this.initialViewChosen = true;
     this.view.set(view);
     this.search.set('');
     this.selection.set(null);
-    this.fit();
   }
   setSearch(query: string): void {
     this.search.set(query);
-    this.fit();
   }
   select(type: 'node' | 'edge', id: string): void {
     this.selection.set({ type, id });
-  }
-  zoomBy(delta: number): void {
-    this.zoomOverride.set(
-      Math.round(Math.max(0.1, Math.min(2, this.zoom() + delta)) * 1000) / 1000,
-    );
-  }
-  fit(): void {
-    this.zoomOverride.set(null);
-    this.viewport()?.nativeElement.scrollTo?.({ top: 0, left: 0 });
   }
   documentName(id: string): string {
     return (

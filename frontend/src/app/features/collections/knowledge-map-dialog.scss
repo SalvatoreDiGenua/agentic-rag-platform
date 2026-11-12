@@ -26,76 +26,13 @@ header {
   gap: 24px;
   min-width: 0;
 }
-.graph-viewport {
-  height: 440px;
-  overflow: auto;
+.canvas-placeholder {
+  height: 520px;
+  display: grid;
+  place-items: center;
+  background: var(--sys-background);
   border: 1px solid var(--sys-outline-strong);
   border-radius: 8px;
-  background: var(--sys-background);
-  overscroll-behavior: contain;
-}
-svg {
-  display: block;
-  max-width: none;
-}
-.graph-node,
-.graph-edge {
-  cursor: pointer;
-}
-.graph-node rect {
-  fill: var(--sys-surface);
-  stroke: var(--sys-primary);
-  stroke-width: 2;
-}
-.graph-node.concept rect {
-  stroke: var(--sys-accent-dark);
-  stroke-dasharray: 5 3;
-}
-.graph-node.schema rect {
-  fill: var(--sys-surface-muted);
-  stroke: var(--sys-on-surface-muted);
-}
-.graph-node text {
-  fill: var(--sys-on-surface);
-  text-anchor: middle;
-  font-size: 12px;
-  pointer-events: none;
-}
-.edge-line {
-  fill: none;
-  stroke: var(--sys-on-surface-muted);
-  stroke-width: 2;
-}
-.edge-hit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 18;
-}
-.edge-label {
-  fill: var(--sys-on-surface);
-  stroke: var(--sys-background);
-  stroke-width: 4px;
-  paint-order: stroke;
-  text-anchor: middle;
-  font-size: 11px;
-}
-.arrow {
-  fill: var(--sys-on-surface-muted);
-}
-.graph-node.selected rect,
-.graph-node:focus-visible rect {
-  stroke: var(--sys-primary-dark);
-  stroke-width: 4;
-}
-.graph-edge.selected .edge-line,
-.graph-edge:focus-visible .edge-line {
-  stroke: var(--sys-primary-dark);
-  stroke-width: 4;
-}
-.graph-node:focus-visible,
-.graph-edge:focus-visible {
-  outline: 2px solid var(--sys-primary);
-  outline-offset: 4px;
 }
 .inspector {
   min-width: 0;
@@ -123,15 +60,14 @@ svg {
   background: var(--sys-surface-muted);
   color: var(--sys-primary-dark);
 }
-button:focus-visible,
-.graph-viewport:focus-visible {
+button:focus-visible {
   outline: 2px solid var(--sys-primary);
   outline-offset: 2px;
 }
 button[aria-pressed='true'] {
   font-weight: 700;
 }
-@media (min-width: 1024px) {
+@media (min-width: 1100px) {
   .graph-and-inspector {
     grid-template-columns: minmax(0, 1fr) 280px;
   }
@@ -149,7 +85,7 @@ button[aria-pressed='true'] {
   .controls > button {
     justify-self: start;
   }
-  .graph-viewport {
-    height: 320px;
+  .canvas-placeholder {
+    height: 380px;
   }
 }
