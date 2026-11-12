@@ -22,6 +22,7 @@ import { ChatHistoryStore } from '../../shared/services/chat-history-store';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { Collections } from './collections';
 import { Documents } from '../documents/documents';
+import { KnowledgeMapDialog } from './knowledge-map-dialog';
 
 @Component({ selector: 'app-documents', template: '' })
 class DocumentsStub {
@@ -257,6 +258,25 @@ describe('Smart Collections', () => {
     expect(
       view.querySelector('a[href="/shell/collections/collection-A"]'),
     ).not.toBeNull();
+    http.verify();
+  });
+
+  it('opens the read-only knowledge map with immutable loaded collection scope even without approval', async () => {
+    const { fixture, component, http } = await createDetail();
+    component.openKnowledgeMap();
+    expect(dialog.open).toHaveBeenCalledWith(
+      KnowledgeMapDialog,
+      expect.objectContaining({
+        data: { collectionId: collection.id, collectionName: collection.name },
+        restoreFocus: true,
+      }),
+    );
+    const options = vi
+      .mocked(TestBed.inject(MatDialog).open)
+      .mock.calls.at(-1)?.[1];
+    expect(Object.isFrozen(options?.data)).toBe(true);
+    http.expectNone(() => true);
+    fixture.destroy();
     http.verify();
   });
 

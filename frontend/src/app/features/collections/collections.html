@@ -133,6 +133,15 @@
                 <button
                   mat-stroked-button
                   type="button"
+                  (click)="openKnowledgeMap()"
+                  [attr.aria-label]="'knowledgeMap.open' | transloco"
+                >
+                  <mat-icon fontIcon="hub" />
+                  {{ 'knowledgeMap.open' | transloco }}
+                </button>
+                <button
+                  mat-stroked-button
+                  type="button"
                   [disabled]="
                     pending() ||
                     collection.document_count === 0 ||

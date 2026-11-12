@@ -29,6 +29,7 @@ import { getApiErrorMessage } from '../../core/services/api-error/api-error-mess
 import { Documents } from '../documents/documents';
 import { OntologyEditor, splitKeywords } from './ontology-editor';
 import { PendingChangesDialog } from './pending-changes-guard';
+import { KnowledgeMapDialog } from './knowledge-map-dialog';
 
 @Component({
   selector: 'app-collections',
@@ -160,6 +161,22 @@ export class Collections {
     this.form.controls.name.updateValueAndValidity();
     this.creating.set(true);
     this.actionError.set('');
+  }
+  openKnowledgeMap(): void {
+    const collection = this.collection();
+    if (!collection) return;
+    this.dialog.open(KnowledgeMapDialog, {
+      data: Object.freeze({
+        collectionId: collection.id,
+        collectionName: collection.name,
+      }),
+      width: '1200px',
+      maxWidth: '96vw',
+      maxHeight: '96dvh',
+      panelClass: 'knowledge-map-dialog-panel',
+      autoFocus: 'first-tabbable',
+      restoreFocus: true,
+    });
   }
   async saveMetadata(): Promise<void> {
     if (this.form.invalid || this.pending()) {

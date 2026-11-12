@@ -65,3 +65,7 @@ button,
 a {
   -webkit-tap-highlight-color: transparent;
 }
+
+.knowledge-map-dialog-panel .mat-mdc-dialog-surface {
+  overflow: hidden;
+}

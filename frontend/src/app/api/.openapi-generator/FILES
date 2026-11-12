@@ -26,6 +26,7 @@ model/chatResponse.ts
 model/claimEvidence.ts
 model/collection.ts
 model/collectionCreate.ts
+model/collectionGraphVisualization.ts
 model/collectionRoutingCandidate.ts
 model/collectionUpdate.ts
 model/conversation.ts
@@ -38,7 +39,11 @@ model/documentRetrievedChunk.ts
 model/documentSourceSpan.ts
 model/documentSummary.ts
 model/documentUploadResult.ts
+model/graphDocument.ts
+model/graphEdge.ts
+model/graphEvidence.ts
 model/graphIndexStatus.ts
+model/graphNode.ts
 model/graphStatistics.ts
 model/hTTPValidationError.ts
 model/ingestionAcceptedItem.ts

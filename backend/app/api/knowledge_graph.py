@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select
+from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -21,14 +21,30 @@ from ..database.knowledge_graph import (
     GraphIndexAttemptModel,
 )
 from ..dependencies.config import get_settings
-from ..dependencies.database import get_session
+from ..dependencies.database import get_engine, get_session
 from ..dependencies.scope import get_collection_scope
 from ..knowledge_graph.checkpoints import EXTRACTION_FORMAT
 from ..knowledge_graph.repository import GraphRepository, GraphScopeUnavailable
+from ..knowledge_graph.visualization import get_collection_visualization
+from ..models.graph_visualization import CollectionGraphVisualization
 from ..repositories.collection import CollectionRepository
 from ..services.collection import CollectionService
 
 router = APIRouter(tags=["knowledge-graph"])
+
+
+@router.get(
+    "/collections/{collection_id}/visualization",
+    response_model=CollectionGraphVisualization,
+    operation_id="get_collection_graph_visualization",
+)
+def get_collection_graph_visualization(
+    collection_id: UUID,
+    engine: Annotated[Engine, Depends(get_engine)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    document_id: UUID | None = None,
+) -> CollectionGraphVisualization:
+    return get_collection_visualization(engine, settings, collection_id, document_id)
 
 
 class GraphIndexStatus(BaseModel):
