@@ -55,6 +55,21 @@ OpenAPI su [localhost:8000/openapi.json](http://localhost:8000/openapi.json).
 
 ## Indicizzazione e retrieval
 
+La proposta dell'ontologia usa `ONTOLOGY_MODEL` (default `auto/best-reasoning`)
+sullo stesso endpoint OmniRoute e con la stessa credenziale del backend.
+`ONTOLOGY_REASONING_EFFORT` imposta il reasoning, `ONTOLOGY_TIMEOUT_SECONDS`
+il timeout per tentativo (default180s), `ONTOLOGY_MAX_TOKENS` il budget di
+generazione (default8192), `ONTOLOGY_MAX_CLASSES` e `ONTOLOGY_MAX_RELATIONS`
+le dimensioni massime della proposta (default12 e20). Il budget di token può
+includere il ragionamento secondo il provider scelto dal gateway. Le proposte
+oltre i limiti vengono rifiutate, senza troncare classi o riferimenti.
+I retry rimangono gestiti dal worker persistente.
+
+Configura queste variabili in `backend/.env`, usando `backend/.env.example`
+come unico template: Compose le carica tramite `env_file` e Python locale
+legge lo stesso file dalla cartella backend. Dopo una modifica ricrea il backend. La configurazione della
+chat e della generazione dei metadati rimane indipendente da questi override.
+
 Il frontend usa `POST /ingestion/jobs` per accettare i PDF e avviare un lavoro
 persistente. La risposta `202` conferma la presa in carico; il documento diventa
 ricercabile quando il lavoro raggiunge `ready`. Il caricamento HTTP e le fasi

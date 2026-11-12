@@ -49,6 +49,24 @@ class Settings(BaseSettings):
     llm_reasoning_effort: str | None = Field(
         default="medium", validation_alias="LLM_REASONING_EFFORT"
     )
+    ontology_model: str = Field(
+        default="auto/best-reasoning", min_length=1, validation_alias="ONTOLOGY_MODEL"
+    )
+    ontology_reasoning_effort: str = Field(
+        default="medium", min_length=1, validation_alias="ONTOLOGY_REASONING_EFFORT"
+    )
+    ontology_timeout_seconds: float = Field(
+        default=180, gt=0, le=600, validation_alias="ONTOLOGY_TIMEOUT_SECONDS"
+    )
+    ontology_max_tokens: int = Field(
+        default=8192, ge=256, le=65536, validation_alias="ONTOLOGY_MAX_TOKENS"
+    )
+    ontology_max_classes: int = Field(
+        default=12, ge=1, le=100, validation_alias="ONTOLOGY_MAX_CLASSES"
+    )
+    ontology_max_relations: int = Field(
+        default=20, ge=0, le=200, validation_alias="ONTOLOGY_MAX_RELATIONS"
+    )
     grounding_model: str | None = Field(
         default=None, validation_alias="GROUNDING_MODEL"
     )

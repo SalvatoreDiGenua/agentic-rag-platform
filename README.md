@@ -169,8 +169,10 @@ Il volume `postgres_data` conserva i documenti e le conversazioni.
 Per scaricare una versione aggiornata dell’immagine di PostgreSQL selezionata
 nel Compose, usa `docker compose pull db`, poi
 `docker compose up -d --wait` per applicarla. Per personalizzare porta host
-o credenziali del database, usa il file [`.env.example`](.env.example) della
-root come riferimento. PostgreSQL applica le credenziali iniziali quando crea il database nel volume.
+o credenziali del database, imposta gli override Compose `POSTGRES_HOST_PORT`,
+`POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` nel file opzionale `.env`
+della root. L'unico template applicativo è [backend/.env.example](backend/.env.example).
+PostgreSQL applica le credenziali iniziali quando crea il database nel volume.
 
 ### Diagnostica rapida
 

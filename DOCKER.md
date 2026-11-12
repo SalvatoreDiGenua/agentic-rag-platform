@@ -15,7 +15,7 @@ One Compose file in the **repository root** orchestrates three separate containe
 From the repository root:
 
 1. Create `backend/.env` from `backend/.env.example` and **replace the LLM gateway URL, API key and model ID** with real values. The other mandatory setting is an embedding model whose output has 768 dimensions. No valid LLM credentials are included in the repository.
-2. Optionally create `.env` from `.env.example` at the root if you want to override the PostgreSQL credentials for this demo. The defaults match the old Compose file.
+2. Use `backend/.env.example` as the only application template and copy it to `backend/.env`. Optional Compose infrastructure overrides such as `POSTGRES_HOST_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` can be set in a root `.env`; no root example file is required. Ontology settings are read directly from `backend/.env`.
 3. Run:
 
 ```bash

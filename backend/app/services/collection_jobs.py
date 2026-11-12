@@ -43,7 +43,19 @@ class ClaimedJob:
 
 def generate(kind: str, samples: list[dict[str, str]]):
     schema = CollectionMetadata if kind == "metadata" else OntologySchema
-    model = build_open_ai_model(get_settings(), timeout=60, max_retries=0)
+    settings = get_settings()
+    if kind == "ontology":
+        model = build_open_ai_model(
+            settings.model_copy(
+                update={"llm_reasoning_effort": settings.ontology_reasoning_effort}
+            ),
+            model=settings.ontology_model,
+            timeout=settings.ontology_timeout_seconds,
+            max_retries=0,
+            max_tokens=settings.ontology_max_tokens,
+        )
+    else:
+        model = build_open_ai_model(settings, timeout=60, max_retries=0)
     runnable = model.with_structured_output(schema, method="function_calling")
     instructions = (
         "Summarize the shared document domain with a concise name, description and keywords."
@@ -54,6 +66,11 @@ def generate(kind: str, samples: list[dict[str, str]]):
         "Do not use reserved base ontology identifiers such as Entity, Document, Page, Chunk, Concept, "
         "Relation, Evidence, relatedTo, partOf, hasPart, requires, uses or hasException."
     )
+    if kind == "ontology":
+        instructions += (
+            f" Return at most {settings.ontology_max_classes} classes and "
+            f"{settings.ontology_max_relations} relations. Prefer the core concepts over exhaustive coverage."
+        )
     result = runnable.invoke(
         [
             (
@@ -65,7 +82,13 @@ def generate(kind: str, samples: list[dict[str, str]]):
             ("user", json.dumps(samples, ensure_ascii=False)),
         ]
     )
-    return schema.model_validate(result)
+    validated = schema.model_validate(result)
+    if kind == "ontology" and (
+        len(validated.classes) > settings.ontology_max_classes
+        or len(validated.relations) > settings.ontology_max_relations
+    ):
+        raise ValueError("Generated ontology exceeds configured vocabulary limits.")
+    return validated
 
 
 def rebuild(
