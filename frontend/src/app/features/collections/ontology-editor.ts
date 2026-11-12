@@ -4,6 +4,7 @@ import {
   FormBuilder,
   ReactiveFormsModule,
   Validators,
+  AbstractControl,
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -30,15 +31,26 @@ export class OntologyEditor {
   readonly pending = input(false);
   readonly save = output<{ schema: OntologySchema; approve: boolean }>();
   private readonly fb = inject(FormBuilder).nonNullable;
-  readonly form = this.fb.group({
-    domain_name: ['', Validators.required],
-    domain_description: [''],
-    classes: this.fb.array<ReturnType<OntologyEditor['classForm']>>(
-      [],
-      Validators.required,
-    ),
-    relations: this.fb.array<ReturnType<OntologyEditor['relationForm']>>([]),
-  });
+  readonly form = this.fb.group(
+    {
+      domain_name: ['', Validators.required],
+      domain_description: [''],
+      classes: this.fb.array<ReturnType<OntologyEditor['classForm']>>(
+        [],
+        Validators.required,
+      ),
+      relations: this.fb.array<ReturnType<OntologyEditor['relationForm']>>([]),
+    },
+    { validators: validateReferences },
+  );
+
+  validationIssues(): ValidationIssue[] {
+    return this.form.errors?.['ontologyIssues'] ?? [];
+  }
+
+  fieldIssue(path: string): string | undefined {
+    return this.validationIssues().find((issue) => issue.path === path)?.code;
+  }
 
   constructor() {
     effect(() => {
@@ -125,29 +137,88 @@ export class OntologyEditor {
     this.form.markAsDirty();
   }
 
-  submit(approve: boolean): void {
+  draft(): OntologySchema | undefined {
     if (this.form.invalid || this.pending() || !this.editable()) {
       this.form.markAllAsTouched();
-      return;
+      return undefined;
     }
     const value = this.form.getRawValue();
-    this.save.emit({
-      approve,
-      schema: {
-        domain_name: value.domain_name,
-        domain_description: value.domain_description,
-        classes: value.classes.map((item) => ({
-          ...item,
-          parent_id: item.parent_id || null,
-          synonyms: splitKeywords(item.synonyms),
-        })),
-        relations: value.relations.map((item) => ({
-          ...item,
-          synonyms: splitKeywords(item.synonyms),
-        })),
-      },
+    return {
+      domain_name: value.domain_name,
+      domain_description: value.domain_description,
+      classes: value.classes.map((item) => ({
+        ...item,
+        parent_id: item.parent_id || null,
+        synonyms: splitKeywords(item.synonyms),
+      })),
+      relations: value.relations.map((item) => ({
+        ...item,
+        synonyms: splitKeywords(item.synonyms),
+      })),
+    };
+  }
+
+  submit(approve: boolean): void {
+    const schema = this.draft();
+    if (schema) this.save.emit({ approve, schema });
+  }
+}
+
+interface ValidationIssue {
+  path: string;
+  code: string;
+}
+
+function validateReferences(control: AbstractControl) {
+  const value = control.getRawValue() as {
+    classes: { id: string; parent_id: string }[];
+    relations: { id: string; domain: string; range: string }[];
+  };
+  const issues: ValidationIssue[] = [];
+  const ids = new Set(value.classes.map((item) => item.id));
+  for (const group of ['classes', 'relations'] as const) {
+    const seen = new Set<string>();
+    value[group].forEach((item, index) => {
+      if (item.id && seen.has(item.id))
+        issues.push({
+          path: `${group}.${index}.id`,
+          code: 'duplicateIdentifier',
+        });
+      seen.add(item.id);
     });
   }
+  value.classes.forEach((item, index) => {
+    if (item.parent_id && !ids.has(item.parent_id))
+      issues.push({
+        path: `classes.${index}.parent_id`,
+        code: 'unknownReference',
+      });
+    const visited = new Set([item.id]);
+    let parent = item.parent_id;
+    while (parent && ids.has(parent)) {
+      if (visited.has(parent)) {
+        issues.push({
+          path: `classes.${index}.parent_id`,
+          code: 'parentCycle',
+        });
+        break;
+      }
+      visited.add(parent);
+      parent =
+        value.classes.find((candidate) => candidate.id === parent)?.parent_id ??
+        '';
+    }
+  });
+  value.relations.forEach((item, index) => {
+    for (const field of ['domain', 'range'] as const) {
+      if (item[field] && !ids.has(item[field]))
+        issues.push({
+          path: `relations.${index}.${field}`,
+          code: 'unknownReference',
+        });
+    }
+  });
+  return issues.length ? { ontologyIssues: issues } : null;
 }
 
 export function splitKeywords(value: string): string[] {

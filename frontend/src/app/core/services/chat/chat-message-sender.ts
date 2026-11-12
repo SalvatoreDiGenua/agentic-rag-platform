@@ -133,6 +133,23 @@ export class ChatMessageSender {
     void this.drainQueue(worker);
   }
 
+  retryRouting(
+    originalCollectionId?: string,
+    mode: ChatScopeMode = originalCollectionId ? 'manual' : 'automatic',
+  ): void {
+    const worker = this.workers.get(
+      this.keyFor(undefined, originalCollectionId, mode),
+    );
+    if (
+      worker?.routing?.status !== 'unavailable' ||
+      worker.processing ||
+      !worker.queue.length
+    )
+      return;
+    worker.routing = null;
+    void this.drainQueue(worker);
+  }
+
   /**
    * Le chat sono indipendenti; i turni della stessa chat sono serializzati
    * per preservare l'ordine della cronologia usata dal grounding RAG.

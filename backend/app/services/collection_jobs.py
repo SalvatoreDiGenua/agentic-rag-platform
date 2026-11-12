@@ -16,6 +16,12 @@ from ..database.collection import CollectionJobModel
 from ..dependencies.config import get_settings
 from ..dependencies.database import get_engine
 from ..dependencies.open_ai_model import build_open_ai_model
+from ..knowledge_graph.checkpoints import (
+    GraphCollectionFailed,
+    GraphContinuation,
+    GraphJobFence,
+    GraphWorkStopped,
+)
 from ..models.collection import CollectionMetadata
 from ..models.ontology import OntologySchema
 from ..repositories.collection import CollectionRepository
@@ -62,19 +68,53 @@ def generate(kind: str, samples: list[dict[str, str]]):
     return schema.model_validate(result)
 
 
-def rebuild(engine, collection_id: UUID):
+def rebuild(
+    engine,
+    collection_id: UUID,
+    *,
+    job: ClaimedJob | None = None,
+    stop_event: Event | None = None,
+):
     from ..knowledge_graph.indexing import reindex_collection
 
-    return reindex_collection(engine, collection_id)
+    fence = (
+        GraphJobFence(job.id, job.revision, job.lease_token)
+        if job is not None
+        else None
+    )
+    return reindex_collection(
+        engine, collection_id, job_fence=fence, stop_event=stop_event
+    )
+
+
+class _JobStop(Event):
+    """Observe process shutdown immediately as well as this lease's revocation."""
+
+    def __init__(self, shutdown: Event):
+        super().__init__()
+        self.shutdown = shutdown
+
+    def is_set(self):
+        return super().is_set() or self.shutdown.is_set()
 
 
 class CollectionJobRunner:
-    def __init__(self, engine, *, generator=generate, reindexer=rebuild):
+    def __init__(
+        self,
+        engine,
+        *,
+        generator=generate,
+        reindexer=rebuild,
+        stop_event: Event | None = None,
+    ):
         self.engine = engine
         self.generator = generator
         self.reindexer = reindexer
+        self.stop_event = stop_event if stop_event is not None else Event()
 
     def claim(self) -> ClaimedJob | None:
+        if self.stop_event.is_set():
+            return None
         now = datetime.now(UTC)
         with Session(self.engine) as session, session.begin():
             row = session.scalar(
@@ -143,11 +183,24 @@ class CollectionJobRunner:
         while not stop.wait(30):
             try:
                 if not self.heartbeat(job):
+                    stop.set()
                     return
             except SQLAlchemyError:
                 logger.warning("Collection job heartbeat failed job=%s", job.id)
+                stop.set()
+                return
 
-    def finish(self, job: ClaimedJob, *, result=None, error: str | None = None) -> bool:
+    def finish(
+        self,
+        job: ClaimedJob,
+        *,
+        result=None,
+        error: str | None = None,
+        continuation: bool = False,
+        terminal: bool = False,
+    ) -> bool:
+        if self.stop_event.is_set():
+            return False
         with Session(self.engine) as session, session.begin():
             repository = CollectionRepository(session)
             try:
@@ -157,8 +210,17 @@ class CollectionJobRunner:
             row = self._current(session, job)
             if row is None:
                 return False
-            if error is not None:
-                row.status = "pending" if row.attempts < MAX_ATTEMPTS else "failed"
+            if continuation:
+                row.status = "pending"
+                row.attempts = max(0, row.attempts - 1)
+                row.available_at = datetime.now(UTC)
+                row.error = None
+            elif error is not None:
+                row.status = (
+                    "pending"
+                    if not terminal and row.attempts < MAX_ATTEMPTS
+                    else "failed"
+                )
                 row.available_at = datetime.now(UTC) + timedelta(
                     seconds=5 * 2**row.attempts
                 )
@@ -187,7 +249,7 @@ class CollectionJobRunner:
         job = self.claim()
         if job is None:
             return False
-        stop = Event()
+        stop = _JobStop(self.stop_event)
         heartbeat = Thread(target=self._heartbeat_loop, args=(job, stop), daemon=True)
         heartbeat.start()
         try:
@@ -198,7 +260,7 @@ class CollectionJobRunner:
                 if row is None:
                     return True
                 setattr(collection, f"{job.kind}_status", "processing")
-                if row.attempts > MAX_ATTEMPTS:
+                if job.kind != "reindex" and row.attempts > MAX_ATTEMPTS:
                     raise RuntimeError("Collection job exhausted interrupted attempts.")
                 samples = (
                     repository.samples(job.collection_id)
@@ -207,11 +269,26 @@ class CollectionJobRunner:
                 )
             # All expensive work happens outside the transaction.
             result = (
-                self.reindexer(self.engine, job.collection_id)
+                self.reindexer(self.engine, job.collection_id, job=job, stop_event=stop)
+                if job.kind == "reindex" and self.reindexer is rebuild
+                else self.reindexer(self.engine, job.collection_id)
                 if job.kind == "reindex"
                 else self.generator(job.kind, samples)
             )
-            self.finish(job, result=result)
+            if not stop.is_set():
+                self.finish(job, result=result)
+        except GraphContinuation:
+            if not stop.is_set():
+                self.finish(job, continuation=True)
+        except GraphCollectionFailed:
+            if not stop.is_set():
+                self.finish(
+                    job,
+                    error="Some document graphs failed after three attempts. Retry the affected documents to resume.",
+                    terminal=True,
+                )
+        except GraphWorkStopped:
+            pass
         except Exception as exc:  # noqa: BLE001 - durable worker must persist any task failure
             # Provider exceptions can contain document excerpts or secrets.
             error = (
@@ -226,14 +303,15 @@ class CollectionJobRunner:
                 job.kind,
                 type(exc).__name__,
             )
-            self.finish(job, error=error)
+            if not stop.is_set():
+                self.finish(job, error=error)
         finally:
             stop.set()
             heartbeat.join(timeout=2)
         return True
 
     async def run(self):
-        while True:
+        while not self.stop_event.is_set():
             try:
                 worked = await asyncio.to_thread(self.run_once)
             except asyncio.CancelledError:

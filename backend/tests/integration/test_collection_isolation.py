@@ -60,9 +60,18 @@ pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="TEST_DATABASE_URL not 
 
 @pytest.fixture
 def corpus():
-    engine = create_engine(DATABASE_URL)
-    with engine.begin() as connection:
-        connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    schema_name = "collection_isolation_" + uuid4().hex
+    admin = create_engine(DATABASE_URL)
+    with admin.begin() as connection:
+        connection.execute(
+            text("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
+        )
+        connection.execute(text(f'CREATE SCHEMA "{schema_name}"'))
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"options": f"-csearch_path={schema_name},public"},
+        execution_options={"schema_translate_map": {None: schema_name}},
+    )
     Base.metadata.create_all(engine)
     identifiers = []
     with Session(engine) as session:
@@ -119,6 +128,9 @@ def corpus():
                 session.delete(collection)
         session.commit()
     engine.dispose()
+    with admin.begin() as connection:
+        connection.execute(text(f'DROP SCHEMA "{schema_name}" CASCADE'))
+    admin.dispose()
 
 
 def test_routing_catalog_uses_only_nonempty_collections_and_independent_metadata(
@@ -369,8 +381,8 @@ def test_manual_document_reindex_is_durable_and_invalidates_running_attempt(corp
     session.expire_all()
     snapshot = session.get(DocumentKnowledgeGraphModel, document_id)
     attempt = session.get(GraphIndexAttemptModel, document_id)
-    assert snapshot.ontology_version.startswith("invalidated:")
-    assert attempt.attempt_id != old_token and attempt.status == "stale"
+    assert snapshot.ontology_version == "1"
+    assert attempt.attempt_id != old_token and attempt.status == "queued"
     job = session.scalar(
         select(CollectionJobModel).where(
             CollectionJobModel.collection_id == a.id,

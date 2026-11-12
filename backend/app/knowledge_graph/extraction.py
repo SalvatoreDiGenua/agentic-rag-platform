@@ -3,10 +3,11 @@
 import json
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from itertools import batched
+from threading import Event
 from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
@@ -18,6 +19,7 @@ from rdflib import Graph
 
 from ..models.document import DocumentChunk, DocumentPage, DocumentSourceSpan
 from ..services.document_structure import normalize_text
+from .checkpoints import GraphContinuation, check_stop
 from .domain_ontology import DomainVocabulary
 from .rdf import Entity, Evidence, Fact, Predicate, build_document_graph, normalize_name
 
@@ -180,11 +182,24 @@ class KnowledgeExtractor:
         max_concurrency: int = 1,
         vocabulary: DomainVocabulary | None = None,
         collection_id: UUID | None = None,
+        checkpoints: Mapping[UUID, dict] | None = None,
+        on_validated: Callable[[UUID, dict, tuple[int, int] | None], None]
+        | None = None,
+        slice_seconds: float = 120,
+        stop_event: Event | None = None,
+        check_current: Callable[[], None] | None = None,
     ):
         self.extractor = extractor
         self.max_concurrency = max_concurrency
         self.vocabulary = vocabulary
         self.collection_id = collection_id
+        if not 10 <= slice_seconds <= 600:
+            raise ValueError("Graph slice must be between 10 and 600 seconds.")
+        self.checkpoints = checkpoints if checkpoints is not None else {}
+        self.on_validated = on_validated
+        self.slice_seconds = slice_seconds
+        self.stop_event = stop_event
+        self.check_current = check_current
         self.schema = _extraction_schema(vocabulary)
         self.model: BaseChatModel | None = None
         self.token_usage: tuple[int, int] | None = None
@@ -222,7 +237,13 @@ class KnowledgeExtractor:
             max_concurrency=self.max_concurrency,
             vocabulary=vocabulary,
             collection_id=collection_id,
+            slice_seconds=self.slice_seconds,
         )
+
+    def _check_current(self):
+        check_stop(self.stop_event)
+        if self.check_current is not None:
+            self.check_current()
 
     def _invoke(self, spans: list[DocumentSourceSpan]):
         return self.extractor.invoke(
@@ -249,15 +270,56 @@ class KnowledgeExtractor:
             and chunk.page_id in pages
             and (spans := _verified_spans(chunk, pages))
         )
-        deadline = monotonic() + 600
+        deadline = monotonic() + self.slice_seconds
         with ThreadPoolExecutor(max_workers=self.max_concurrency) as executor:
-            # Dispatch only one batch at a time so a failure stops further calls.
-            for batch in batched(jobs, self.max_concurrency):
+            pending = []
+            for chunk_id, spans in jobs:
+                if chunk_id in self.checkpoints:
+                    check_stop(self.stop_event)
+                    yield chunk_id, spans, self.checkpoints[chunk_id]
+                else:
+                    pending.append((chunk_id, spans))
+            for batch in batched(pending, self.max_concurrency):
+                self._check_current()
                 if monotonic() >= deadline:
-                    raise TimeoutError("Graph indexing exceeded its document budget.")
-                responses = executor.map(self._invoke, (spans for _, spans in batch))
-                for (chunk_id, spans), result in zip(batch, responses, strict=True):
+                    raise GraphContinuation(
+                        "Graph slice completed; more chunks remain."
+                    )
+                responses = [executor.submit(self._invoke, spans) for _, spans in batch]
+                failure = None
+                # Preserve successful peers even if another already dispatched call fails.
+                for (chunk_id, spans), response in zip(batch, responses, strict=True):
+                    try:
+                        result = response.result()
+                        usage = None
+                        if isinstance(result, dict) and "raw" in result:
+                            usage = getattr(result["raw"], "usage_metadata", None)
+                            if usage:
+                                previous_in, previous_out = self.token_usage or (0, 0)
+                                self.token_usage = (
+                                    previous_in + usage["input_tokens"],
+                                    previous_out + usage["output_tokens"],
+                                )
+                            if result["parsing_error"] is not None:
+                                raise result["parsing_error"]
+                            result = result["parsed"]
+                        result = self.schema.model_validate(result)
+                    except Exception as error:  # noqa: BLE001 - preserve successful already-paid peers
+                        failure = failure or error
+                        continue
+                    self._check_current()
+                    if self.on_validated is not None:
+                        token_pair = (
+                            (usage["input_tokens"], usage["output_tokens"])
+                            if usage
+                            else None
+                        )
+                        self.on_validated(
+                            chunk_id, result.model_dump(mode="json"), token_pair
+                        )
                     yield chunk_id, spans, result
+                if failure is not None:
+                    raise failure
 
     def extract(
         self, document_id: UUID, pages: list[DocumentPage], chunks: list[DocumentChunk]
@@ -269,18 +331,8 @@ class KnowledgeExtractor:
         statements: list[tuple[Fact, Evidence]] = []
         self.token_usage = None
         for chunk_id, spans, result in self._responses(chunks, page_by_id):
-            if isinstance(result, dict) and "raw" in result:
-                usage = getattr(result["raw"], "usage_metadata", None)
-                if usage:
-                    previous_in, previous_out = self.token_usage or (0, 0)
-                    self.token_usage = (
-                        previous_in + usage["input_tokens"],
-                        previous_out + usage["output_tokens"],
-                    )
-                if result["parsing_error"] is not None:
-                    raise result["parsing_error"]
-                result = result["parsed"]
             extracted = self.schema.model_validate(result)
+            check_stop(self.stop_event)
             entities: dict[str, Entity] = {}
             entity_sources: dict[str, list[Evidence]] = {}
             id_counts = Counter(item.id for item in extracted.entities)

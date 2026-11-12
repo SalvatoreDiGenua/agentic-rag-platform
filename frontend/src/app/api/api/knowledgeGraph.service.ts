@@ -276,6 +276,7 @@ export class KnowledgeGraphService extends BaseService {
    * Reindex Document
    * @endpoint post /knowledge-graph/documents/{document_id}/reindex
    * @param documentId
+   * @param force
    * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
@@ -283,6 +284,7 @@ export class KnowledgeGraphService extends BaseService {
    */
   public reindexDocumentKnowledgeGraphDocumentsDocumentIdReindexPost(
     documentId: string,
+    force?: boolean,
     collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
@@ -294,6 +296,7 @@ export class KnowledgeGraphService extends BaseService {
   ): Observable<any>;
   public reindexDocumentKnowledgeGraphDocumentsDocumentIdReindexPost(
     documentId: string,
+    force?: boolean,
     collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
@@ -305,6 +308,7 @@ export class KnowledgeGraphService extends BaseService {
   ): Observable<HttpResponse<any>>;
   public reindexDocumentKnowledgeGraphDocumentsDocumentIdReindexPost(
     documentId: string,
+    force?: boolean,
     collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
@@ -316,6 +320,7 @@ export class KnowledgeGraphService extends BaseService {
   ): Observable<HttpEvent<any>>;
   public reindexDocumentKnowledgeGraphDocumentsDocumentIdReindexPost(
     documentId: string,
+    force?: boolean,
     collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
@@ -332,6 +337,14 @@ export class KnowledgeGraphService extends BaseService {
     }
 
     let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'force',
+      <any>force,
+      QueryParamStyle.Form,
+      true,
+    );
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,

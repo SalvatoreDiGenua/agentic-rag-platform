@@ -4,11 +4,18 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..config import Settings
 from ..database.document import DocumentModel
+from ..database.graph_checkpoint import (
+    DocumentGraphExtractionCheckpointModel as Checkpoint,
+)
+from ..database.graph_checkpoint import (
+    DocumentGraphWorkModel as GraphWork,
+)
 from ..database.knowledge_graph import (
     DocumentKnowledgeGraphModel,
     GraphIndexAttemptModel,
@@ -16,6 +23,7 @@ from ..database.knowledge_graph import (
 from ..dependencies.config import get_settings
 from ..dependencies.database import get_session
 from ..dependencies.scope import get_collection_scope
+from ..knowledge_graph.checkpoints import EXTRACTION_FORMAT
 from ..knowledge_graph.repository import GraphRepository, GraphScopeUnavailable
 from ..repositories.collection import CollectionRepository
 from ..services.collection import CollectionService
@@ -25,13 +33,19 @@ router = APIRouter(tags=["knowledge-graph"])
 
 class GraphIndexStatus(BaseModel):
     document_id: UUID
-    status: Literal["not_indexed", "indexing", "ready", "failed", "stale"]
+    status: Literal["not_indexed", "queued", "indexing", "ready", "failed", "stale"]
     snapshot_available: bool
     ontology_version: str
     elapsed_seconds: float | None = None
     triple_count: int | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
+    attempt_id: UUID | None = None
+    completed_chunks: int = 0
+    total_chunks: int | None = None
+    error: str | None = None
+    can_reindex: bool = False
+    reindex_scope: Literal["collection"] | None = None
 
 
 class GraphStatistics(BaseModel):
@@ -118,6 +132,7 @@ def graph_index_status(
         )
     )
     attempt = session.get(GraphIndexAttemptModel, document_id)
+    work = session.get(GraphWork, document_id)
     available = snapshot_version == version
     state = (
         "ready"
@@ -142,11 +157,23 @@ def graph_index_status(
                 "output_tokens",
             )
         }
+        stats["attempt_id"] = attempt.attempt_id
+    if work is not None and work.ontology_version == version:
+        stats.update(
+            completed_chunks=work.completed_chunks,
+            total_chunks=work.total_chunks,
+            error=work.error,
+        )
+        if work.extraction_format != EXTRACTION_FORMAT:
+            state = "queued"
+            stats.update(completed_chunks=0, total_chunks=None, error=None)
     return GraphIndexStatus(
         document_id=document_id,
         status=state,
         snapshot_available=available,
         ontology_version=version,
+        can_reindex=document.collection_id is not None,
+        reindex_scope="collection" if document.collection_id is not None else None,
         **stats,
     )
 
@@ -156,6 +183,7 @@ def reindex_document(
     document_id: UUID,
     session: Annotated[Session, Depends(get_session)],
     collection_id: UUID | None = Depends(get_collection_scope),
+    force: bool = False,
 ) -> None:
     document = _check_document(session, document_id, collection_id)
     if document.collection_id is None:
@@ -167,15 +195,39 @@ def reindex_document(
     )
     if current is None or current.collection_id != document.collection_id:
         raise HTTPException(409, "Document collection changed")
-    # Rotate the attempt too: an in-flight extraction must not undo invalidation.
+    version, _ = _ontology(session, document.collection_id)
+    values = {
+        "attempt_id": uuid4(),
+        "status": "queued",
+        "ontology_version": version,
+        "started_at": datetime.now(UTC),
+        "elapsed_seconds": None,
+        "triple_count": None,
+        "input_tokens": None,
+        "output_tokens": None,
+    }
+    attempt = insert(GraphIndexAttemptModel).values(document_id=document_id, **values)
     session.execute(
-        update(GraphIndexAttemptModel)
-        .where(GraphIndexAttemptModel.document_id == document_id)
-        .values(attempt_id=uuid4(), status="stale")
+        attempt.on_conflict_do_update(
+            index_elements=[GraphIndexAttemptModel.document_id], set_=values
+        )
     )
-    session.execute(
-        update(DocumentKnowledgeGraphModel)
-        .where(DocumentKnowledgeGraphModel.document_id == document_id)
-        .values(ontology_version=f"invalidated:{uuid4()}")
+    work = session.get(GraphWork, document_id)
+    reset = (
+        work is None
+        or work.ontology_version != version
+        or work.extraction_format != EXTRACTION_FORMAT
     )
+    if force or reset:
+        session.execute(delete(Checkpoint).where(Checkpoint.document_id == document_id))
+    if work is None:
+        work = GraphWork(document_id=document_id)
+        session.add(work)
+    work.ontology_version = version
+    work.extraction_format = EXTRACTION_FORMAT
+    work.failure_count = 0
+    work.error = None
+    if force or reset:
+        work.completed_chunks = 0
+        work.total_chunks = None
     service.queue_reindex(document.collection_id)

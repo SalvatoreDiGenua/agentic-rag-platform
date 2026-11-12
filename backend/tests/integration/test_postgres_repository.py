@@ -10,7 +10,7 @@ import os
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, delete, text
 from sqlalchemy.orm import Session
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
@@ -135,6 +135,7 @@ def test_indexes_existing_pdf_chunks_with_structured_extractor(session):
     (statement,) = graph.subjects(RDF.type, KG.Relation)
     assert graph.value(statement, RDF.predicate) == KG.partOf
 
+    from app.database.graph_checkpoint import DocumentGraphExtractionCheckpointModel
     from app.database.knowledge_graph import GraphIndexAttemptModel
     from app.knowledge_graph.graph_retrieval import GraphRetrieval
 
@@ -147,6 +148,14 @@ def test_indexes_existing_pdf_chunks_with_structured_extractor(session):
     ]
     assert session.get(GraphIndexAttemptModel, document.id).status == "ready"
 
+    # Force replacement work while preserving the published graph and vectors.
+    # Otherwise the validated checkpoint correctly avoids another provider call.
+    session.execute(
+        delete(DocumentGraphExtractionCheckpointModel).where(
+            DocumentGraphExtractionCheckpointModel.document_id == document.id
+        )
+    )
+    session.commit()
     extractor.invoke.side_effect = TimeoutError("simulated gateway timeout")
     with pytest.raises(TimeoutError):
         index_document(engine, KnowledgeExtractor(extractor), document.id)

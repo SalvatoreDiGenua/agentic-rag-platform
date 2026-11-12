@@ -55,6 +55,42 @@ OpenAPI su [localhost:8000/openapi.json](http://localhost:8000/openapi.json).
 
 ## Indicizzazione e retrieval
 
+Il frontend usa `POST /ingestion/jobs` per accettare i PDF e avviare un lavoro
+persistente. La risposta `202` conferma la presa in carico; il documento diventa
+ricercabile quando il lavoro raggiunge `ready`. Il caricamento HTTP e le fasi
+di estrazione, chunking, embedding e salvataggio hanno avanzamenti separati.
+`GET /ingestion/jobs?collection_id=UUID` recupera i lavori della raccolta anche
+dopo un refresh; senza parametro recupera solo quelli indipendenti.
+`POST /ingestion/jobs/{id}/retry` riprova un errore con sorgente ancora disponibile;
+`POST /ingestion/jobs/{id}/cancel` annulla un singolo lavoro. Le chiavi UUID
+`idempotency_keys`, una per file, evitano duplicati quando la risposta HTTP va persa.
+Gli endpoint sincroni precedenti restano disponibili per compatibilità.
+
+Il worker parte insieme a FastAPI; esegui prima il comando di bootstrap indicato
+nella procedura di avvio. Le nuove tabelle si aggiungono con `create_all`, senza
+modificare colonne esistenti. Una lavorazione interrotta viene recuperata dopo
+la scadenza del lease. Per default viene elaborato un PDF alla volta, con batch
+di 16 embedding, al massimo 20 lavori attivi e 200MiB di sorgenti temporanee.
+Le sorgenti dei lavori completati o annullati vengono rimosse dalla coda;
+quelle degli errori riprovabili restano disponibili per 24 ore. I metadati della
+coda scadono dopo 7 giorni; i documenti salvati restano nella raccolta.
+
+I limiti di elaborazione predefiniti sono 1000 pagine, 10 milioni di caratteri
+estratti e 20.000 chunk. Il superamento genera un errore esplicito, senza un
+indice parziale. I PDF scansionati richiedono OCR prima del caricamento.
+Le variabili `INGESTION_*` sono descritte in [`.env.example`](.env.example).
+Compose applica al backend un limite di memoria di 4GiB, modificabile con
+`BACKEND_MEMORY_LIMIT` nell'ambiente Compose. Il limite contiene l'uso del
+container; il parser PDF può comunque avere picchi durante la decompressione.
+
+L'indice RDF viene elaborato a tranche (`GRAPH_INDEX_SLICE_SECONDS`, default 120).
+I risultati validati di ciascun chunk vengono conservati, così una ripresa
+non ripete le chiamate già completate. Un errore in un documento non blocca
+gli altri. La ricerca vettoriale è utilizzabile mentre il grafo è in coda.
+La ripresa ordinaria conserva i checkpoint; `force=true` nell'endpoint di
+reindicizzazione del documento li elimina. L'eventuale snapshot precedente
+resta leggibile fino alla pubblicazione atomica del nuovo grafo.
+
 Le raccolte delimitano ricerca, conversazioni e ontologie. Per una ricerca
 diretta usa `POST /retrieval?collection_id=UUID`; per una nuova chat usa
 `POST /conversations?collection_id=UUID`. I turni successivi leggono la raccolta

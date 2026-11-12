@@ -179,4 +179,8 @@ export class Chat {
   cancelMessage(): void {
     this.session.cancel(this.chat_id(), this.collectionId(), this.scopeMode());
   }
+
+  retryRouting(): void {
+    this.sender.retryRouting(this.collectionId(), this.scopeMode());
+  }
 }

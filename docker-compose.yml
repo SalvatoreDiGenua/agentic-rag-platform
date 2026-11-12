@@ -28,6 +28,8 @@ services:
       - rag-network
 
   backend:
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-4g}
+    stop_grace_period: 20s
     build:
       context: ./backend
       dockerfile: Dockerfile

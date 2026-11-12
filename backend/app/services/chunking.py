@@ -1,6 +1,7 @@
 from collections import Counter
 from collections.abc import Callable, Sequence
 from itertools import pairwise
+from math import isfinite
 from uuid import UUID
 
 from llama_index.core.node_parser import HierarchicalNodeParser, SentenceSplitter
@@ -8,6 +9,7 @@ from llama_index.core.schema import Document as LlamaDocument
 from nltk.tokenize import PunktSentenceTokenizer
 
 from ..constants import EMBED_BATCH_SIZE
+from ..errors import DocumentCapacityError
 from ..models.document import DocumentChunk, DocumentChunks, DocumentPages
 from .document_structure import document_sources, normalize_text
 from .embedding import EmbeddingService
@@ -51,11 +53,18 @@ class ChunkingService:
             },
         )
 
-    def chunk(self, document_pages: DocumentPages) -> DocumentChunks:
+    def chunk(
+        self,
+        document_pages: DocumentPages,
+        *,
+        embed: bool = True,
+        progress: Callable[[int, int], None] | None = None,
+        max_chunks: int = 20_000,
+    ) -> DocumentChunks:
         indices: Counter[UUID] = Counter()
         chunks: DocumentChunks = []
-        leaves: DocumentChunks = []
-        for source in document_sources(document_pages):
+        sources = list(document_sources(document_pages))
+        for source_index, source in enumerate(sources, start=1):
             document = LlamaDocument(text=source.text)
             nodes = self.parser.get_nodes_from_documents([document])
             containers = {document.node_id: (document.text, 0)}
@@ -93,14 +102,48 @@ class ChunkingService:
                 )
                 indices[page_id] += 1
                 chunks.append(chunk)
-                if not children:
-                    leaves.append(chunk)
+                if len(chunks) > max_chunks:
+                    raise DocumentCapacityError("PDF exceeds the indexed chunk limit.")
+            if progress is not None:
+                progress(source_index, len(sources))
+        if embed:
+            self.embed_chunks(chunks)
+        return chunks
 
-        for start in range(0, len(leaves), EMBED_BATCH_SIZE):
-            batch = leaves[start : start + EMBED_BATCH_SIZE]
+    def embed_chunks(
+        self,
+        chunks: DocumentChunks,
+        *,
+        batch_size: int = EMBED_BATCH_SIZE,
+        progress: Callable[[int, int], None] | None = None,
+    ) -> None:
+        if not 1 <= batch_size <= 64:
+            raise ValueError("Embedding batch size must be between 1 and 64.")
+        parents = {chunk.parent_id for chunk in chunks if chunk.parent_id is not None}
+        leaves = [chunk for chunk in chunks if chunk.id not in parents]
+        expected_size = getattr(self.embedding_service, "vector_size", None)
+        if progress is not None:
+            progress(0, len(leaves))
+        for start in range(0, len(leaves), batch_size):
+            batch = leaves[start : start + batch_size]
             embeddings = self.embedding_service.embed_many(
                 [leaf.text for leaf in batch]
             )
+            if len(embeddings) != len(batch):
+                raise ValueError(
+                    "Embedding batch cardinality does not match its input."
+                )
             for leaf, embedding in zip(batch, embeddings, strict=True):
+                if expected_size is None:
+                    expected_size = len(embedding)
+                if (
+                    not embedding
+                    or len(embedding) != expected_size
+                    or not all(isfinite(v) for v in embedding)
+                ):
+                    raise ValueError(
+                        "Embedding vector has an invalid dimension or value."
+                    )
                 leaf.embedding = embedding
-        return chunks
+            if progress is not None:
+                progress(start + len(batch), len(leaves))

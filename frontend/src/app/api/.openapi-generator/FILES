@@ -10,6 +10,7 @@ api/collections.service.ts
 api/conversations.service.ts
 api/documents.service.ts
 api/health.service.ts
+api/ingestion.service.ts
 api/knowledgeGraph.service.ts
 api/retrieval.service.ts
 configuration.ts
@@ -40,6 +41,9 @@ model/documentUploadResult.ts
 model/graphIndexStatus.ts
 model/graphStatistics.ts
 model/hTTPValidationError.ts
+model/ingestionAcceptedItem.ts
+model/ingestionBatchResult.ts
+model/ingestionJob.ts
 model/loginRequest.ts
 model/models.ts
 model/ontologyClass.ts

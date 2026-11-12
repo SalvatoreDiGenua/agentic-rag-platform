@@ -8,6 +8,7 @@ import {
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -18,6 +19,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatDialog } from '@angular/material/dialog';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { createRequestLockContext, RequestLockService } from 'ngx-request-lock';
 import { firstValueFrom, Observable } from 'rxjs';
@@ -26,6 +28,7 @@ import { SnackbarService } from '../../shared/services/snackbar';
 import { getApiErrorMessage } from '../../core/services/api-error/api-error-message';
 import { Documents } from '../documents/documents';
 import { OntologyEditor, splitKeywords } from './ontology-editor';
+import { PendingChangesDialog } from './pending-changes-guard';
 
 @Component({
   selector: 'app-collections',
@@ -48,6 +51,9 @@ import { OntologyEditor, splitKeywords } from './ontology-editor';
     ':host { display: flex; flex: 1; min-height: 0; flex-direction: column; }',
 })
 export class Collections {
+  readonly editor = viewChild(OntologyEditor);
+  private readonly dialog = inject(MatDialog);
+  private discardDecision: Promise<boolean> | undefined;
   readonly collection_id = input<string>();
   private readonly api = inject(CollectionsService);
   private readonly router = inject(Router);
@@ -92,6 +98,17 @@ export class Collections {
   constructor() {
     const history = inject(ChatHistoryStore);
     effect(() => history.collectionId.set(this.collection_id()));
+    effect(() => {
+      const versions = this.ontologies.hasValue()
+        ? this.ontologies.value()
+        : [];
+      if (
+        versions.length &&
+        !versions.some((version) => version.id === this.selectedVersion())
+      ) {
+        this.selectedVersion.set(versions[0].id);
+      }
+    });
     effect(() => {
       const value = this.collection();
       if (
@@ -268,10 +285,10 @@ export class Collections {
   async saveOntology(event: {
     schema: OntologySchema;
     approve: boolean;
-  }): Promise<void> {
+  }): Promise<boolean> {
     const id = this.collection_id(),
       ontology = this.ontology();
-    if (!id || !ontology) return;
+    if (!id || !ontology) return false;
     const saved = await this.run(
       () =>
         this.api.editOntologyCollectionsCollectionIdOntologiesOntologyIdPatch(
@@ -284,6 +301,7 @@ export class Collections {
         ),
       false,
     );
+    if (saved) this.editor()?.form.markAsPristine();
     if (saved && event.approve)
       await this.run(() =>
         this.api.approveOntologyCollectionsCollectionIdOntologiesOntologyIdApprovePost(
@@ -295,6 +313,7 @@ export class Collections {
         ),
       );
     else if (saved) this.reload();
+    return !!saved;
   }
 
   busy(status: string): boolean {
@@ -303,8 +322,39 @@ export class Collections {
   status(value: string): string {
     return this.t.translate(`collections.states.${value}`);
   }
-  selectVersion(event: Event): void {
-    this.selectedVersion.set((event.target as HTMLSelectElement).value);
+  async selectVersion(event: Event): Promise<void> {
+    const target = event.target as HTMLSelectElement;
+    const version = target.value;
+    const previous = this.ontology()?.id ?? '';
+    target.value = previous;
+    if (version !== previous && (await this.confirmPendingChanges())) {
+      this.selectedVersion.set(version);
+      target.value = version;
+    }
+  }
+  confirmPendingChanges(): Promise<boolean> {
+    if (this.discardDecision) return this.discardDecision;
+    const editor = this.editor();
+    if (!editor?.editable() || !editor.form.dirty) return Promise.resolve(true);
+    if (this.pending()) return Promise.resolve(false);
+    this.discardDecision = this.resolvePendingChanges(editor).finally(() => {
+      this.discardDecision = undefined;
+    });
+    return this.discardDecision;
+  }
+  private async resolvePendingChanges(
+    editor: OntologyEditor,
+  ): Promise<boolean> {
+    const choice = await firstValueFrom(
+      this.dialog.open(PendingChangesDialog).afterClosed(),
+    );
+    if (choice === 'discard') {
+      editor.form.markAsPristine();
+      return true;
+    }
+    if (choice !== 'save') return false;
+    const schema = editor.draft();
+    return schema ? this.saveOntology({ schema, approve: false }) : false;
   }
   private options() {
     return { context: createRequestLockContext('collections-action') };

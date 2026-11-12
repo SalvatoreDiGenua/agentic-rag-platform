@@ -302,6 +302,39 @@
               }
               <p class="quote-text">{{ citation.text_quote }}</p>
             </details>
+            @if (citation.bounding_regions.length === 0) {
+              @if (citationMatch()) {
+                @let percent = matchPercent() ?? 0;
+                <div
+                  class="match-note"
+                  [class.match-note--partial]="percent < 90"
+                  role="status"
+                >
+                  <mat-icon
+                    [fontIcon]="
+                      percent >= 90 ? 'check_circle_outline' : 'info_outline'
+                    "
+                    aria-hidden="true"
+                  />
+                  <span>
+                    @if (percent === 0) {
+                      Nessun passaggio rintracciato nel testo di questa pagina
+                      PDF.
+                    } @else {
+                      {{ percent }}% delle parole dell'estratto rintracciate nel
+                      testo della pagina.
+                      @if (percent < 90) {
+                        Le parti non ritrovate non vengono evidenziate.
+                      }
+                    }
+                  </span>
+                </div>
+              } @else {
+                <p class="match-awaiting">
+                  L'evidenziazione è basata sul testo riconosciuto nel PDF.
+                </p>
+              }
+            }
           }
         </div>
 

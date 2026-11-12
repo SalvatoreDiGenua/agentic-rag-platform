@@ -283,7 +283,7 @@ def test_stale_or_superseded_index_attempt_cannot_replace_snapshot(
     )
     repository = Mock()
     monkeypatch.setattr(indexing, "GraphRepository", repository)
-    with pytest.raises(indexing.StaleGraphIndex):
+    with pytest.raises(indexing.GraphWorkStopped):
         indexing.index_document(Mock(), KnowledgeExtractor(Mock()), uuid4())
     repository.assert_not_called()
 
@@ -350,7 +350,9 @@ def test_reindex_collection_only_chooses_incompatible_snapshots_in_its_scope(
     session = MagicMock()
     session.__enter__.return_value = session
     session.get.return_value = SimpleNamespace(active_ontology_id=ontology_id)
-    session.scalars.return_value = [document_id]
+    session.execute.return_value.all.return_value = [
+        (document_id, None, None, None, None, None, None)
+    ]
     monkeypatch.setattr(indexing, "Session", Mock(return_value=session))
     index = Mock()
     monkeypatch.setattr(indexing, "index_document", index)
@@ -359,12 +361,16 @@ def test_reindex_collection_only_chooses_incompatible_snapshots_in_its_scope(
         document_id
     ]
     index.assert_called_once_with(
-        engine, extractor, document_id, expected_collection_id=collection_id
+        engine,
+        extractor,
+        document_id,
+        expected_collection_id=collection_id,
+        job_fence=None,
+        stop_event=None,
     )
-    sql = session.scalars.call_args.args[0].compile()
+    sql = session.execute.call_args.args[0].compile()
     assert collection_id in sql.params.values()
-    assert str(ontology_id) in sql.params.values()
-    assert "ontology_version !=" in str(sql)
+    assert "document_graph_work" in str(sql)
 
 
 def test_reindex_refuses_document_that_has_moved_before_job_execution(monkeypatch):

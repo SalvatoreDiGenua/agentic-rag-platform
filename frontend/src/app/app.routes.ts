@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth.guard';
+import { pendingChangesGuard } from './features/collections/pending-changes-guard';
 
 export const routes: Routes = [
   {
@@ -33,6 +34,7 @@ export const routes: Routes = [
       },
       {
         path: 'collections/:collection_id',
+        canDeactivate: [pendingChangesGuard],
         loadComponent: () =>
           import('./features/collections/collections').then(
             (m) => m.Collections,

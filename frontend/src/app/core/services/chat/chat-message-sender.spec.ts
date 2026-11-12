@@ -86,6 +86,53 @@ describe('ChatMessageSender: independent conversations', () => {
     releaseFirst?.();
   });
 
+  it('retries unavailable startup with the exact queued question once despite repeated clicks', async () => {
+    const retryResult = new Subject<StartConversationResult>();
+    createConversation
+      .mockReturnValueOnce(throwError(() => new Error('offline')))
+      .mockReturnValueOnce(retryResult);
+    const pending = sender.send('La stessa domanda?', undefined);
+    await Promise.resolve();
+    await Promise.resolve();
+    sender.retryRouting(undefined, 'automatic');
+    sender.retryRouting(undefined, 'automatic');
+    expect(createConversation).toHaveBeenCalledTimes(2);
+    expect(createConversation.mock.calls[1][0]).toEqual({
+      query: 'La stessa domanda?',
+      mode: 'automatic',
+      collection_id: null,
+    });
+    retryResult.next(selected('chat-retried'));
+    retryResult.complete();
+    await pending;
+    expect(streams).toEqual(['chat-retried:La stessa domanda?']);
+    expect(sender.messagesFor('chat-retried')).toHaveLength(2);
+  });
+
+  it('retains the draft after retry fails and cancellation suppresses a late retry result', async () => {
+    const late = new Subject<StartConversationResult>();
+    createConversation
+      .mockReturnValueOnce(throwError(() => new Error('offline')))
+      .mockReturnValueOnce(throwError(() => new Error('still offline')))
+      .mockReturnValueOnce(late);
+    const pending = sender.send('Keep me', undefined);
+    await Promise.resolve();
+    await Promise.resolve();
+    sender.retryRouting(undefined, 'automatic');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sender.routingFor(undefined)?.status).toBe('unavailable');
+    expect(sender.queuedCountFor(undefined)).toBe(1);
+    sender.retryRouting(undefined, 'automatic');
+    sender.cancel(undefined);
+    late.next(selected('late-chat'));
+    late.complete();
+    await pending;
+    await Promise.resolve();
+    expect(streams).toEqual([]);
+    expect(sender.routingFor(undefined)).toBeNull();
+  });
+
   it('queues multiple turns in the same conversation and sends them sequentially', async () => {
     const first = sender.send('prima', 'chat-1');
     const second = sender.send('seconda', 'chat-1');

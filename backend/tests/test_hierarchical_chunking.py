@@ -129,3 +129,79 @@ def test_document_sections_and_missing_pages_break_continuations():
         len({span.page_id for span in chunk.source_spans}) == 1 for chunk in chunks
     )
     assert all(chunk.parent_id is None for chunk in chunks)
+
+
+def test_parse_and_embedding_stages_are_separate_with_batch_progress():
+    page = DocumentPage(
+        document_id=uuid4(),
+        page_number=1,
+        text="One short sentence. Another short sentence. Final short sentence.",
+    )
+    embedder = FakeEmbedder()
+    service = ChunkingService(embedder, tokenizer=str.split, child_token_limit=4)
+    progress = []
+    chunks = service.chunk([page], embed=False, progress=lambda *p: progress.append(p))
+    assert embedder.embedded == []
+    assert progress[-1][0] == progress[-1][1]
+    embedding_progress = []
+    service.embed_chunks(
+        chunks, batch_size=2, progress=lambda *p: embedding_progress.append(p)
+    )
+    assert embedding_progress == [(0, 3), (2, 3), (3, 3)]
+    assert len([c for c in chunks if c.embedding is not None]) == 3
+
+
+def test_chunk_capacity_rejects_before_embedding():
+    import pytest
+
+    from app.errors import DocumentCapacityError
+
+    page = DocumentPage(
+        document_id=uuid4(),
+        page_number=1,
+        text="One short sentence. Another short sentence. Final short sentence.",
+    )
+    embedder = FakeEmbedder()
+    with pytest.raises(DocumentCapacityError):
+        ChunkingService(embedder, tokenizer=str.split, child_token_limit=4).chunk(
+            [page], max_chunks=1
+        )
+    assert embedder.embedded == []
+
+
+def test_embedding_rejects_bad_cardinality_dimensions_and_nonfinite_vectors():
+    from unittest.mock import Mock
+
+    import pytest
+
+    page = DocumentPage(
+        document_id=uuid4(), page_number=1, text="A searchable sentence."
+    )
+    embedder = Mock(vector_size=2)
+    service = ChunkingService(embedder)
+    for output in ([], [[1.0]], [[1.0, float("nan")]]):
+        chunks = service.chunk([page], embed=False)
+        embedder.embed_many.return_value = output
+        with pytest.raises(ValueError):
+            service.embed_chunks(chunks)
+
+
+def test_embedding_callback_cancellation_prevents_next_batch():
+    import pytest
+
+    page = DocumentPage(
+        document_id=uuid4(),
+        page_number=1,
+        text="One short sentence. Another short sentence. Final short sentence.",
+    )
+    embedder = FakeEmbedder()
+    service = ChunkingService(embedder, tokenizer=str.split, child_token_limit=4)
+    chunks = service.chunk([page], embed=False)
+
+    def cancel(done, total):
+        if done == 1:
+            raise InterruptedError()
+
+    with pytest.raises(InterruptedError):
+        service.embed_chunks(chunks, batch_size=1, progress=cancel)
+    assert len(embedder.embedded) == 1

@@ -3,7 +3,9 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { Component, input, output, signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
@@ -19,6 +21,14 @@ import {
 import { ChatHistoryStore } from '../../shared/services/chat-history-store';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { Collections } from './collections';
+import { Documents } from '../documents/documents';
+
+@Component({ selector: 'app-documents', template: '' })
+class DocumentsStub {
+  readonly collectionId = input<string>();
+  readonly graphRefreshKey = input<string>();
+  readonly documentsChanged = output<void>();
+}
 
 const collection: Collection = {
   id: 'collection-A',
@@ -40,6 +50,7 @@ const collection: Collection = {
 };
 
 describe('Smart Collections', () => {
+  const dialog = { open: vi.fn(() => ({ afterClosed: () => of('stay') })) };
   beforeEach(() =>
     TestBed.configureTestingModule({
       imports: [
@@ -61,6 +72,7 @@ describe('Smart Collections', () => {
         }),
       ],
       providers: [
+        { provide: MatDialog, useValue: dialog },
         provideRouter([]),
         provideHttpClient(withInterceptors([requestLockInterceptor])),
         provideHttpClientTesting(),
@@ -76,6 +88,147 @@ describe('Smart Collections', () => {
       ],
     }),
   );
+
+  async function createEditor() {
+    TestBed.overrideComponent(Collections, {
+      set: {
+        template: `@if (ontology(); as proposal) { <app-ontology-editor [schema]="proposal.schema_json" [proposalId]="proposal.id" [editable]="proposal.status === 'draft'" [pending]="pending()" /> }`,
+      },
+    });
+    const fixture = TestBed.createComponent(Collections);
+    fixture.componentRef.setInput('collection_id', collection.id);
+    TestBed.tick();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/collections/collection-A').flush(collection);
+    const versions = [1, 2].map((version) => ({
+      id: `ontology-${version}`,
+      version,
+      status: 'draft',
+      schema_json: {
+        domain_name: `Version ${version}`,
+        classes: [{ id: 'Device', label: 'Device' }],
+        relations: [],
+      },
+    }));
+    http.expectOne('/api/collections/collection-A/ontologies').flush(versions);
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    const editor = component.editor()!;
+    editor.form.controls.domain_name.setValue('My edited version');
+    editor.form.markAsDirty();
+    return { fixture, component, editor, http };
+  }
+
+  it('keeps version and edits on stay, and switches only on discard', async () => {
+    const { fixture, component, editor, http } = await createEditor();
+    const target = document.createElement('select');
+    target.add(new Option('One', 'ontology-1'));
+    target.add(new Option('Two', 'ontology-2'));
+    target.value = 'ontology-2';
+    dialog.open.mockReturnValueOnce({ afterClosed: () => of('stay') });
+    await component.selectVersion({ target } as unknown as Event);
+    expect(target.value).toBe('ontology-1');
+    expect(component.ontology()?.id).toBe('ontology-1');
+    expect(editor.form.controls.domain_name.value).toBe('My edited version');
+    target.value = 'ontology-2';
+    dialog.open.mockReturnValueOnce({ afterClosed: () => of('discard') });
+    await component.selectVersion({ target } as unknown as Event);
+    await fixture.whenStable();
+    expect(component.ontology()?.id).toBe('ontology-2');
+    expect(editor.form.controls.domain_name.value).toBe('Version 2');
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('keeps the displayed dirty version when background generation prepends a newer proposal', async () => {
+    const { fixture, component, editor, http } = await createEditor();
+    component.ontologies.reload();
+    TestBed.tick();
+    http.expectOne('/api/collections/collection-A/ontologies').flush(
+      [3, 1, 2].map((version) => ({
+        id: `ontology-${version}`,
+        version,
+        status: 'draft',
+        schema_json: {
+          domain_name: `Version ${version}`,
+          classes: [{ id: 'Device', label: 'Device' }],
+          relations: [],
+        },
+      })),
+    );
+    await fixture.whenStable();
+    expect(component.ontology()?.id).toBe('ontology-1');
+    expect(editor.form.controls.domain_name.value).toBe('My edited version');
+    expect(editor.form.dirty).toBe(true);
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('retains the same dirty ontology editor when visiting documents and returning to its tab', async () => {
+    TestBed.overrideComponent(Collections, {
+      remove: { imports: [Documents] },
+      add: { imports: [DocumentsStub] },
+    });
+    const fixture = TestBed.createComponent(Collections);
+    fixture.componentRef.setInput('collection_id', collection.id);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/collections/collection-A').flush(collection);
+    http.expectOne('/api/collections/collection-A/ontologies').flush([
+      {
+        id: 'draft',
+        version: 1,
+        status: 'draft',
+        schema_json: {
+          domain_name: 'Energy',
+          classes: [{ id: 'Device', label: 'Device' }],
+          relations: [],
+        },
+      },
+    ]);
+    await fixture.whenStable();
+    fixture.nativeElement.querySelectorAll('[role="tab"]')[2].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const editor = fixture.componentInstance.editor()!;
+    editor.form.controls.domain_name.setValue('Keep this draft');
+    editor.form.markAsDirty();
+    fixture.nativeElement.querySelectorAll('[role="tab"]')[0].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.nativeElement.querySelectorAll('[role="tab"]')[2].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.editor()).toBe(editor);
+    expect(editor.form.controls.domain_name.value).toBe('Keep this draft');
+    expect(editor.form.dirty).toBe(true);
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('keeps edits after failed save and permits route exit only after successful save', async () => {
+    const { fixture, component, editor, http } = await createEditor();
+    dialog.open.mockReturnValue({ afterClosed: () => of('save') });
+    const failed = component.confirmPendingChanges();
+    await Promise.resolve();
+    http
+      .expectOne({ method: 'PATCH' })
+      .flush(
+        { detail: 'Unavailable' },
+        { status: 503, statusText: 'Unavailable' },
+      );
+    expect(await failed).toBe(false);
+    expect(editor.form.dirty).toBe(true);
+    expect(editor.form.controls.domain_name.value).toBe('My edited version');
+    const saved = component.confirmPendingChanges();
+    await Promise.resolve();
+    http.expectOne({ method: 'PATCH' }).flush({ id: 'ontology-1' });
+    expect(await saved).toBe(true);
+    expect(editor.form.dirty).toBe(false);
+    fixture.destroy();
+    http.verify({ ignoreCancelled: true });
+  });
 
   async function createDetail() {
     TestBed.overrideComponent(Collections, { set: { template: '' } });

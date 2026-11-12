@@ -1,10 +1,11 @@
 import re
+from collections.abc import Callable
 from io import BytesIO
 
 from pypdf import PageObject, PdfReader
 from pypdf.errors import PdfReadError
 
-from ..errors import InvalidDocumentError
+from ..errors import DocumentCapacityError, InvalidDocumentError
 from ..models.document import Document, DocumentPage, DocumentPages
 
 _COLUMN_GAP = re.compile(r"[ \t]{12,}")
@@ -21,6 +22,8 @@ def _extract_page_text(page: PageObject) -> str:
             page.extract_text(extraction_mode="layout", layout_mode_strip_rotated=False)
             or ""
         )
+    except (InterruptedError, DocumentCapacityError):
+        raise
     except (IndexError, KeyError, PdfReadError, ValueError):
         return page.extract_text() or ""
     aligned_columns = 0
@@ -38,12 +41,26 @@ def _extract_page_text(page: PageObject) -> str:
 
 
 class PdfExtractorService:
-    def extract(self, document: Document) -> DocumentPages:
+    def extract(
+        self,
+        document: Document,
+        *,
+        progress: Callable[[int, int], None] | None = None,
+        max_pages: int = 1000,
+        max_text_chars: int = 10_000_000,
+    ) -> DocumentPages:
         try:
             reader = PdfReader(BytesIO(document.content))
+            total = len(reader.pages)
+            if total > max_pages:
+                raise DocumentCapacityError("PDF exceeds the physical page limit.")
             pages: DocumentPages = []
+            text_chars = 0
             for page_number, page in enumerate(reader.pages, start=1):
                 text = _extract_page_text(page).strip()
+                text_chars += len(text)
+                if text_chars > max_text_chars:
+                    raise DocumentCapacityError("PDF exceeds the extracted text limit.")
                 if text:
                     pages.append(
                         DocumentPage(
@@ -52,6 +69,10 @@ class PdfExtractorService:
                             text=text,
                         )
                     )
+                if progress is not None:
+                    progress(page_number, total)
+        except (InterruptedError, DocumentCapacityError):
+            raise
         except Exception as exc:
             raise InvalidDocumentError("Could not extract text from PDF.") from exc
 

@@ -29,25 +29,36 @@
   </header>
   @if (isUploading()) {
     <mat-progress-bar
-      mode="determinate"
-      [value]="processingProgress()"
-      [attr.aria-label]="'documents.progress' | transloco"
+      [mode]="uploadProgress() === null ? 'indeterminate' : 'determinate'"
+      [value]="uploadProgress() ?? 0"
+      [attr.aria-label]="'documents.transferProgress' | transloco"
     />
     <div
       class="px-5 py-2 text-xs font-medium border-b border-border text-muted"
       role="status"
       aria-live="polite"
     >
-      @if (uploadPhase() === 'processing') {
-        {{
-          'documents.processed'
-            | transloco: { count: processedFiles(), total: uploadTotal() }
-        }}
+      @if (uploadPhase() === 'accepting') {
+        {{ 'documents.jobs.accepting' | transloco }}
       } @else if (uploadProgress() === null) {
         {{ 'documents.sending' | transloco }}
       } @else {
         {{ 'documents.sending' | transloco }} {{ uploadProgress() }}%
       }
+    </div>
+  }
+  @if (canRetrySubmission()) {
+    <div class="px-5 py-3 text-sm border-b border-border" role="alert">
+      <p>{{ 'documents.jobs.uncertain' | transloco }}</p>
+      <p class="mt-1 text-error">{{ submissionError() }}</p>
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="isUploading()"
+        (click)="retrySubmission()"
+      >
+        {{ 'documents.jobs.retryTransfer' | transloco }}
+      </button>
     </div>
   }
   @if (uploadFailures().length) {
@@ -64,6 +75,125 @@
     </div>
   }
   <div class="min-h-0 p-4 sm:p-7 flex flex-1 flex-col">
+    @if (jobs().length || jobsError()) {
+      <section
+        class="mb-5 shrink-0"
+        [attr.aria-label]="'documents.jobs.title' | transloco"
+      >
+        <details [open]="jobsNeedAttention()">
+          <summary
+            class="min-h-11 py-2 text-base font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            {{ 'documents.jobs.title' | transloco }}
+            ({{ jobs().length }})
+          </summary>
+          <div class="max-h-80 overflow-y-auto">
+            <p class="mt-1 text-sm text-muted">
+              {{ 'documents.jobs.hint' | transloco }}
+            </p>
+            @if (jobsError()) {
+              <div class="mt-2 text-sm" role="alert">
+                <p>
+                  {{ 'documents.jobs.loadError' | transloco }} {{ jobsError() }}
+                </p>
+                <button mat-button type="button" (click)="refreshJobs()">
+                  {{ 'documents.jobs.refresh' | transloco }}
+                </button>
+              </div>
+            }
+            <ul class="divide-y divide-border">
+              @for (job of jobs(); track job.id) {
+                <li
+                  class="gap-2 py-3 flex flex-col"
+                  [attr.data-job-id]="job.id"
+                >
+                  <div
+                    class="gap-2 flex flex-wrap items-center justify-between"
+                  >
+                    <p class="min-w-0 text-sm font-semibold wrap-anywhere">
+                      {{ job.filename }}
+                    </p>
+                    <span class="text-sm" role="status">
+                      {{ 'documents.jobs.status.' + job.status | transloco }}
+                    </span>
+                  </div>
+                  @if (
+                    job.status === 'pending' || job.status === 'processing'
+                  ) {
+                    <p class="text-sm text-muted">
+                      {{ 'documents.jobs.stage.' + job.stage | transloco }}
+                      @if (job.total_units !== null) {
+                        {{ job.completed_units }} / {{ job.total_units }}
+                      }
+                    </p>
+                    <mat-progress-bar
+                      [mode]="
+                        jobProgress(job) === null
+                          ? 'indeterminate'
+                          : 'determinate'
+                      "
+                      [value]="jobProgress(job) ?? 0"
+                      [attr.aria-label]="
+                        ('documents.jobs.stage.' + job.stage | transloco) +
+                        ': ' +
+                        job.filename
+                      "
+                    />
+                  }
+                  @if (job.error) {
+                    <p class="text-sm text-error" role="alert">
+                      {{ job.error }}
+                    </p>
+                  }
+                  @if (job.status === 'failed' && !job.retryable) {
+                    <p class="text-sm text-muted">
+                      {{ 'documents.jobs.reupload' | transloco }}
+                    </p>
+                  }
+                  @if (jobActionErrors()[job.id]) {
+                    <p class="text-sm text-error" role="alert">
+                      {{ jobActionErrors()[job.id] }}
+                    </p>
+                  }
+                  @if (job.retryable || job.cancellable) {
+                    <div class="gap-2 flex flex-wrap">
+                      @if (job.retryable) {
+                        <button
+                          mat-stroked-button
+                          type="button"
+                          [disabled]="jobPending(job.id)"
+                          (click)="recoverJob(job, 'retry')"
+                          [attr.aria-label]="
+                            'documents.jobs.retryNamed'
+                              | transloco: { name: job.filename }
+                          "
+                        >
+                          {{ 'collections.retry' | transloco }}
+                        </button>
+                      }
+                      @if (job.cancellable) {
+                        <button
+                          mat-button
+                          type="button"
+                          [disabled]="jobPending(job.id)"
+                          (click)="recoverJob(job, 'cancel')"
+                          [attr.aria-label]="
+                            'documents.jobs.cancelNamed'
+                              | transloco: { name: job.filename }
+                          "
+                        >
+                          {{ 'documents.jobs.cancel' | transloco }}
+                        </button>
+                      }
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          </div>
+        </details>
+      </section>
+    }
     @if (isLoading()) {
       <div
         role="status"
@@ -142,6 +272,7 @@
                 [documentId]="document.id"
                 [collectionId]="collectionId()"
                 [documentName]="document.name"
+                [refreshKey]="graphRefreshKey()"
               />
             </td>
           </ng-container>

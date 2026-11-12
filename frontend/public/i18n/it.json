@@ -79,6 +79,15 @@
       "approved": "Approvata",
       "superseded": "Sostituita",
       "rejected": "Rifiutata"
+    },
+    "unsavedTitle": "Modifiche alla bozza",
+    "unsavedHint": "Salva la bozza prima di uscire, scarta le modifiche oppure resta nell’editor.",
+    "stay": "Resta",
+    "discard": "Scarta modifiche",
+    "validation": {
+      "duplicateIdentifier": "Identificatore già usato. Scegline uno univoco.",
+      "unknownReference": "La classe indicata non esiste più. Seleziona una classe disponibile.",
+      "parentCycle": "Il riferimento crea un ciclo tra classi. Scegli un altro genitore."
     }
   },
   "documents": {
@@ -112,7 +121,7 @@
     "deleted": "Documento eliminato.",
     "deleteError": "Impossibile eliminare il documento.",
     "graph": {
-      "retryNamed": "Riprova indicizzazione GraphRAG di {{name}}",
+      "retryNamed": "Riprova la raccolta per GraphRAG da {{name}}",
       "starting": "Avvio indicizzazione...",
       "loading": "Caricamento stato...",
       "notIndexed": "Da indicizzare",
@@ -121,7 +130,50 @@
       "failed": "Indicizzazione fallita",
       "stale": "Da reindicizzare",
       "unavailable": "Stato non disponibile",
-      "retryError": "Impossibile avviare la reindicizzazione."
+      "retryError": "Impossibile avviare la reindicizzazione.",
+      "queued": "In coda",
+      "extraction": "Passaggi estratti",
+      "publicationHint": "L’estrazione completa precede la pubblicazione del grafo.",
+      "elapsed": "Tempo dell’ultimo tentativo: {{seconds}} s",
+      "snapshotAvailable": "La versione precedente del grafo resta consultabile.",
+      "collectionScope": "Il recupero riavvia il lavoro della raccolta.",
+      "retryCollection": "Riprova GraphRAG nella raccolta",
+      "refreshError": "Aggiornamento stato non riuscito. Riprovo automaticamente.",
+      "refresh": "Aggiorna stato",
+      "refreshNamed": "Aggiorna stato GraphRAG di {{name}}"
+    },
+    "transferProgress": "Trasferimento dei PDF",
+    "perFileLimit": "Ogni PDF deve essere di massimo 20 MiB.",
+    "jobs": {
+      "title": "Elaborazione PDF",
+      "hint": "Il trasferimento e l’elaborazione sono separati. I documenti pronti sono già consultabili; GraphRAG procede separatamente.",
+      "accepted": "Trasferimento ricevuto. Segui lo stato dei singoli PDF.",
+      "accepting": "Trasferimento 100%. Attendo conferma di ricezione...",
+      "uncertain": "La ricezione non è confermata. Alcuni file potrebbero essere già in coda: controlla gli stati o riprova lo stesso invio.",
+      "retryTransfer": "Riprova lo stesso invio",
+      "loadError": "Non riesco ad aggiornare gli stati. Gli ultimi dati restano visibili.",
+      "refresh": "Aggiorna stati",
+      "retryNamed": "Riprova elaborazione di {{name}}",
+      "cancelNamed": "Annulla elaborazione di {{name}}",
+      "cancel": "Annulla elaborazione",
+      "alreadyReady": "Il documento era già pronto: resta disponibile.",
+      "reupload": "Per un nuovo tentativo, seleziona nuovamente un PDF valido.",
+      "status": {
+        "pending": "In coda",
+        "processing": "Elaborazione in corso",
+        "ready": "Pronto per la chat",
+        "failed": "Elaborazione fallita",
+        "cancelled": "Annullato"
+      },
+      "stage": {
+        "queued": "In attesa del worker",
+        "extracting": "Estrazione pagine",
+        "chunking": "Preparazione del testo",
+        "embedding": "Indicizzazione vettoriale",
+        "persisting": "Pubblicazione del documento",
+        "complete": "Pubblicato"
+      },
+      "conflict": "Lo stato è cambiato o il PDF originale non è più disponibile. Aggiorna gli stati; se il tentativo resta fallito senza riprova, seleziona nuovamente il PDF."
     }
   },
   "chatRouting": {
@@ -137,6 +189,8 @@
     "no_match": "Nessuna raccolta corrisponde alla domanda",
     "unavailable": "Selezione automatica non disponibile",
     "chooseHint": "La domanda resta in attesa. Scegli una raccolta qui o dal menu accanto al titolo per inviarla.",
-    "cancelPending": "Annulla la domanda in attesa"
+    "cancelPending": "Annulla la domanda in attesa",
+    "retryStart": "Riprova l’avvio con la stessa domanda",
+    "manualUnavailable": "Avvio nel contesto scelto non disponibile"
   }
 }

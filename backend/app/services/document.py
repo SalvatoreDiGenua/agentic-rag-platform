@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import UploadFile
 
-from ..errors import DocumentTooLargeError, InvalidDocumentError
+from ..errors import DocumentTooLargeError, InvalidDocumentError, NoIndexableTextError
 from ..models.document import (
     Document,
     DocumentChunks,
@@ -42,6 +42,8 @@ class DocumentService:
     def insert(self, document: Document) -> DocumentUploadResult:
         pages: DocumentPages = self.pdf_extractor_service.extract(document)
         chunks: DocumentChunks = self.chunking_service.chunk(pages)
+        if not any(chunk.embedding is not None for chunk in chunks):
+            raise NoIndexableTextError("This PDF has no searchable text.")
         document_added = self.document_repository.insert(document, pages, chunks)
         if document_added.uploaded_at is None:
             raise RuntimeError("Persisted document is missing its upload timestamp")

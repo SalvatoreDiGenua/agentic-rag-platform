@@ -62,6 +62,8 @@ class PostgresDocumentRepository(DocumentRepository):
         document: Document,
         document_pages: DocumentPages,
         document_chunks: DocumentChunks,
+        *,
+        commit: bool = True,
     ) -> Document:
         document_model = DocumentModel(
             id=document.id,
@@ -127,9 +129,11 @@ class PostgresDocumentRepository(DocumentRepository):
             self.session.flush()
             self.session.refresh(document_model)
             saved_document = self._to_domain_document(document_model)
-            self.session.commit()
+            if commit:
+                self.session.commit()
         except Exception:
-            self.session.rollback()
+            if commit:
+                self.session.rollback()
             raise
 
         return saved_document

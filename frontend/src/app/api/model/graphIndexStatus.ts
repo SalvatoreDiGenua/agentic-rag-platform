@@ -17,11 +17,21 @@ export interface GraphIndexStatus {
   triple_count?: number | null;
   input_tokens?: number | null;
   output_tokens?: number | null;
+  attempt_id?: string | null;
+  completed_chunks?: number;
+  total_chunks?: number | null;
+  error?: string | null;
+  can_reindex?: boolean;
+  reindex_scope?: GraphIndexStatusReindexScopeEnum | null;
 }
 export enum GraphIndexStatusStatusEnum {
   NotIndexed = 'not_indexed',
+  Queued = 'queued',
   Indexing = 'indexing',
   Ready = 'ready',
   Failed = 'failed',
   Stale = 'stale',
+}
+export enum GraphIndexStatusReindexScopeEnum {
+  Collection = 'collection',
 }

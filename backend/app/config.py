@@ -1,5 +1,5 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -64,6 +64,36 @@ class Settings(BaseSettings):
     )
     graph_index_max_concurrency: int = Field(
         default=3, ge=1, le=8, validation_alias="GRAPH_INDEX_MAX_CONCURRENCY"
+    )
+    graph_index_slice_seconds: int = Field(
+        default=120, ge=10, le=600, validation_alias="GRAPH_INDEX_SLICE_SECONDS"
+    )
+    ingestion_max_active_jobs: int = Field(
+        default=20, ge=1, le=50, validation_alias="INGESTION_MAX_ACTIVE_JOBS"
+    )
+    ingestion_max_retained_bytes: int = Field(
+        default=200 * 1024 * 1024, ge=1, validation_alias="INGESTION_MAX_RETAINED_BYTES"
+    )
+    ingestion_max_running: int = Field(
+        default=1, ge=1, le=4, validation_alias="INGESTION_MAX_RUNNING"
+    )
+    ingestion_embedding_batch_size: int = Field(
+        default=16, ge=1, le=64, validation_alias="INGESTION_EMBEDDING_BATCH_SIZE"
+    )
+    ingestion_max_pages: int = Field(
+        default=1000, ge=1, validation_alias="INGESTION_MAX_PAGES"
+    )
+    ingestion_max_text_chars: int = Field(
+        default=10_000_000, ge=1, validation_alias="INGESTION_MAX_TEXT_CHARS"
+    )
+    ingestion_max_chunks: int = Field(
+        default=20_000, ge=1, validation_alias="INGESTION_MAX_CHUNKS"
+    )
+    ingestion_source_retention_hours: int = Field(
+        default=24, ge=1, validation_alias="INGESTION_SOURCE_RETENTION_HOURS"
+    )
+    ingestion_job_retention_days: int = Field(
+        default=7, ge=1, validation_alias="INGESTION_JOB_RETENTION_DAYS"
     )
     graph_retrieval_max_bytes: int = Field(
         default=4 * 1024 * 1024, ge=1, validation_alias="GRAPH_RETRIEVAL_MAX_BYTES"

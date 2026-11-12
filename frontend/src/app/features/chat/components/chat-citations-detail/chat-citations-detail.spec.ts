@@ -224,6 +224,37 @@ describe('ChatCitationsDetail: collection context', () => {
     http.verify();
   });
 
+  it('shows the same zero and partial text-match feedback beside mobile and desktop excerpts', () => {
+    const { fixture, component, http } = render({ citations: sources });
+    http
+      .expectOne('/api/documents/doc-one/file')
+      .flush(new Blob(['PDF'], { type: 'application/pdf' }));
+    for (const matchedWords of [0, 12]) {
+      component.onCitationMatch({ matchedWords, totalWords: 20, terms: [] });
+      fixture.detectChanges();
+      const view = fixture.nativeElement as HTMLElement;
+      const desktop = view
+        .querySelector('.documents-sidebar .match-note')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim();
+      const mobile = view
+        .querySelector('.mobile-quote .match-note')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim();
+      expect(mobile).toBe(desktop);
+      expect(mobile).toContain(matchedWords ? '60%' : 'Nessun passaggio');
+    }
+    component.selectExcerpt(1);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('.mobile-quote .match-note'),
+    ).toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('.mobile-quote .match-awaiting'),
+    ).not.toBeNull();
+    http.verify();
+  });
+
   it('reports scoped failures, retries the same collection and never requests a global fallback', () => {
     const { fixture, component, http } = render({
       citations: [],

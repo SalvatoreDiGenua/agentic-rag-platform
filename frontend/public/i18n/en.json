@@ -79,6 +79,15 @@
       "approved": "Approved",
       "superseded": "Superseded",
       "rejected": "Rejected"
+    },
+    "unsavedTitle": "Draft changes",
+    "unsavedHint": "Save the draft before leaving, discard your changes, or stay in the editor.",
+    "stay": "Stay",
+    "discard": "Discard changes",
+    "validation": {
+      "duplicateIdentifier": "Identifier already used. Choose a unique value.",
+      "unknownReference": "The referenced class no longer exists. Select an available class.",
+      "parentCycle": "This reference creates a class cycle. Choose another parent."
     }
   },
   "documents": {
@@ -112,7 +121,7 @@
     "deleted": "Document deleted.",
     "deleteError": "Could not delete the document.",
     "graph": {
-      "retryNamed": "Retry GraphRAG indexing for {{name}}",
+      "retryNamed": "Retry collection GraphRAG work from {{name}}",
       "starting": "Starting indexing...",
       "loading": "Loading status...",
       "notIndexed": "Not indexed",
@@ -121,7 +130,50 @@
       "failed": "Indexing failed",
       "stale": "Reindex required",
       "unavailable": "Status unavailable",
-      "retryError": "Could not start reindexing."
+      "retryError": "Could not start reindexing.",
+      "queued": "Queued",
+      "extraction": "Extracted passages",
+      "publicationHint": "Complete extraction is followed by graph publication.",
+      "elapsed": "Last attempt time: {{seconds}} s",
+      "snapshotAvailable": "The previous graph version remains available.",
+      "collectionScope": "Recovery queues work for the collection.",
+      "retryCollection": "Retry collection GraphRAG",
+      "refreshError": "Status refresh failed. Retrying automatically.",
+      "refresh": "Refresh status",
+      "refreshNamed": "Refresh GraphRAG status for {{name}}"
+    },
+    "transferProgress": "PDF transfer",
+    "perFileLimit": "Each PDF must be at most 20 MiB.",
+    "jobs": {
+      "title": "PDF processing",
+      "hint": "Transfer and processing are separate. Ready documents can be searched now; GraphRAG runs separately.",
+      "accepted": "Transfer received. Follow each PDF’s status.",
+      "accepting": "Transfer 100%. Waiting for receipt confirmation...",
+      "uncertain": "Receipt is unconfirmed. Some files may already be queued: check their status or retry the same submission.",
+      "retryTransfer": "Retry the same submission",
+      "loadError": "Could not refresh statuses. The latest data remains visible.",
+      "refresh": "Refresh statuses",
+      "retryNamed": "Retry processing {{name}}",
+      "cancelNamed": "Cancel processing {{name}}",
+      "cancel": "Cancel processing",
+      "alreadyReady": "The document was already ready and remains available.",
+      "reupload": "To try again, select a valid PDF again.",
+      "status": {
+        "pending": "Queued",
+        "processing": "Processing",
+        "ready": "Ready for chat",
+        "failed": "Processing failed",
+        "cancelled": "Cancelled"
+      },
+      "stage": {
+        "queued": "Waiting for worker",
+        "extracting": "Extracting pages",
+        "chunking": "Preparing text",
+        "embedding": "Vector indexing",
+        "persisting": "Publishing document",
+        "complete": "Published"
+      },
+      "conflict": "The status changed or the original PDF is no longer available. Refresh statuses; if the job remains failed without retry, select the PDF again."
     }
   },
   "chatRouting": {
@@ -137,6 +189,8 @@
     "no_match": "No collection matches your question",
     "unavailable": "Automatic selection is unavailable",
     "chooseHint": "Your question is waiting. Choose a collection here or from the menu next to the title to send it.",
-    "cancelPending": "Cancel the pending question"
+    "cancelPending": "Cancel the pending question",
+    "retryStart": "Retry startup with the same question",
+    "manualUnavailable": "Startup in the chosen scope is unavailable"
   }
 }

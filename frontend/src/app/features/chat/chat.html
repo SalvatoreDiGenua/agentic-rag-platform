@@ -45,6 +45,13 @@
             <p class="mt-2 text-sm leading-6 text-muted">
               {{ loadErrorMessage() }}
             </p>
+            <button
+              mat-stroked-button
+              type="button"
+              (click)="chatResource.reload()"
+            >
+              {{ 'collections.retry' | transloco }}
+            </button>
           </div>
         </div>
       } @else if (messages().length === 0) {
@@ -118,11 +125,32 @@
               id="routing-heading"
               class="text-base font-semibold text-foreground"
             >
-              {{ 'chatRouting.' + decision.status | transloco }}
+              {{
+                (decision.status === 'unavailable' && decision.mode === 'manual'
+                  ? 'chatRouting.manualUnavailable'
+                  : 'chatRouting.' + decision.status
+                ) | transloco
+              }}
             </h2>
             <p class="mt-2 text-sm leading-6 text-muted">
               {{ 'chatRouting.chooseHint' | transloco }}
             </p>
+            @if (decision.reason) {
+              <p class="mt-2 text-sm leading-6 text-muted">
+                {{ decision.reason }}
+              </p>
+            }
+            @if (decision.status === 'unavailable') {
+              <button
+                mat-stroked-button
+                type="button"
+                class="mt-3"
+                [disabled]="sending()"
+                (click)="retryRouting()"
+              >
+                {{ 'chatRouting.retryStart' | transloco }}
+              </button>
+            }
             <div class="mt-4 gap-2 flex flex-col items-start">
               @for (
                 candidate of decision.candidates;

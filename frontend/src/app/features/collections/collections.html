@@ -58,11 +58,16 @@
   }
   @if (creating() || collection()) {
     @if (collection(); as collection) {
-      <mat-tab-group class="min-h-0" animationDuration="0ms">
+      <mat-tab-group
+        class="min-h-0"
+        animationDuration="0ms"
+        [preserveContent]="true"
+      >
         <mat-tab [label]="'collections.documents' | transloco">
           <ng-template matTabContent>
             <app-documents
               [collectionId]="collection.id"
+              [graphRefreshKey]="collection.updated_at"
               (documentsChanged)="detail.reload()"
             />
           </ng-template>

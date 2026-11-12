@@ -10,6 +10,8 @@ from . import (  # noqa: F401
     collection,
     conversation,
     document,
+    graph_checkpoint,
+    ingestion,
     knowledge_graph,
 )
 from .base import Base

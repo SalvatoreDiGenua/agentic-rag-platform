@@ -2,6 +2,7 @@ import { HttpEventType } from '@angular/common/http';
 import {
   Component,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -9,7 +10,17 @@ import {
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { createRequestLockContext, RequestLockService } from 'ngx-request-lock';
-import { filter, firstValueFrom, tap } from 'rxjs';
+import {
+  catchError,
+  EMPTY,
+  exhaustMap,
+  filter,
+  firstValueFrom,
+  merge,
+  Subject,
+  tap,
+  timer,
+} from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -17,12 +28,16 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatTableModule } from '@angular/material/table';
 import {
-  DocumentBulkUploadResult,
+  IngestionJob,
+  IngestionService,
   DocumentsService,
   CollectionsService,
   DocumentSummary,
 } from '../../api';
-import { ApiHttpError } from '../../core/services/api-error/api-http-error';
+import {
+  getApiErrorMessage,
+  getApiErrorStatus,
+} from '../../core/services/api-error/api-error-message';
 import { DocumentUploadService } from '../../core/services/documents/document-upload';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { DatePipe } from '@angular/common';
@@ -31,6 +46,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 const MAX_BULK_FILES = 10;
 const MAX_BULK_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const DOCUMENT_UPLOAD_LOCK_ID = 'documents-bulk-upload';
 
 @Component({
@@ -51,23 +67,41 @@ const DOCUMENT_UPLOAD_LOCK_ID = 'documents-bulk-upload';
 })
 export class Documents {
   readonly collectionId = input<string>();
+  readonly graphRefreshKey = input<string>();
   readonly documentsChanged = output<void>();
   private readonly collectionsService = inject(CollectionsService);
   private readonly documentsService = inject(DocumentsService);
+  private readonly ingestion = inject(IngestionService);
   private readonly documentUpload = inject(DocumentUploadService);
   private readonly snackbar = inject(SnackbarService);
   private readonly t = inject(TranslocoService);
   private readonly requestLocks = inject(RequestLockService);
-  readonly uploadPhase = signal<'idle' | 'uploading' | 'processing'>('idle');
+  readonly uploadPhase = signal<'idle' | 'uploading' | 'accepting'>('idle');
   readonly isUploading = this.requestLocks.isPending(DOCUMENT_UPLOAD_LOCK_ID);
   readonly uploadProgress = signal<number | null>(null);
   readonly uploadTotal = signal(0);
-  readonly processedFiles = signal(0);
-  readonly processingProgress = computed(() =>
-    this.uploadTotal()
-      ? Math.floor((this.processedFiles() / this.uploadTotal()) * 100)
-      : 0,
+  readonly jobs = signal<IngestionJob[]>([]);
+  readonly jobsError = signal('');
+  readonly jobsNeedAttention = computed(
+    () =>
+      !!this.jobsError() ||
+      this.jobs().some((job) =>
+        ['pending', 'processing', 'failed'].includes(job.status),
+      ),
   );
+  readonly jobActionErrors = signal<Record<string, string>>({});
+  readonly submissionError = signal('');
+  readonly uncertainSubmission = signal<{
+    files: File[];
+    scope: string | undefined;
+  } | null>(null);
+  readonly canRetrySubmission = computed(
+    () =>
+      this.uncertainSubmission()?.scope === this.collectionId() &&
+      !!this.uncertainSubmission(),
+  );
+  private readonly jobsRefresh = new Subject<void>();
+  private jobsEpoch = 0;
   readonly uploadFailures = signal<{ filename: string; error: string }[]>([]);
   readonly pageSize = signal(5);
   readonly pageIndex = signal(0);
@@ -101,6 +135,138 @@ export class Documents {
     'actions',
   ];
 
+  constructor() {
+    effect((onCleanup) => {
+      const scope = this.collectionId();
+      this.jobs.set([]);
+      this.jobsError.set('');
+      this.jobActionErrors.set({});
+      const subscription = merge(timer(0, 5000), this.jobsRefresh)
+        .pipe(
+          exhaustMap(() => {
+            const epoch = this.jobsEpoch;
+            return this.ingestion.listIngestionJobs(scope).pipe(
+              tap((jobs) => {
+                if (epoch !== this.jobsEpoch) return;
+                this.jobsError.set('');
+                this.acceptJobs(jobs, scope, true);
+              }),
+              catchError((error) => {
+                this.jobsError.set(getApiErrorMessage(error));
+                return EMPTY;
+              }),
+            );
+          }),
+        )
+        .subscribe();
+      onCleanup(() => subscription.unsubscribe());
+    });
+  }
+
+  refreshJobs(): void {
+    this.jobsRefresh.next();
+  }
+
+  jobProgress(job: IngestionJob): number | null {
+    if (!['extracting', 'chunking', 'embedding'].includes(job.stage))
+      return null;
+    return job.total_units && job.total_units > 0
+      ? Math.min(100, Math.floor((job.completed_units / job.total_units) * 100))
+      : null;
+  }
+
+  jobPending(id: string): boolean {
+    return this.requestLocks.isPending(`ingestion-job:${id}`)();
+  }
+
+  private acceptJobs(
+    jobs: IngestionJob[],
+    scope: string | undefined,
+    replace = false,
+  ): void {
+    if (scope !== this.collectionId()) return;
+    const previous = this.jobs();
+    const scoped = jobs.filter(
+      (job) => (job.collection_id ?? undefined) === scope,
+    );
+    const newlyReady = scoped.some(
+      (job) =>
+        job.status === 'ready' &&
+        !previous.some((old) => old.id === job.id && old.status === 'ready'),
+    );
+    this.jobs.set(
+      replace
+        ? scoped
+        : [
+            ...scoped,
+            ...previous.filter(
+              (old) => !scoped.some((job) => job.id === old.id),
+            ),
+          ],
+    );
+    if (newlyReady) {
+      this.documentsResource.reload();
+      this.documentsChanged.emit();
+    }
+  }
+
+  async recoverJob(
+    job: IngestionJob,
+    action: 'retry' | 'cancel',
+  ): Promise<void> {
+    if (
+      this.jobPending(job.id) ||
+      (action === 'retry' ? !job.retryable : !job.cancellable)
+    )
+      return;
+    const scope = this.collectionId();
+    this.jobsEpoch++;
+    this.jobActionErrors.update((errors) => ({ ...errors, [job.id]: '' }));
+    try {
+      const options = {
+        context: createRequestLockContext(`ingestion-job:${job.id}`),
+      };
+      const result = await firstValueFrom(
+        action === 'retry'
+          ? this.ingestion.retryIngestionJob(
+              job.id,
+              scope,
+              'body',
+              false,
+              options,
+            )
+          : this.ingestion.cancelIngestionJob(
+              job.id,
+              scope,
+              'body',
+              false,
+              options,
+            ),
+      );
+      this.jobsEpoch++;
+      this.acceptJobs([result], scope);
+      if (action === 'cancel' && result.status === 'ready')
+        this.snackbar.success(this.t.translate('documents.jobs.alreadyReady'));
+    } catch (error) {
+      if (scope === this.collectionId())
+        this.jobActionErrors.update((errors) => ({
+          ...errors,
+          [job.id]:
+            getApiErrorStatus(error) === 409
+              ? this.t.translate('documents.jobs.conflict')
+              : getApiErrorMessage(error),
+        }));
+    } finally {
+      if (scope === this.collectionId()) this.refreshJobs();
+    }
+  }
+
+  retrySubmission(): void {
+    const selection = this.uncertainSubmission();
+    if (selection && selection.scope === this.collectionId())
+      void this.uploadFiles(selection.files);
+  }
+
   async uploadFiles(files: File[]): Promise<void> {
     if (!files.length || this.isUploading()) return;
     const pdfFiles = files.filter((file) =>
@@ -114,6 +280,10 @@ export class Documents {
       this.snackbar.warning(this.t.translate('documents.fileLimit'));
       return;
     }
+    if (pdfFiles.some((file) => file.size > MAX_FILE_BYTES)) {
+      this.snackbar.warning(this.t.translate('documents.perFileLimit'));
+      return;
+    }
     if (
       pdfFiles.reduce((bytes, file) => bytes + file.size, 0) >
       MAX_BULK_FILE_BYTES
@@ -125,67 +295,58 @@ export class Documents {
     this.uploadFailures.set([]);
     this.uploadProgress.set(null);
     this.uploadTotal.set(pdfFiles.length);
-    this.processedFiles.set(0);
+    this.submissionError.set('');
     this.uploadPhase.set('uploading');
-    let results: DocumentBulkUploadResult[] = [];
+    const scope = this.collectionId();
     try {
       const response = await firstValueFrom(
         this.documentUpload
           .upload(
             pdfFiles,
             createRequestLockContext(DOCUMENT_UPLOAD_LOCK_ID),
-            this.collectionId(),
+            scope,
           )
           .pipe(
             tap((event) => {
-              if (event.type === HttpEventType.UploadProgress && event.total) {
-                const progress = Math.min(
-                  100,
-                  Math.floor((event.loaded / event.total) * 100),
-                );
+              if (event.type === HttpEventType.UploadProgress) {
+                const progress = event.total
+                  ? Math.min(
+                      100,
+                      Math.floor((event.loaded / event.total) * 100),
+                    )
+                  : null;
                 this.uploadProgress.set(progress);
-                if (progress === 100) this.uploadPhase.set('processing');
-              } else if (
-                event.type === HttpEventType.DownloadProgress &&
-                event.partialText
-              ) {
-                this.uploadPhase.set('processing');
-                results = completedUploadResults(event.partialText);
-                this.processedFiles.set(results.length);
+                if (progress === 100) this.uploadPhase.set('accepting');
               }
             }),
             filter((event) => event.type === HttpEventType.Response),
           ),
       );
-      results = completedUploadResults(response.body ?? '');
-      if (results.length !== pdfFiles.length) {
+      if (!response.body || response.body.items.length !== pdfFiles.length) {
         throw new Error(this.t.translate('documents.incompleteResponse'));
       }
-      const uploaded = results.filter(({ document }) => document).length;
-      const failed = results.length - uploaded;
-      if (failed) {
-        this.snackbar.warning(
-          this.t.translate('documents.partialUpload', { uploaded, failed }),
+      this.jobsEpoch++;
+      this.acceptJobs(
+        response.body.items.flatMap((item) => (item.job ? [item.job] : [])),
+        scope,
+      );
+      if (scope === this.collectionId()) {
+        this.uploadFailures.set(
+          response.body.items.flatMap((item) =>
+            item.error ? [{ filename: item.filename, error: item.error }] : [],
+          ),
         );
-      } else {
-        this.snackbar.success(
-          this.t.translate('documents.uploadSuccess', { uploaded }),
-        );
+        this.uncertainSubmission.set(null);
+        this.snackbar.success(this.t.translate('documents.jobs.accepted'));
       }
     } catch (error) {
-      if (!(error instanceof ApiHttpError)) {
-        this.snackbar.error(this.t.translate('documents.uploadInterrupted'));
+      if (scope === this.collectionId()) {
+        this.uncertainSubmission.set({ files: pdfFiles, scope });
+        this.submissionError.set(getApiErrorMessage(error));
       }
     } finally {
-      this.uploadFailures.set(
-        results.flatMap(({ filename, error }) =>
-          error ? [{ filename, error }] : [],
-        ),
-      );
       this.uploadPhase.set('idle');
-      this.pageIndex.set(0);
-      this.documentsResource.reload();
-      this.documentsChanged.emit();
+      if (scope === this.collectionId()) this.refreshJobs();
     }
   }
 
@@ -237,12 +398,4 @@ export class Documents {
     if (input.files?.length) void this.uploadFiles(Array.from(input.files));
     input.value = '';
   }
-}
-
-function completedUploadResults(text: string): DocumentBulkUploadResult[] {
-  const complete = text.slice(0, text.lastIndexOf('\n') + 1);
-  return complete
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
 }
