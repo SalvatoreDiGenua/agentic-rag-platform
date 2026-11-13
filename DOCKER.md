@@ -1,6 +1,6 @@
 # Docker deployment (demo)
 
-One Compose file in the **repository root** orchestrates three separate containers:
+One Compose file in the **repository root** orchestrates the database, API, worker and frontend:
 
 | Service | Container | Access |
 | --- | --- | --- |
@@ -74,6 +74,18 @@ The last command reports the hostname, port and database used by SQLAlchemy (wit
 - A host database client connects to `127.0.0.1:5433` by default, while the backend container connects to `db:5432`.
 
 ## Automatic database initialization
+
+The `worker` service runs `python -m app.jobs` with the same configuration and
+model cache as the API. FastAPI no longer starts polling threads. Start both
+services when deploying this revision: `docker compose up -d backend worker`.
+The worker creates the library-owned `rag_jobs` schema on first start; the
+application tables are a transactional outbox, so no existing jobs or PDF bytes
+are copied into queue payloads. A separate maintenance executor handles stalled
+delivery recovery, admission reconciliation and retention. Stalled recovery
+revokes the previous domain execution token before retrying delivery. SIGTERM
+stops both executors; an unexpected executor exit fails the worker process so
+Compose's restart policy can restart it. The implementation work itself has
+not deployed or restarted the running application services.
 
 The backend image launches:
 

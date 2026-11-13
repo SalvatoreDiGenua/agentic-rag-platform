@@ -27,7 +27,8 @@ services:
     networks:
       - rag-network
 
-  backend:
+  backend: &backend-runtime
+    image: agentic-rag-backend:latest
     mem_limit: ${BACKEND_MEMORY_LIMIT:-4g}
     stop_grace_period: 20s
     build:
@@ -70,6 +71,16 @@ services:
     restart: unless-stopped
     networks:
       - rag-network
+
+  worker:
+    <<: *backend-runtime
+    command: ["python", "-m", "app.jobs"]
+    ports: []
+    healthcheck:
+      disable: true
+    depends_on:
+      backend:
+        condition: service_healthy
 
   frontend:
     build:

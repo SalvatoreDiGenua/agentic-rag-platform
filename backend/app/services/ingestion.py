@@ -1,16 +1,15 @@
 """Polling ingestion worker with cooperative page/batch cancellation and leases."""
 
-import asyncio
 import logging
 from threading import Event, Thread
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..dependencies.embedding import get_embedding_tokenizer
-from .chunking import ChunkingService
 from ..errors import DocumentCapacityError, InvalidDocumentError, NoIndexableTextError
 from ..models.document import Document
 from ..repositories.ingestion import IngestionRepository
+from .chunking import ChunkingService
 
 logger = logging.getLogger(__name__)
 
@@ -104,12 +103,24 @@ class IngestionJobRunner:
                 lost.set()
                 return
 
-    def run_once(self, stop_event=None) -> bool:
+    def run_once(
+        self, stop_event=None, *, job_id=None, revision=None, execution_token=None
+    ) -> bool:
         external_stop = stop_event if stop_event is not None else Event()
         if external_stop.is_set():
             return False
         self.repository.cleanup()
-        claim = self.repository.claim()
+        claim = self.repository.claim(
+            **(
+                {
+                    "job_id": job_id,
+                    "revision": revision,
+                    "execution_token": execution_token,
+                }
+                if job_id is not None
+                else {}
+            )
+        )
         if claim is None:
             return False
         finished, lost = Event(), Event()
@@ -185,19 +196,3 @@ class IngestionJobRunner:
             finished.set()
             heartbeat.join(timeout=2)
         return True
-
-    async def run(self, stop_event=None):
-        stop = stop_event if stop_event is not None else Event()
-        while not stop.is_set():
-            try:
-                worked = await asyncio.to_thread(self.run_once, stop)
-            except asyncio.CancelledError:
-                stop.set()
-                raise
-            except Exception as exc:  # noqa: BLE001 - recover from unavailable bootstrap/database
-                logger.warning(
-                    "Ingestion worker unavailable error=%s", type(exc).__name__
-                )
-                worked = False
-            if not worked and not stop.is_set():
-                await asyncio.sleep(2)

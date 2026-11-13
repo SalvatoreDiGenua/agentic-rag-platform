@@ -81,14 +81,29 @@ dopo un refresh; senza parametro recupera solo quelli indipendenti.
 `idempotency_keys`, una per file, evitano duplicati quando la risposta HTTP va persa.
 Gli endpoint sincroni precedenti restano disponibili per compatibilità.
 
-Il worker parte insieme a FastAPI; esegui prima il comando di bootstrap indicato
-nella procedura di avvio. Lo schema viene aggiornato con revisioni Alembic.
+Il worker Procrastinate viene eseguito separatamente da FastAPI. Dopo il comando
+di bootstrap, in un secondo terminale con lo stesso ambiente avviare
+`python -m app.jobs`. Compose avvia automaticamente il servizio `worker` dopo
+il backend. Lo schema applicativo viene aggiornato con revisioni Alembic;
+il worker inizializza lo schema separato `rag_jobs` gestito dalla libreria.
 Una lavorazione interrotta viene recuperata dopo
 la scadenza del lease. Per default viene elaborato un PDF alla volta, con batch
 di 16 embedding, al massimo 20 lavori attivi e 200MiB di sorgenti temporanee.
 Le sorgenti dei lavori completati o annullati vengono rimosse dalla coda;
 quelle degli errori riprovabili restano disponibili per 24 ore. I metadati della
 coda scadono dopo 7 giorni; i documenti salvati restano nella raccolta.
+
+I record applicativi costituiscono l'outbox transazionale: il worker inoltra
+soltanto lavori già confermati, identificati da UUID e revisione. Procrastinate
+gestisce la consegna; avanzamento, quote, tentativi e lease di pubblicazione
+rimangono controlli del dominio. Prima di riconsegnare un task interrotto,
+il recupero revoca il token del vecchio proprietario. Le continuazioni del
+grafo conservano i checkpoint e non consumano un tentativo di errore. La
+riconciliazione parte ogni due secondi su un esecutore distinto, anche quando
+gli esecutori dei documenti sono occupati. I metadati terminali della libreria
+vengono eliminati dopo 24 ore; la cronologia API segue i limiti sopra indicati.
+Gli aggiornamenti futuri della versione Procrastinate richiedono anche le
+migrazioni ufficiali del suo schema, senza ricreare `rag_jobs`.
 
 I limiti di elaborazione predefiniti sono 1000 pagine, 10 milioni di caratteri
 estratti e 20.000 chunk. Il superamento genera un errore esplicito, senza un
@@ -261,7 +276,7 @@ prima di inoltrare la richiesta.
 | `GET /agent-settings`, `PUT /agent-settings`                                                                        | Legge e aggiorna agente attivo e modalità di ricerca globali. Il PUT accetta anche un solo campo.                                                                                        |
 | `GET /documents`, `POST /documents`, `GET /documents/{id}`, `DELETE /documents/{id}`, `GET /documents/{id}/file`    | Elenco, upload singolo, metadati, eliminazione e download del PDF.                                                                                                                       |
 | `POST /documents/bulk`                                                                                              | Upload multipart di massimo 10 PDF, 20 MiB per file e 50 MiB complessivi di file. Con `Accept: application/x-ndjson` emette un risultato per file, altrimenti restituisce un array JSON. |
-| `POST /retrieval`                                                                                                   | Ricerca diretta nella modalità salvata in `agent_settings`. |
+| `POST /retrieval`                                                                                                   | Ricerca diretta nella modalità salvata in `agent_settings`.                                                                                                                              |
 | `GET /knowledge-graph/stats`, `GET /knowledge-graph/documents/{id}`, `POST /knowledge-graph/documents/{id}/reindex` | Disponibilità, stato e reindicizzazione RDF.                                                                                                                                             |
 | `POST /chat`                                                                                                        | RAG a richiesta singola, con visualizzazione degli embedding facoltativa.                                                                                                                |
 | `POST /conversations`, `GET /conversations`, `GET /conversations/{id}`, `DELETE /conversations/{id}`                | Creazione, elenco, dettaglio ed eliminazione delle conversazioni.                                                                                                                        |

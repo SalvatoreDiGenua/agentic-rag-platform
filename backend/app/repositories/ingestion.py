@@ -248,7 +248,9 @@ class IngestionRepository:
             row.available_at = row.updated_at = self.clock()
             return self._dto(row)
 
-    def claim(self) -> ClaimedIngestionJob | None:
+    def claim(
+        self, *, job_id=None, revision=None, execution_token=None
+    ) -> ClaimedIngestionJob | None:
         now = self.clock()
         with Session(self.engine) as session, session.begin():
             self._admission_lock(session)
@@ -265,6 +267,14 @@ class IngestionRepository:
             row = session.scalar(
                 select(DocumentIngestionJob)
                 .where(
+                    *(
+                        [
+                            DocumentIngestionJob.id == job_id,
+                            DocumentIngestionJob.revision == revision,
+                        ]
+                        if job_id is not None
+                        else []
+                    ),
                     or_(
                         and_(
                             DocumentIngestionJob.status == "pending",
@@ -274,7 +284,7 @@ class IngestionRepository:
                             DocumentIngestionJob.status == "processing",
                             DocumentIngestionJob.lease_until <= now,
                         ),
-                    )
+                    ),
                 )
                 .order_by(DocumentIngestionJob.created_at, DocumentIngestionJob.id)
                 .with_for_update(skip_locked=True)
@@ -303,7 +313,7 @@ class IngestionRepository:
             row.status, row.stage = "processing", "extracting"
             row.completed_units, row.total_units = 0, None
             row.attempts += 1
-            row.lease_token = uuid4()
+            row.lease_token = execution_token or uuid4()
             row.lease_until = now + timedelta(seconds=LEASE_SECONDS)
             row.updated_at = now
             row.source_expires_at = row.error_code = row.error = None

@@ -1,6 +1,5 @@
 """Durable leased jobs; no request session or transaction survives a model call."""
 
-import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -135,7 +134,9 @@ class CollectionJobRunner:
         self.reindexer = reindexer
         self.stop_event = stop_event if stop_event is not None else Event()
 
-    def claim(self) -> ClaimedJob | None:
+    def claim(
+        self, *, job_id=None, revision=None, execution_token=None
+    ) -> ClaimedJob | None:
         if self.stop_event.is_set():
             return None
         now = datetime.now(UTC)
@@ -143,6 +144,14 @@ class CollectionJobRunner:
             row = session.scalar(
                 select(CollectionJobModel)
                 .where(
+                    *(
+                        [
+                            CollectionJobModel.id == job_id,
+                            CollectionJobModel.revision == revision,
+                        ]
+                        if job_id is not None
+                        else []
+                    ),
                     or_(
                         and_(
                             CollectionJobModel.status == "pending",
@@ -152,7 +161,7 @@ class CollectionJobRunner:
                             CollectionJobModel.status == "processing",
                             CollectionJobModel.lease_until < now,
                         ),
-                    )
+                    ),
                 )
                 .order_by(CollectionJobModel.available_at, CollectionJobModel.id)
                 .with_for_update(skip_locked=True)
@@ -161,7 +170,7 @@ class CollectionJobRunner:
             if row is None:
                 return None
             row.status = "processing"
-            row.lease_token = uuid4()
+            row.lease_token = execution_token or uuid4()
             row.lease_until = now + timedelta(seconds=LEASE_SECONDS)
             row.attempts += 1
             return ClaimedJob(
@@ -268,8 +277,18 @@ class CollectionJobRunner:
             setattr(collection, f"{job.kind}_error", row.error)
             return True
 
-    def run_once(self) -> bool:
-        job = self.claim()
+    def run_once(self, *, job_id=None, revision=None, execution_token=None) -> bool:
+        job = self.claim(
+            **(
+                {
+                    "job_id": job_id,
+                    "revision": revision,
+                    "execution_token": execution_token,
+                }
+                if job_id is not None
+                else {}
+            )
+        )
         if job is None:
             return False
         stop = _JobStop(self.stop_event)
@@ -332,21 +351,6 @@ class CollectionJobRunner:
             stop.set()
             heartbeat.join(timeout=2)
         return True
-
-    async def run(self):
-        while not self.stop_event.is_set():
-            try:
-                worked = await asyncio.to_thread(self.run_once)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:  # noqa: BLE001 - polling must recover from task and database failures
-                # Bootstrap may run separately after the API starts.
-                logger.warning(
-                    "Collection worker unavailable error=%s", type(exc).__name__
-                )
-                worked = False
-            if not worked:
-                await asyncio.sleep(2)
 
 
 def queue_metadata(collection_id: UUID, *, explicit: bool = False) -> None:

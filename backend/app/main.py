@@ -1,7 +1,5 @@
-import asyncio
 import os
 from contextlib import asynccontextmanager
-from threading import Event
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Request
@@ -21,30 +19,14 @@ from .api import (
     retrieval,
 )
 from .dependencies.auth import require_user
-from .dependencies.database import get_engine
 from .errors import DocumentTooLargeError, InvalidDocumentError
-from .services.collection_jobs import CollectionJobRunner
-from .services.ingestion import IngestionJobRunner
 
 load_dotenv()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    stop = Event()
-    engine = get_engine()
-    workers = [
-        asyncio.create_task(CollectionJobRunner(engine, stop_event=stop).run()),
-        asyncio.create_task(IngestionJobRunner(engine).run(stop_event=stop)),
-    ]
-    try:
-        yield
-    finally:
-        stop.set()
-        _, pending = await asyncio.wait(workers, timeout=5)
-        for worker in pending:
-            worker.cancel()
-        await asyncio.gather(*workers, return_exceptions=True)
+    yield
 
 
 app = FastAPI(lifespan=lifespan)
