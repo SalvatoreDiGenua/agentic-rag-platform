@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 from fastembed import TextEmbedding
@@ -50,8 +51,12 @@ def test_cold_cache_downloads_only_tokenizer_artifacts(tmp_path, monkeypatch):
         json.dumps({"model_max_length": 192, "pad_token": "[PAD]"})
     )
     requests = []
+    monkeypatch.setattr(
+        "app.services.embedding.define_cache_dir", lambda: tmp_path / "cache"
+    )
 
     def snapshot_download(**kwargs):
+        assert Path(kwargs["cache_dir"]).is_relative_to(tmp_path)
         requests.append(kwargs)
         if kwargs.get("local_files_only"):
             raise LocalEntryNotFoundError("not cached")

@@ -24,7 +24,7 @@ def test_worker_embeds_complete_leaves_with_runtime_token_budget(monkeypatch):
             return [[1.0] for _ in texts]
 
     monkeypatch.setattr(
-        dependencies, "get_embedding_tokenizer", lambda: tokenizer, raising=False
+        "app.services.ingestion.get_embedding_tokenizer", lambda: tokenizer
     )
     monkeypatch.setattr(dependencies, "get_embedding_service", Embedding)
     claim = SimpleNamespace(
