@@ -1,6 +1,7 @@
 """Validated domain vocabulary. RDF namespaces are chosen only by the server."""
 
 from datetime import datetime
+from graphlib import CycleError, TopologicalSorter
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -89,16 +90,17 @@ class OntologySchema(BaseModel):
             if len(labels) != len(set(labels)):
                 raise ValueError("Class/relation labels must be unique.")
         parents = {item.id: item.parent_id for item in self.classes}
-        for item in self.classes:
-            visited = {item.id}
-            parent = item.parent_id
-            while parent is not None:
-                if parent not in parents:
-                    raise ValueError("Unknown parent class.")
-                if parent in visited:
-                    raise ValueError("Class hierarchy must be acyclic.")
-                visited.add(parent)
-                parent = parents[parent]
+        if any(
+            parent is not None and parent not in parents for parent in parents.values()
+        ):
+            raise ValueError("Unknown parent class.")
+        dependencies = {
+            kind: [parent] if parent else [] for kind, parent in parents.items()
+        }
+        try:
+            TopologicalSorter(dependencies).prepare()
+        except CycleError:
+            raise ValueError("Class hierarchy must be acyclic.") from None
         for relation in self.relations:
             if relation.domain not in parents or relation.range not in parents:
                 raise ValueError(

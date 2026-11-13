@@ -5,14 +5,13 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
-from difflib import SequenceMatcher
 from itertools import chain, islice
 from threading import Lock
 from typing import Literal
 from uuid import UUID
 
+from rapidfuzz.fuzz import ratio as string_similarity
 from rdflib import RDF, RDFS, Graph, URIRef
-from rdflib.plugins.sparql import prepareQuery
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -30,9 +29,9 @@ from .repository import GraphCorpusTooLarge, GraphRepository, GraphScopeUnavaila
 
 logger = logging.getLogger(__name__)
 
-_ADJACENT = prepareQuery(
+_ADJACENT = f"PREFIX kg: <{KG}>\nPREFIX rdf: <{RDF}>\n" + (
     """
-    SELECT ?fact ?s ?p ?o ?neighbor WHERE {
+    SELECT ?seed ?fact ?s ?p ?o ?neighbor WHERE {
         ?fact a kg:Relation ; rdf:subject ?s ; rdf:predicate ?p ; rdf:object ?o .
         { ?fact rdf:subject ?seed ; rdf:object ?neighbor }
         UNION
@@ -40,12 +39,11 @@ _ADJACENT = prepareQuery(
     }
     ORDER BY ?fact
     LIMIT 24
-    """,
-    initNs={"kg": KG, "rdf": RDF},
-)
-_SOURCES = prepareQuery(
     """
-    SELECT ?document ?chunk ?page ?number ?start ?end ?quote WHERE {
+)
+_SOURCES = f"PREFIX kg: <{KG}>\n" + (
+    """
+    SELECT ?owner ?document ?chunk ?page ?number ?start ?end ?quote WHERE {
         ?owner kg:hasEvidence ?evidence .
         ?evidence kg:sourceDocument ?document ; kg:sourceChunk ?chunk ;
             kg:sourcePage ?page ; kg:startOffset ?start ; kg:endOffset ?end ;
@@ -54,8 +52,7 @@ _SOURCES = prepareQuery(
     }
     ORDER BY ?document ?page ?start ?chunk
     LIMIT 24
-    """,
-    initNs={"kg": KG},
+    """
 )
 _HINTS = {
     KG.hasPart: r"\b(parts?|components?|componenti|parti)\b",
@@ -384,13 +381,13 @@ class GraphRetrieval:
             overlap = len(tokens & long_tokens)
             ratio = max(
                 (
-                    SequenceMatcher(None, left, right, autojunk=False).ratio()
+                    string_similarity(left, right, processor=None, score_cutoff=85)
+                    / 100
                     for left in long_tokens
                     for right in tokens
                 ),
                 default=0.0,
             )
-            ratio = ratio if ratio >= 0.85 else 0.0
             short = any(2 <= len(label) <= 4 for label in normalized)
             candidates.append(
                 (

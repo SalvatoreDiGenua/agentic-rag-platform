@@ -8,15 +8,10 @@ from ..database.collection import (
     CollectionModel,
     CollectionOntologyModel,
 )
+from ..knowledge_graph.domain_ontology import compile_ontology
 from ..models.collection import CollectionCreate, CollectionUpdate
 from ..models.ontology import OntologyProposal, OntologySchema
 from ..repositories.collection import CollectionRepository
-
-
-def compile_schema(schema: OntologySchema, collection_id: UUID) -> str:
-    from ..knowledge_graph.domain_ontology import compile_ontology
-
-    return compile_ontology(schema, collection_id)
 
 
 class CollectionService:
@@ -140,7 +135,7 @@ class CollectionService:
             raise ValueError("Only draft ontologies can be edited.")
         self.repository.validate_evidence(collection_id, schema)
         row.schema_json = schema.model_dump(mode="json")
-        row.turtle = compile_schema(schema, collection_id)
+        row.turtle = compile_ontology(schema, collection_id)
         self.session.commit()
         return OntologyProposal.model_validate(row)
 
@@ -151,7 +146,7 @@ class CollectionService:
             raise ValueError("Only draft ontologies can be approved.")
         schema = OntologySchema.model_validate(row.schema_json)
         self.repository.validate_evidence(collection_id, schema)
-        row.turtle = compile_schema(schema, collection_id)
+        row.turtle = compile_ontology(schema, collection_id)
         self.session.execute(
             update(CollectionOntologyModel)
             .where(
@@ -210,7 +205,7 @@ class CollectionService:
             collection_id=collection_id,
             version=version,
             schema_json=schema.model_dump(mode="json"),
-            turtle=compile_schema(schema, collection_id),
+            turtle=compile_ontology(schema, collection_id),
             generation_metadata={
                 "source": "structured_model",
                 "sample_policy": "even_20_documents_first_middle_last_pages_fair_36000_chars",

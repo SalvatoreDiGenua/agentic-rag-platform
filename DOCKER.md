@@ -8,7 +8,7 @@ One Compose file in the **repository root** orchestrates three separate containe
 | FastAPI | `backend` | http://localhost:8080/api/* via Nginx, and http://127.0.0.1:8000/docs locally |
 | PostgreSQL 18 + pgvector | `db` | Docker: `db:5432`; from the computer: `127.0.0.1:5433` (configurable); persistent `postgres_data` |
 
-`frontend/Dockerfile` builds Angular for Docker (`baseApiUrl: '/api'`) and serves it through Nginx. Nginx proxies `/api/` to `backend:8000/`. The backend uses `backend/Dockerfile`, waits for PostgreSQL, then **executes `python -m app.database.initialize_db` before Uvicorn starts**. At every container boot the script checks pgvector and the registered ORM tables, creating only missing tables without overwriting existing data. The model cache persists in `model_cache`.
+`frontend/Dockerfile` builds Angular for Docker (`baseApiUrl: '/api'`) and serves it through Nginx. Nginx proxies `/api/` to `backend:8000/`. The backend uses `backend/Dockerfile`, waits for PostgreSQL, then **executes `python -m app.database.migrations` before Uvicorn starts**. Empty databases receive the frozen Alembic baseline; subsequent boots upgrade to the current revision. Existing unversioned databases require explicit adoption before the first upgraded boot, as described below. The model cache persists in `model_cache`.
 
 ## First run
 
@@ -78,17 +78,25 @@ The last command reports the hostname, port and database used by SQLAlchemy (wit
 The backend image launches:
 
 ```bash
-python -m app.database.initialize_db && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m app.database.migrations && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-The initializer enables the `vector` extension and creates missing tables from the ORM models. Schema changes take effect when the database is recreated. Failures prevent Uvicorn from starting and appear in `docker compose logs backend`.
+Alembic enables `vector` and installs the frozen baseline on an empty database; later revisions update the versioned schema without recreating it. Failures prevent Uvicorn from starting and appear in `docker compose logs backend`.
+
+Before deploying this image against an existing unversioned database, back up and review its schema, then explicitly adopt it:
+
+```bash
+docker compose run --rm --no-deps backend python -m app.database.migrations --stamp-existing
+```
+
+Adoption refuses schema differences and does not repair them silently. Startup never stamps automatically. The baseline downgrade refuses to drop application data. The library-adoption work has not run this command on the running application database.
 
 Database configuration for your demo is already `agentic_rag / agentic_rag`, and **the Docker container uses `POSTGRES_HOST=db`, `POSTGRES_PORT=5432`**. No database password is baked into the Dockerfile or image layers.
 
 For manual rechecking (safe with existing data):
 
 ```bash
-docker compose exec backend python -m app.database.initialize_db
+docker compose exec backend python -m app.database.migrations
 docker compose run --rm backend python -m app.database.check_connection
 ```
 

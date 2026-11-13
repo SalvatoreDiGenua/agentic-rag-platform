@@ -1,0 +1,5 @@
+# Isolated queue evaluation only; these are not production dependencies.
+procrastinate==3.11.0
+asgiref==3.13.0
+croniter==7.0.0
+psycopg-pool==3.3.3

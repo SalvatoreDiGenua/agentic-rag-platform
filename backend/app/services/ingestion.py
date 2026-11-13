@@ -6,6 +6,8 @@ from threading import Event, Thread
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..dependencies.embedding import get_embedding_tokenizer
+from .chunking import ChunkingService
 from ..errors import DocumentCapacityError, InvalidDocumentError, NoIndexableTextError
 from ..models.document import Document
 from ..repositories.ingestion import IngestionRepository
@@ -50,10 +52,9 @@ class IngestionProcessor:
         )
         check()
         progress("chunking", 0, None)
-        from .chunking import ChunkingService
 
         # Chunk preparation does not need or initialize an embedding model.
-        chunker = ChunkingService(None)
+        chunker = ChunkingService.from_tokenizer(get_embedding_tokenizer())
         chunks = chunker.chunk(
             pages,
             embed=False,

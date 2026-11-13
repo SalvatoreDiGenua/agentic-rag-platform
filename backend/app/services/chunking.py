@@ -1,5 +1,6 @@
 from collections import Counter
 from collections.abc import Callable, Sequence
+from functools import lru_cache
 from itertools import pairwise
 from math import isfinite
 from uuid import UUID
@@ -7,6 +8,7 @@ from uuid import UUID
 from llama_index.core.node_parser import HierarchicalNodeParser, SentenceSplitter
 from llama_index.core.schema import Document as LlamaDocument
 from nltk.tokenize import PunktSentenceTokenizer
+from tokenizers import Tokenizer
 
 from ..constants import EMBED_BATCH_SIZE
 from ..errors import DocumentCapacityError
@@ -19,6 +21,26 @@ _PARENT_TOKENS = 480
 _SENTENCE_TOKENIZER = PunktSentenceTokenizer()
 
 
+@lru_cache(maxsize=2)
+def _token_budget(tokenizer: Tokenizer) -> tuple[Callable[[str], list[int]], int]:
+    child_limit = DEFAULT_CHILD_TOKENS
+    if truncation := tokenizer.truncation:
+        child_limit = min(
+            child_limit,
+            truncation["max_length"] - tokenizer.num_special_tokens_to_add(False),
+        )
+    # Measure full text, including parents longer than the embedding window,
+    # without changing the tokenizer shared by embedding requests.
+    counter = Tokenizer.from_str(tokenizer.to_str())
+    counter.no_truncation()
+    counter.no_padding()
+
+    def encode(text: str) -> list[int]:
+        return counter.encode(normalize_text(text), add_special_tokens=False).ids
+
+    return encode, child_limit
+
+
 def _split_sentences(text: str) -> list[str]:
     # Use Punkt without a corpus and preserve whitespace for PDF source offsets.
     starts = [start for start, _ in _SENTENCE_TOKENIZER.span_tokenize(text)]
@@ -26,6 +48,21 @@ def _split_sentences(text: str) -> list[str]:
 
 
 class ChunkingService:
+    @classmethod
+    def from_embedding(cls, embedding_service: EmbeddingService) -> "ChunkingService":
+        model = getattr(embedding_service, "embedding_model", None)
+        tokenizer = getattr(getattr(model, "model", None), "tokenizer", None)
+        if tokenizer is None:
+            return cls(embedding_service)
+        return cls.from_tokenizer(tokenizer, embedding_service)
+
+    @classmethod
+    def from_tokenizer(
+        cls, tokenizer: Tokenizer, embedding_service=None
+    ) -> "ChunkingService":
+        encode, child_limit = _token_budget(tokenizer)
+        return cls(embedding_service, tokenizer=encode, child_token_limit=child_limit)
+
     def __init__(
         self,
         embedding_service: EmbeddingService,

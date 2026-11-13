@@ -36,7 +36,7 @@ cp -n .env.example .env
 Configura il gateway in `.env`, quindi esegui da `backend/`.
 
 ```sh
-python -m app.database.initialize_db
+python -m app.database.migrations
 python -m app.database.check_connection
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
@@ -82,8 +82,8 @@ dopo un refresh; senza parametro recupera solo quelli indipendenti.
 Gli endpoint sincroni precedenti restano disponibili per compatibilità.
 
 Il worker parte insieme a FastAPI; esegui prima il comando di bootstrap indicato
-nella procedura di avvio. Le nuove tabelle si aggiungono con `create_all`, senza
-modificare colonne esistenti. Una lavorazione interrotta viene recuperata dopo
+nella procedura di avvio. Lo schema viene aggiornato con revisioni Alembic.
+Una lavorazione interrotta viene recuperata dopo
 la scadenza del lease. Per default viene elaborato un PDF alla volta, con batch
 di 16 embedding, al massimo 20 lavori attivi e 200MiB di sorgenti temporanee.
 Le sorgenti dei lavori completati o annullati vengono rimosse dalla coda;
@@ -270,12 +270,28 @@ prima di inoltrare la richiesta.
 
 ## Schema e test
 
-`app.database.initialize_db` abilita pgvector e crea le tabelle mancanti
-dai modelli ORM. In Docker viene eseguito prima di Uvicorn. Il bootstrap
-applica le definizioni delle colonne al momento della creazione delle tabelle
-su un database nuovo; il valore iniziale della modalità di ricerca è `vector`.
-Registra anche raccolte, ontologie e job. L'operatore prepara il database vuoto
-prima dell'avvio. I comandi e il modello
+`python -m app.database.migrations` applica le revisioni Alembic prima di
+Uvicorn, anche in Docker. Il database vuoto riceve pgvector, tabelle, indici
+e la revisione `20261113_baseline`; gli avvii successivi sono idempotenti.
+Il valore iniziale della modalità di ricerca è `vector`.
+
+Per un database esistente non ancora versionato, prima del primo avvio della
+nuova immagine eseguire esplicitamente, dopo backup e revisione dello schema:
+
+```sh
+python -m app.database.migrations --stamp-existing
+# Oppure dalla radice del progetto, senza avviare il server:
+docker compose run --rm --no-deps backend python -m app.database.migrations --stamp-existing
+```
+
+L'adozione confronta tabelle, colonne, tipi, default, indici e vincoli tramite
+Alembic; verifica inoltre le colonne delle chiavi primarie e le espressioni
+CHECK normalizzate da PostgreSQL in tabelle temporanee. Una differenza blocca
+lo stamp, senza adattare o cancellare dati. Il downgrade della baseline è
+disabilitato perché eliminerebbe documenti. Il vecchio `create_tables()` resta
+un'utilità di compatibilità; non è il comando di avvio del container.
+Questo aggiornamento non esegue l'adozione sul database applicativo in uso.
+I comandi e il modello
 dei dati sono descritti nella [documentazione GraphRAG](../docs/GRAPH_RAG_ARCHITECTURE.md).
 
 Da `backend/` con l’ambiente Python attivo.

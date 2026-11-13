@@ -98,7 +98,7 @@ class GraphRepository:
             snapshots = snapshots.join(DocumentModel).where(
                 DocumentModel.collection_id == self.collection_id
             )
-        graph = Graph()
+        graph = Graph(store="Oxigraph")
         for turtle in self.session.scalars(snapshots):
             if turtle is None:
                 raise GraphCorpusTooLarge
