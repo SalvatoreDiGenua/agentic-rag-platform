@@ -84,7 +84,7 @@ class Settings(BaseSettings):
         default="low", validation_alias="GRAPH_INDEX_REASONING_EFFORT"
     )
     graph_index_max_concurrency: int = Field(
-        default=3, ge=1, le=8, validation_alias="GRAPH_INDEX_MAX_CONCURRENCY"
+        default=5, ge=1, le=8, validation_alias="GRAPH_INDEX_MAX_CONCURRENCY"
     )
     graph_index_slice_seconds: int = Field(
         default=120, ge=10, le=600, validation_alias="GRAPH_INDEX_SLICE_SECONDS"
