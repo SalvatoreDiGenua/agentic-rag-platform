@@ -44,6 +44,14 @@ Per riprendere una lavorazione:
 
 Al primo avvio effettivo si crea `docs/tesi/stato-redazione.json`, oppure si riutilizza un registro equivalente. Il workflow resta il piano; lo stato e i report documentano ciò che è realmente avvenuto. Nessun controllo va segnato come completato sulla base della sola intenzione di eseguirlo.
 
+## Revisione locale con li-human
+
+Dalla versione 1.2.0, il workflow include `li-human` nelle fasi S08 e S14. Si eseguono realmente `humanize.py` e `detect.py` sulla prosa estratta, conservando proposte, report e confronto prima/dopo. Si applicano soltanto correzioni editoriali motivate, poi si sincronizzano Markdown e DOCX e si ripetono i controlli sull'esatto candidato.
+
+Formule, codice, tabelle, bibliografia, numeri e identificatori restano protetti dal passaggio automatico. Sul DOCX si interviene sul testo, preservando equazioni native e struttura del documento. Non si passa il file binario agli script testuali. Le modifiche rendono obsoleti i controlli precedenti sul candidato interessato: hash, report e rendering devono essere aggiornati.
+
+Il pannello della skill contiene euristiche pensate soprattutto per l'inglese e i testi social. Punteggi e verdetti, incluso `FLAGGED`, si registrano senza usarli come soglia scientifica per la tesi italiana. Non si inventano esempi numerici, si cambiano termini tecnici o si inseriscono espressioni colloquiali per ottenere `PASS`. Il controllo locale non sostituisce `remove-ai-marks` né dimostra paternità umana.
+
 ## Controlli remove-ai-marks
 
 Il JSON dedica una sezione specifica alla skill: preflight con `/health`, `/capabilities` e schema API; `/inspect`; `/detect` prima e dopo; `/clean` su copia; confronto delle modifiche; valutazione esplicita del Layer B e conservazione dei report.

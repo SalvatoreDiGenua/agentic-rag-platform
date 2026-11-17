@@ -1,5 +1,10 @@
 {
-  "workflow_version": "1.1.0",
+  "workflow_version": "1.4.0",
+  "istruzione_generale_di_scrittura": {
+    "applicazione": "Leggere prima di iniziare il lavoro, già in S01. Applicare a ogni testo generato o rivisto, dalla prima stesura alla consegna.",
+    "testo": "Quando generi o rivedi un testo, scrivi in modo che sembri naturale, umano e consapevole del contesto, piuttosto che formulare o simile all'IA. Preserva il significato originale, ma sostituisci le parole generiche, gonfiate o promozionali con un linguaggio chiaro, specifico e fattuale. Evita attribuzioni vaghe come \"esperti\" o \"studi\" senza nome, a meno che non vengano forniti dettagli concreti. Preferisci una formulazione diretta e semplice rispetto a espressioni astratte o piene di riempitivi, e taglia frasi inutili come \"al fine di\" o \"a questo punto nel tempo\". Riduci l'eccessiva cautela e rimuovi le strutture standard che sembrano modellate, come introduzioni, riassunti o sezioni \"sfide/prospettive future\" prevedibili, a meno che non siano realmente necessarie. Varia la lunghezza e il ritmo delle frasi in modo che la prosa non suoni uniforme o meccanica, e aggiungi una leggera texture o prospettiva umana solo quando si adatta al tono previsto. Evita di usare eccessivamente le lineette lunghe e rimuovi artefatti in stile assistente come saluti, disclaimer o riferimenti all'essere un'IA. L'output finale dovrebbe essere scorrevole, sembrare scritto da una persona, basarsi su dettagli concreti piuttosto che su generalità e mantenere un tono coerente appropriato per il pubblico e lo scopo.",
+    "criterio_per_la_tesi": "Conservare le cautele scientifiche, i termini tecnici, la struttura necessaria e le attribuzioni verificabili. Valutare le regole nate per l’inglese alla luce dell’italiano accademico."
+  },
   "created_on": "2026-11-17",
   "language": "it-IT",
   "purpose": "Redigere e revisionare i capitoli 2–6 della tesi sperimentale di AI Engineering, poi armonizzare introduzione e bibliografia e produrre DOCX verificati.",
@@ -100,6 +105,47 @@
       "use": "Preparare e controllare diagrammi scientifici esplicativi con etichette e relazioni fedeli alle evidenze.",
       "activation": "S05 solo se è richiesto un diagramma generato con questa skill e sono disponibili backend e autorizzazioni pertinenti; nessun invio esterno automatico.",
       "collection": "claude-scientific-writer"
+    },
+    {
+      "id": "li-human",
+      "path": "C:/Users/Salvatore Di Genua/.codex/skills/li-human/SKILL.md",
+      "use": "Revisione editoriale locale mediante humanize.py e detect.py, seguita da controllo umano/assistito delle proposte; sincronizzazione Markdown e DOCX.",
+      "activation": "S08 su bozza e revisioni sostanziali; S14 per controllo del testo effettivo del DOCX e confronto con Markdown."
+    },
+    {
+      "id": "humanizer",
+      "name": "humanizer:humanizer",
+      "path": "C:/Users/Salvatore Di Genua/.codex/skills/humanizer/SKILL.md",
+      "use": "Revisione editoriale contestuale della prosa accademica in italiano.",
+      "activation": "S08 dopo la revisione scientifica. S14 per verificare la coerenza delle modifiche quando esiste già un DOCX."
+    },
+    {
+      "id": "no-ai-slop",
+      "name": "no-ai-slop:no-ai-slop",
+      "path": "C:/Users/Salvatore Di Genua/.agents/skills/no-ai-slop/SKILL.md",
+      "use": "Revisione minima, lessico specifico e controllo con eval.md.",
+      "activation": "S08 insieme alle altre skill editoriali."
+    },
+    {
+      "id": "stop-slop",
+      "name": "stop-slop",
+      "path": "C:/Users/Salvatore Di Genua/.agents/skills/stop-slop/SKILL.md",
+      "use": "Controllo di riempitivi, forma delle frasi e ritmo.",
+      "activation": "S08 insieme alle altre skill editoriali."
+    },
+    {
+      "id": "avoid-ai-writing",
+      "name": "avoid-ai-writing",
+      "path": "C:/Users/Salvatore Di Genua/.codex/skills/avoid-ai-writing/SKILL.md",
+      "use": "Revisione contestuale con profilo tecnico adattato alla tesi italiana.",
+      "activation": "S08 insieme alle altre skill editoriali."
+    },
+    {
+      "id": "not-ai",
+      "name": "not-ai",
+      "path": "C:/Users/Salvatore Di Genua/.codex/skills/not-ai/SKILL.md",
+      "use": "Semplificazione della prosa e taglio delle ripetizioni.",
+      "activation": "S08 insieme alle altre skill editoriali."
     }
   ],
   "execution": {
@@ -350,6 +396,7 @@
         "academic-writing-skills"
       ],
       "actions": [
+        "Leggere e assumere come criterio di lavoro istruzione_generale_di_scrittura prima di pianificare, generare o rivedere qualsiasi testo.",
         "Leggere indice corrente, capitolo 1, eventuali note e registri esistenti.",
         "Rilevare commit e modifiche locali pertinenti senza includere segreti; inventariare materiali disponibili.",
         "Creare o aggiornare lo stato condiviso con lacune, termini e decisioni."
@@ -479,6 +526,7 @@
         "scientific-writing"
       ],
       "actions": [
+        "Applicare istruzione_generale_di_scrittura fin dalla prima stesura.",
         "Redigere sezioni in italiano accademico chiaro, coerenti con capitolo 1.",
         "Spiegare termini alla prima occorrenza e sviluppare un argomento per paragrafo.",
         "Mantenere fatti e risultati nei limiti delle evidenze; lacune nel registro, non conclusioni simulate.",
@@ -520,12 +568,22 @@
       ],
       "status": "not_started",
       "skills": [
-        "academic-writing-skills"
+        "academic-writing-skills",
+        "li-human",
+        "humanizer",
+        "no-ai-slop",
+        "stop-slop",
+        "avoid-ai-writing",
+        "not-ai"
       ],
       "actions": [
         "Rileggere sequenza delle frasi e raccordi fra paragrafi; controllare aperture e chiusure delle sezioni.",
         "Eliminare ripetizioni inutili, transizioni generiche e affermazioni enfatiche; mantenere precisione e voce dell’autore.",
-        "Uniformare termini senza ruotare sinonimi tecnici; verificare il contratto dopo ogni riscrittura."
+        "Uniformare termini senza ruotare sinonimi tecnici; verificare il contratto dopo ogni riscrittura.",
+        "Eseguire realmente humanize.py sulla prosa estratta e detect.py prima/dopo. Valutare le sostituzioni e le segnalazioni strutturali nel contesto accademico italiano.",
+        "Applicare solo modifiche motivate a chiarezza e continuità. Conservare originali e diff; proteggere formule, tabelle, codice, bibliografia, identificatori e numeri.",
+        "Applicare humanizer alla prosa con una lettura contestuale. Ridurre ripetizioni, raccordi meccanici e formulazioni indirette, preservando affermazioni, cautele e voce accademica.",
+        "Applicare le quattro skill in un unico passaggio editoriale. Usare i riscontri per intervenire sulla prosa, verificare le attribuzioni e rileggere le modifiche in contesto."
       ],
       "outputs": [
         "Markdown revisionato",
@@ -652,13 +710,17 @@
       "status": "not_started",
       "skills": [
         "documents",
-        "remove-ai-marks"
+        "remove-ai-marks",
+        "li-human",
+        "humanizer"
       ],
       "actions": [
         "Renderizzare tutte le pagine e ispezionarle: margini, formule, glifi, righe di tabella, titoli isolati, figure e riferimenti.",
         "Preferire renderer previsto dalla skill; se indisponibile documentare errore e usare rendering WordCraft verificabile.",
         "Ispezionare DOCX via servizio; pulire eventuali marcature solo su copia preservando attribuzioni legittime e dichiarazioni richieste.",
-        "Se si adotta un DOCX pulito, ripetere confronto strutturale e rendering su quel file esatto."
+        "Se si adotta un DOCX pulito, ripetere confronto strutturale e rendering su quel file esatto.",
+        "Dopo revisioni li-human confrontare MD e testo DOCX, eseguire detect.py sul testo effettivo ed effettuare nuovamente rendering, controlli di integrità e aggiornamento degli hash. Non applicare il pulitore direttamente ai byte binari del DOCX.",
+        "Se humanizer ha modificato un capitolo già esportato, riportare nel DOCX gli stessi interventi sulla prosa e controllare oggetti nativi, pagine interessate e hash."
       ],
       "outputs": [
         "audit/docx-qa.json",
@@ -842,5 +904,38 @@
     "external_services": "Non attivare ricerche profonde, API a pagamento, Zotero/Obsidian/NotebookLM o generazione di immagini come conseguenza implicita dell’elenco di skill. Rispettare il perimetro autorizzato e la riservatezza.",
     "tracking": "Registrare nello stato di fase skill effettivamente usate, percorso e hash/versione disponibile, ambito, output e limitazioni. Distinguere pianificata, usata e non applicabile.",
     "relationship_to_remove_ai_marks": "La revisione scientifica/editoriale resta precedente e successiva alle modifiche del testo; remove-ai-marks non sostituisce verifica delle evidenze e bibliografia."
+  },
+  "li_human": {
+    "skill_path": "C:/Users/Salvatore Di Genua/.codex/skills/li-human/SKILL.md",
+    "python": "Runtime bundled risolto nella sessione tramite load_workspace_dependencies.",
+    "commands": [
+      "python humanize.py prosa-before.txt -o prosa-proposta.txt --report",
+      "python detect.py prosa-before.txt prosa-after.txt --json"
+    ],
+    "operation": [
+      "Copiare i file originali in audit e registrarne SHA-256.",
+      "Estrarre prosa da MD e DOCX; dichiarare il perimetro ed escludere contenuti protetti dal passaggio automatico.",
+      "Eseguire entrambi gli script locali della skill; preservare report e codici di uscita.",
+      "Rivedere le proposte: le regole inglesi/social possono produrre falsi positivi in una tesi italiana.",
+      "Correggere solo problemi editoriali reali. Preservare terminologia, citazioni, condizioni e incertezza; mai aggiungere dati per migliorare SPECIFICITY.",
+      "Sincronizzare le modifiche autorizzate nei due formati, conservando eventuali differenze preesistenti non pertinenti.",
+      "Rieseguire il confronto prima/dopo, i controlli di integrità e il rendering dell’esatto DOCX modificato.",
+      "Aggiornare evidenze, stato e controlli remove-ai-marks invalidati dalle modifiche."
+    ],
+    "score_policy": "I cinque punteggi sono euristiche locali progettate soprattutto per inglese e testi social, non validate per questa tesi italiana. Non costituiscono una soglia di accettazione scientifica. Riportare anche FLAGGED o un calo senza inventare fatti, cambiare il registro accademico o iterare per ottenere PASS.",
+    "constraints": [
+      "Nessun upload da questi script; nessuna API Turnitin/GPTZero o simili.",
+      "Metadati/provenienza e watermark statistici restano nel perimetro di remove-ai-marks; li-human non lo sostituisce.",
+      "Non modificare globalmente slop.json per far passare il testo; eventuali adattamenti devono essere espliciti e versionati nel progetto."
+    ]
+  },
+  "humanizer": {
+    "skill_version": "3.1.0",
+    "operation": [
+      "Leggere il capitolo e individuare ripetizioni, contrasti ridondanti e frasi introduttive prive di informazione.",
+      "Riscrivere soltanto la prosa in cui il cambiamento migliora la lettura. Preservare citazioni, fonti, cautele tecniche, formule, listati, dati, tabelle e collegamenti.",
+      "Rileggere la revisione prima di applicare le stesse modifiche ai formati richiesti. Conservare versioni e controlli associati agli hash corretti."
+    ],
+    "reporting": "La skill esegue una revisione editoriale senza punteggio. I report prodotti da altre skill si riferiscono al candidato indicato dai loro hash."
   }
 }
