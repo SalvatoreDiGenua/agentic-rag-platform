@@ -5,6 +5,11 @@ services:
     build:
       context: .
     container_name: watermarks-remover-statistical
+    environment:
+      WATERMARKS_REWRITE_BACKEND: ollama
+      WATERMARKS_REWRITE_MODEL: "qwen2.5:14b"
+      WATERMARKS_REWRITE_BASE_URL: http://host.docker.internal:11434
+      WATERMARKS_REWRITE_ALLOW_REMOTE: "1"
     ports:
       - "127.0.0.1:${WATERMARKS_STATISTICAL_PORT:-8765}:8765"
     volumes:
