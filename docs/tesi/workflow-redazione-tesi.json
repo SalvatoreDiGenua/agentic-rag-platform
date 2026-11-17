@@ -1,5 +1,5 @@
 {
-  "workflow_version": "1.5.1",
+  "workflow_version": "1.6.0",
   "istruzione_generale_di_scrittura": {
     "applicazione": "Leggere prima di iniziare il lavoro, già in S01. Applicare a ogni testo generato o rivisto, dalla prima stesura alla consegna.",
     "testo": "Quando generi o rivedi un testo, scrivi in modo che sembri naturale, umano e consapevole del contesto, piuttosto che formulare o simile all'IA. Preserva il significato originale, ma sostituisci le parole generiche, gonfiate o promozionali con un linguaggio chiaro, specifico e fattuale. Evita attribuzioni vaghe come \"esperti\" o \"studi\" senza nome, a meno che non vengano forniti dettagli concreti. Preferisci una formulazione diretta e semplice rispetto a espressioni astratte o piene di riempitivi, e taglia frasi inutili come \"al fine di\" o \"a questo punto nel tempo\". Riduci l'eccessiva cautela e rimuovi le strutture standard che sembrano modellate, come introduzioni, riassunti o sezioni \"sfide/prospettive future\" prevedibili, a meno che non siano realmente necessarie. Varia la lunghezza e il ritmo delle frasi in modo che la prosa non suoni uniforme o meccanica, e aggiungi una leggera texture o prospettiva umana solo quando si adatta al tono previsto. Evita di usare eccessivamente le lineette lunghe e rimuovi artefatti in stile assistente come saluti, disclaimer o riferimenti all'essere un'IA. L'output finale dovrebbe essere scorrevole, sembrare scritto da una persona, basarsi su dettagli concreti piuttosto che su generalità e mantenere un tono coerente appropriato per il pubblico e lo scopo.",
@@ -153,6 +153,13 @@
       "repository": "https://github.com/aiscientists-dev/academic-humanizer",
       "use": "Controllo editoriale della forza delle affermazioni, delle cautele e del rapporto tra testo ed evidenze.",
       "activation": "S07 e S08 dopo una riscrittura sostanziale, con attenzione a risultati, citazioni e Open World Assumption."
+    },
+    {
+      "id": "revisione-prosa-tecnica",
+      "path": "C:/Users/Salvatore Di Genua/.codex/skills/revisione-prosa-tecnica/SKILL.md",
+      "workspace_path": "docs/tesi/strumenti/revisione-prosa-tecnica/SKILL.md",
+      "use": "Audit editoriale con rilievi localizzati, verifica del significato tecnico e revisione mirata della prosa.",
+      "activation": "S08 per l’audit e l’applicazione dei rilievi. S14 per la verifica delle modifiche nei due formati."
     }
   ],
   "execution": {
@@ -583,7 +590,8 @@
         "stop-slop",
         "avoid-ai-writing",
         "not-ai",
-        "academic-humanizer"
+        "academic-humanizer",
+        "revisione-prosa-tecnica"
       ],
       "actions": [
         "Rileggere sequenza delle frasi e raccordi fra paragrafi; controllare aperture e chiusure delle sezioni.",
@@ -592,13 +600,16 @@
         "Eseguire realmente humanize.py sulla prosa estratta e detect.py prima/dopo. Valutare le sostituzioni e le segnalazioni strutturali nel contesto accademico italiano.",
         "Applicare solo modifiche motivate a chiarezza e continuità. Conservare originali e diff; proteggere formule, tabelle, codice, bibliografia, identificatori e numeri.",
         "Applicare humanizer alla prosa con una lettura contestuale. Ridurre ripetizioni, raccordi meccanici e formulazioni indirette, preservando affermazioni, cautele e voce accademica.",
-        "Applicare le quattro skill in un unico passaggio editoriale. Usare i riscontri per intervenire sulla prosa, verificare le attribuzioni e rileggere le modifiche in contesto."
+        "Applicare le quattro skill in un unico passaggio editoriale. Usare i riscontri per intervenire sulla prosa, verificare le attribuzioni e rileggere le modifiche in contesto.",
+        "Eseguire l’audit con revisione-prosa-tecnica sul Markdown corrente. Per ogni rilievo registrare sezione o riga, priorità, motivazione e proposta. Se si confrontano due versioni, valutare i passaggi leggibili e annotare eventuali lacune.",
+        "Quando il compito include la revisione, applicare direttamente nel Markdown i rilievi confermati. Rileggere i passaggi prima e dopo per verificare terminologia, portata delle affermazioni, citazioni e integrità di formule, tabelle, figure e listati. Registrare l’esito dei rilievi e il diff. Se il compito richiede solo un audit, consegnare il report."
       ],
       "outputs": [
         "Markdown revisionato",
-        "note con modifiche sostanziali"
+        "note con modifiche sostanziali",
+        "audit/revisione-prosa-tecnica.md"
       ],
-      "completion_evidence": "Quattro passaggi distinti: argomento, evidenze, scrittura, integrità del documento."
+      "completion_evidence": "Verificati argomento, evidenze, scrittura e integrità del documento. Il report localizza i rilievi e indica le correzioni applicate quando il compito include la revisione."
     },
     {
       "id": "S09",
@@ -723,7 +734,8 @@
         "documents",
         "remove-ai-marks",
         "li-human",
-        "humanizer"
+        "humanizer",
+        "revisione-prosa-tecnica"
       ],
       "actions": [
         "Renderizzare tutte le pagine e ispezionarle: margini, formule, glifi, righe di tabella, titoli isolati, figure e riferimenti.",
@@ -732,6 +744,7 @@
         "Se si adotta un DOCX pulito, ripetere confronto strutturale e rendering su quel file esatto.",
         "Dopo revisioni li-human confrontare MD e testo DOCX, eseguire detect.py sul testo effettivo ed effettuare nuovamente rendering, controlli di integrità e aggiornamento degli hash. Non applicare il pulitore direttamente ai byte binari del DOCX.",
         "Se humanizer ha modificato un capitolo già esportato, riportare nel DOCX gli stessi interventi sulla prosa e controllare oggetti nativi, pagine interessate e hash.",
+        "Per le correzioni dell’audit di prosa tecnica, verificare che i passaggi revisionati coincidano fra Markdown e DOCX. Se il DOCX esiste già, sincronizzare i passaggi interessati mantenendo stili e oggetti nativi. Registrare il report di verifica e gli hash finali dei due file nello stato del capitolo.",
         "Ispezionare le pagine cambiate nel rendering WordCraft e verificare per confronto le altre pagine se esiste un rendering precedente alla stessa scala. Verificare gli oggetti Word anche via OOXML."
       ],
       "outputs": [
