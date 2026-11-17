@@ -1,5 +1,5 @@
 {
-  "workflow_version": "1.4.0",
+  "workflow_version": "1.5.0",
   "istruzione_generale_di_scrittura": {
     "applicazione": "Leggere prima di iniziare il lavoro, già in S01. Applicare a ogni testo generato o rivisto, dalla prima stesura alla consegna.",
     "testo": "Quando generi o rivedi un testo, scrivi in modo che sembri naturale, umano e consapevole del contesto, piuttosto che formulare o simile all'IA. Preserva il significato originale, ma sostituisci le parole generiche, gonfiate o promozionali con un linguaggio chiaro, specifico e fattuale. Evita attribuzioni vaghe come \"esperti\" o \"studi\" senza nome, a meno che non vengano forniti dettagli concreti. Preferisci una formulazione diretta e semplice rispetto a espressioni astratte o piene di riempitivi, e taglia frasi inutili come \"al fine di\" o \"a questo punto nel tempo\". Riduci l'eccessiva cautela e rimuovi le strutture standard che sembrano modellate, come introduzioni, riassunti o sezioni \"sfide/prospettive future\" prevedibili, a meno che non siano realmente necessarie. Varia la lunghezza e il ritmo delle frasi in modo che la prosa non suoni uniforme o meccanica, e aggiungi una leggera texture o prospettiva umana solo quando si adatta al tono previsto. Evita di usare eccessivamente le lineette lunghe e rimuovi artefatti in stile assistente come saluti, disclaimer o riferimenti all'essere un'IA. L'output finale dovrebbe essere scorrevole, sembrare scritto da una persona, basarsi su dettagli concreti piuttosto che su generalità e mantenere un tono coerente appropriato per il pubblico e lo scopo.",
@@ -146,6 +146,13 @@
       "path": "C:/Users/Salvatore Di Genua/.codex/skills/not-ai/SKILL.md",
       "use": "Semplificazione della prosa e taglio delle ripetizioni.",
       "activation": "S08 insieme alle altre skill editoriali."
+    },
+    {
+      "id": "academic-humanizer",
+      "path": "C:/Users/Salvatore Di Genua/.codex/skills/academic-humanizer/SKILL.md",
+      "repository": "https://github.com/aiscientists-dev/academic-humanizer",
+      "use": "Controllo editoriale della forza delle affermazioni, delle cautele e del rapporto tra testo ed evidenze.",
+      "activation": "S07 e S08 dopo una riscrittura sostanziale, con attenzione a risultati, citazioni e Open World Assumption."
     }
   ],
   "execution": {
@@ -546,7 +553,8 @@
       "status": "not_started",
       "skills": [
         "scientific-critical-thinking",
-        "paper-review"
+        "paper-review",
+        "academic-humanizer"
       ],
       "actions": [
         "Controllare correttezza di definizioni, formule, simboli e assunzioni.",
@@ -574,7 +582,8 @@
         "no-ai-slop",
         "stop-slop",
         "avoid-ai-writing",
-        "not-ai"
+        "not-ai",
+        "academic-humanizer"
       ],
       "actions": [
         "Rileggere sequenza delle frasi e raccordi fra paragrafi; controllare aperture e chiusure delle sezioni.",
@@ -604,7 +613,8 @@
       "actions": [
         "Leggere la skill corrente e richiedere health, capabilities e schema HTTP.",
         "Salvare snapshot depurato da segreti; verificare rilevatori pertinenti e backend di riscrittura.",
-        "Se indisponibile registrare blocked per questa fase e continuare attività indipendenti."
+        "Se indisponibile registrare blocked per questa fase e continuare attività indipendenti.",
+        "Quando è richiesto Layer B, provare su un breve testo sintetico la strategia scelta. Registrare il risultato HTTP e il backend riportato prima di inviare i capitoli."
       ],
       "outputs": [
         "audit/wm-preflight.json"
@@ -646,7 +656,8 @@
       "actions": [
         "Applicare wm05 registrando scelta, motivazione e limiti.",
         "Se il testo cambia rifare revisione scientifica interessata e wm06.",
-        "Adottare nel Markdown solo la versione verificata, preservando la copia precedente e il report."
+        "Adottare nel Markdown solo la versione verificata, preservando la copia precedente e il report.",
+        "Se il backend Layer B manca, usare il percorso editoriale alternativo già previsto e registrarlo come tale. Confrontare prosa estratta con le stesse esclusioni prima e dopo. Conservare gli hash e gli esiti per rilevatore."
       ],
       "outputs": [
         "audit/wm-summary.json",
@@ -720,7 +731,8 @@
         "Ispezionare DOCX via servizio; pulire eventuali marcature solo su copia preservando attribuzioni legittime e dichiarazioni richieste.",
         "Se si adotta un DOCX pulito, ripetere confronto strutturale e rendering su quel file esatto.",
         "Dopo revisioni li-human confrontare MD e testo DOCX, eseguire detect.py sul testo effettivo ed effettuare nuovamente rendering, controlli di integrità e aggiornamento degli hash. Non applicare il pulitore direttamente ai byte binari del DOCX.",
-        "Se humanizer ha modificato un capitolo già esportato, riportare nel DOCX gli stessi interventi sulla prosa e controllare oggetti nativi, pagine interessate e hash."
+        "Se humanizer ha modificato un capitolo già esportato, riportare nel DOCX gli stessi interventi sulla prosa e controllare oggetti nativi, pagine interessate e hash.",
+        "Ispezionare le pagine cambiate nel rendering WordCraft e verificare per confronto le altre pagine se esiste un rendering precedente alla stessa scala. Verificare gli oggetti Word anche via OOXML."
       ],
       "outputs": [
         "audit/docx-qa.json",
@@ -810,7 +822,8 @@
           "/clean su .md o .docx non esegue automaticamente Layer B.",
           "Non applicare parafrasi indiscriminate né back-translation a formule, citazioni o terminologia tecnica.",
           "Nessuna garanzia di rimozione di marcature statistiche proprietarie."
-        ]
+        ],
+        "preflight": "Inviare al servizio locale una breve frase sintetica con la strategia di riscrittura prevista. Registrare eventuale HTTP 400 e motivo. Tenere distinto il percorso editoriale di ripiego."
       },
       {
         "id": "wm06",
@@ -847,7 +860,9 @@
         "Non sostituire rilevatori non disponibili con esiti negativi; registrare skipped/unavailable.",
         "Non serve eseguire backends per immagini, audio o video su un capitolo testuale.",
         "Non dichiarare testo umano, privo di ogni watermark o indistinguibile sulla base del controllo."
-      ]
+      ],
+      "comparable_inputs": "Prima e dopo usare la stessa estrazione di prosa, escludendo formule, bibliografia, citazioni numeriche, didascalie, titoli, tabelle, listati e codice inline. Registrare SHA-256 dei file e di ogni input del detector.",
+      "discovery": "Se un segnale persiste, valutare con find-skills soltanto strumenti che aggiungono un controllo concreto e documentato per la lingua e il genere. Le euristiche non equivalgono a una percentuale di testo scritto con IA. Per la tesi, academic-humanizer verifica che la forza delle affermazioni resti proporzionata alle evidenze."
     },
     "reporting": "Distinguere richiesto, disponibile, realmente eseguito, modifiche rilevate e limiti; conservare nomi, hash, versione servizio e report. Non dichiarare eseguiti tutti i servizi se alcuni non sono pertinenti o disponibili."
   },
