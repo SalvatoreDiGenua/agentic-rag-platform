@@ -89,3 +89,8 @@ Sul DOCX è stata eseguita l'ispezione del contenitore: nessun marcatore segnala
 Conversione e rendering eseguiti attraverso il server MCP WordCraft locale. Il renderer della skill `documents` non ha potuto operare perché manca `soffice.exe` nel PATH; il workflow ammette il fallback documentato. Tutte le 12 pagine del rendering WordCraft sono state aperte e ispezionate. Le tre tabelle e i listati risultano interi; formula RRF, pedici, simboli di insieme e figura sono leggibili. Non è stata verificata la resa in Microsoft Word o LibreOffice.
 
 Stato: bozza completa disponibile in Markdown e DOCX per la revisione dell'autore. Da armonizzare nella tesi completa: numerazione bibliografica e numeri di pagina; da confermare con il relatore: requisiti tipografici dell'università e formulazione finale. Nessuna modifica al capitolo 1, all'indice o al codice applicativo.
+
+
+## Revisione li-human del 17 novembre 2026
+
+Revisione editoriale applicata ai file Markdown e DOCX; report corrente in `audit/li-human-2026-11-17/revision-summary.json` e riepilogo comune in `../revisione-li-human-capitoli-01-02.md`. Hash, confronti prima/dopo, originali, controlli del contenitore e rendering sono registrati per la nuova versione. I report precedenti con hash diversi sono storici. Il pannello locale conserva il verdetto FLAGGED, senza qualificarlo come prova di paternità. Equazioni, dati, riferimenti e significato tecnico preservati; nessuna nuova verifica integrale della letteratura.

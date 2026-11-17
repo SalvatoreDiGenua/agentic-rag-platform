@@ -101,3 +101,8 @@ I controlli conclusivi si sono concentrati su tre possibili confusioni: assumere
 | [15] | arXiv:2404.16130, record e abstract della v2: grafo di entità e sintesi di comunità | Controllo dell'assistente; revisione umana aperta |
 
 La notazione matematica, il diagramma e gli esempi sono elaborazioni espositive originali della bozza; non sono presentati come risultati della piattaforma o riproduzioni di figure delle fonti. Prima dell'integrazione nella tesi vanno uniformati stile bibliografico, notazione e numerazione con gli altri capitoli. La pulizia tecnica tramite `remove-ai-marks` è stata successivamente eseguita senza modifiche al contenuto, come documentato nella sezione sugli strumenti.
+
+
+## Revisione li-human del 17 novembre 2026
+
+Revisione editoriale applicata ai file Markdown e DOCX; report corrente in `audit/li-human-2026-11-17/revision-summary.json` e riepilogo comune in `../revisione-li-human-capitoli-01-02.md`. Hash, confronti prima/dopo, originali, controlli del contenitore e rendering sono registrati per la nuova versione. I report precedenti con hash diversi sono storici. Il pannello locale conserva il verdetto FLAGGED, senza qualificarlo come prova di paternità. Equazioni, dati, riferimenti e significato tecnico preservati; nessuna nuova verifica integrale della letteratura.
