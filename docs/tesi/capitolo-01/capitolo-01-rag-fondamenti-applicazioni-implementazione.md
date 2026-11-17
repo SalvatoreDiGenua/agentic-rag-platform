@@ -70,7 +70,7 @@ Nei manuali tecnici, il contenuto utile può trovarsi in elementi strutturalment
 
 Un corpus specialistico, come quello relativo al regolamento europeo sull'intelligenza artificiale comunemente chiamato AI Act, permette di formulare domande che coinvolgono definizioni, ruoli, condizioni e collegamenti fra fonti. Nel presente lavoro la raccolta comprende testi normativi, orientamenti e capitoli del codice di buone pratiche sui modelli di IA per finalità generali; la sua composizione sarà descritta nel capitolo sperimentale. Il dominio viene qui richiamato come caso di consultazione documentale. Una domanda che chiede di confrontare il contenuto di due documenti richiede di identificarli e mantenere distinti i rispettivi riferimenti, senza trattare qualsiasi testo della raccolta come equivalente per natura, data o funzione.
 
-La valutazione sperimentale deve verificare se l'utente riesce a identificare la raccolta interrogata e a risalire al passaggio citato nella fonte corretta. Deve inoltre controllare se il sistema segnala le richieste che la documentazione non copre. La fluidità della risposta, da sola, lascia aperte entrambe le verifiche.
+Nel protocollo sperimentale vanno previste due verifiche. La prima riguarda la tracciabilità: l'utente riesce a identificare la raccolta interrogata e a ritrovare il passaggio citato nella fonte corretta? La seconda riguarda la copertura: il sistema segnala le richieste a cui i documenti non permettono di rispondere? La fluidità della risposta, da sola, non consente di valutare questi aspetti.
 
 ## 1.4 RAG, ricerca tradizionale, fine-tuning e contesto lungo: obiettivi e differenze
 
@@ -174,7 +174,7 @@ I confini del padre devono inoltre riflettere una porzione interpretabile del do
 
 Le gerarchie non si limitano al contenimento del testo originale. RAPTOR costruisce un albero attraverso operazioni ricorsive di rappresentazione vettoriale, raggruppamento e sintesi dei segmenti, rendendo recuperabili contenuti a livelli diversi di astrazione [12]. In una gerarchia basata su sintesi, il padre è un testo generato; in una gerarchia di contenimento, il padre è una porzione della fonte. Quando il padre è una sintesi generata, la valutazione deve controllarne anche la fedeltà alla fonte.
 
-La valutazione deve tenere conto dell'espansione. Una ricerca può restituire una foglia pertinente e fornire poi al generatore un padre che include l'evidenza completa. La valutazione deve registrare separatamente i risultati selezionati dal retriever e il contesto consegnato al generatore. Il solo conteggio dei chunk non descrive necessariamente né la quantità di testo né la copertura delle informazioni.
+Con l'espansione, il segmento recuperato e il contesto fornito al generatore possono avere estensioni diverse. Il retriever può selezionare una foglia pertinente, mentre il segmento padre contiene l'evidenza completa. Il protocollo deve registrare separatamente i segmenti recuperati e il contesto effettivamente fornito. Il numero di chunk, da solo, non indica quanto testo sia stato passato al generatore né quali informazioni copra.
 
 ## 1.9 Limiti: evidenze incomplete, risposte prive di supporto e domande relazionali
 
