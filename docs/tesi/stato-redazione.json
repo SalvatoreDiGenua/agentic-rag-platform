@@ -7,8 +7,8 @@
       "review_maturity": "draft_ready_for_author_review",
       "author_approved": false,
       "current_step": "S15",
-      "source_sha256": "9836c1e3fb3a432b857055323172d2ac4b271a1d307af426b4f92e6722f10368",
-      "docx_sha256": "fe363edb12550c1a8eab5010919fac541904dab11a2fb41efef28c7e656f3c1b",
+      "source_sha256": "7ee84c7898960a1809e8cbe5889f0ee62f40c6034a1983b8e31c813161d71114",
+      "docx_sha256": "2129daa7dfd19617bf4045a4180a9f903fffbf12dd99418d83a2cdf24a1937fb",
       "steps": [
         {
           "step_id": "S01",
@@ -306,18 +306,18 @@
           "step_id": "S09",
           "status": "completed",
           "started_at": null,
-          "completed_at": "2026-11-17T21:45:52.176521+00:00",
+          "completed_at": "2026-11-17T21:55:22.707845+00:00",
           "timing_note": "Ora di registrazione conclusiva; orari di avvio delle singole fasi non misurati. Piano S02 conservato prima della stesura.",
-          "input_sha256": "09e7a6f719a3f0586bcb5dcb818317f34dc033ee88de57c262319c951f23dc8a",
-          "output_sha256": "9c1dc08824b7f5c6544d062bc49a32ea7b686b7454f6e71e2883585115accb9b",
-          "report_path": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/revisione-layer-b-1.5.1/report.json",
+          "input_sha256": "9836c1e3fb3a432b857055323172d2ac4b271a1d307af426b4f92e6722f10368",
+          "output_sha256": "39f68eebced07b40468d2de9b473e836407db3c5127a6786bcd5b855744edf4d",
+          "report_path": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/verifica-integrale-remove-ai-marks/report.json",
           "skills_used": [
             "remove-ai-marks"
           ],
           "skill_versions_or_hashes": {
             "remove-ai-marks": "b83e5d953c9cab48230b3b6969498285403185b8c4feddd757b319a02b5a749c"
           },
-          "findings": "Layer B eseguito via Ollama. Proposte, modifiche adottate e verifiche nel report.",
+          "findings": "Controlli Layer A e Layer B, esiti e limiti descritti nel report.",
           "limitations": [],
           "prior_completions": [
             {
@@ -373,6 +373,24 @@
               },
               "findings": "Revisione e controlli associati alla versione corrente. Per S11 la via HTTP è indisponibile e il ripiego editoriale è descritto nel report.",
               "limitations": []
+            },
+            {
+              "step_id": "S09",
+              "status": "completed",
+              "started_at": null,
+              "completed_at": "2026-11-17T21:45:52.176521+00:00",
+              "timing_note": "Ora di registrazione conclusiva; orari di avvio delle singole fasi non misurati. Piano S02 conservato prima della stesura.",
+              "input_sha256": "09e7a6f719a3f0586bcb5dcb818317f34dc033ee88de57c262319c951f23dc8a",
+              "output_sha256": "9c1dc08824b7f5c6544d062bc49a32ea7b686b7454f6e71e2883585115accb9b",
+              "report_path": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/revisione-layer-b-1.5.1/report.json",
+              "skills_used": [
+                "remove-ai-marks"
+              ],
+              "skill_versions_or_hashes": {
+                "remove-ai-marks": "b83e5d953c9cab48230b3b6969498285403185b8c4feddd757b319a02b5a749c"
+              },
+              "findings": "Layer B eseguito via Ollama. Proposte, modifiche adottate e verifiche nel report.",
+              "limitations": []
             }
           ]
         },
@@ -380,18 +398,18 @@
           "step_id": "S10",
           "status": "completed",
           "started_at": null,
-          "completed_at": "2026-11-17T21:19:05.062384+00:00",
+          "completed_at": "2026-11-17T21:55:22.707845+00:00",
           "timing_note": "Ora di registrazione conclusiva; orari di avvio delle singole fasi non misurati. Piano S02 conservato prima della stesura.",
-          "input_sha256": "09e7a6f719a3f0586bcb5dcb818317f34dc033ee88de57c262319c951f23dc8a",
-          "output_sha256": "ddf49c923324310104890c14fe5d457418dfb4add9c97f90ec316e07d00678dc",
-          "report_path": "docs/tesi/capitolo-02/audit/revisione-layer-b-1.5.0/report.json",
+          "input_sha256": "9836c1e3fb3a432b857055323172d2ac4b271a1d307af426b4f92e6722f10368",
+          "output_sha256": "39f68eebced07b40468d2de9b473e836407db3c5127a6786bcd5b855744edf4d",
+          "report_path": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/verifica-integrale-remove-ai-marks/report.json",
           "skills_used": [
             "remove-ai-marks"
           ],
           "skill_versions_or_hashes": {
             "remove-ai-marks": "b83e5d953c9cab48230b3b6969498285403185b8c4feddd757b319a02b5a749c"
           },
-          "findings": "Revisione e controlli associati alla versione corrente. Per S11 la via HTTP è indisponibile e il ripiego editoriale è descritto nel report.",
+          "findings": "Controlli Layer A e Layer B, esiti e limiti descritti nel report.",
           "limitations": [],
           "prior_completions": [
             {
@@ -429,6 +447,24 @@
               },
               "findings": "Revisione editoriale corrente e controlli pertinenti aggiornati; vedere report. S13: editing OOXML conservativo, rendering via MCP; nessuna rigenerazione.",
               "limitations": []
+            },
+            {
+              "step_id": "S10",
+              "status": "completed",
+              "started_at": null,
+              "completed_at": "2026-11-17T21:19:05.062384+00:00",
+              "timing_note": "Ora di registrazione conclusiva; orari di avvio delle singole fasi non misurati. Piano S02 conservato prima della stesura.",
+              "input_sha256": "09e7a6f719a3f0586bcb5dcb818317f34dc033ee88de57c262319c951f23dc8a",
+              "output_sha256": "ddf49c923324310104890c14fe5d457418dfb4add9c97f90ec316e07d00678dc",
+              "report_path": "docs/tesi/capitolo-02/audit/revisione-layer-b-1.5.0/report.json",
+              "skills_used": [
+                "remove-ai-marks"
+              ],
+              "skill_versions_or_hashes": {
+                "remove-ai-marks": "b83e5d953c9cab48230b3b6969498285403185b8c4feddd757b319a02b5a749c"
+              },
+              "findings": "Revisione e controlli associati alla versione corrente. Per S11 la via HTTP è indisponibile e il ripiego editoriale è descritto nel report.",
+              "limitations": []
             }
           ]
         },
@@ -436,18 +472,18 @@
           "step_id": "S11",
           "status": "completed",
           "started_at": null,
-          "completed_at": "2026-11-17T21:45:52.176521+00:00",
+          "completed_at": "2026-11-17T21:55:22.707845+00:00",
           "timing_note": "Ora di registrazione conclusiva; orari di avvio delle singole fasi non misurati. Piano S02 conservato prima della stesura.",
-          "input_sha256": "09e7a6f719a3f0586bcb5dcb818317f34dc033ee88de57c262319c951f23dc8a",
-          "output_sha256": "9c1dc08824b7f5c6544d062bc49a32ea7b686b7454f6e71e2883585115accb9b",
-          "report_path": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/revisione-layer-b-1.5.1/report.json",
+          "input_sha256": "9836c1e3fb3a432b857055323172d2ac4b271a1d307af426b4f92e6722f10368",
+          "output_sha256": "39f68eebced07b40468d2de9b473e836407db3c5127a6786bcd5b855744edf4d",
+          "report_path": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/verifica-integrale-remove-ai-marks/report.json",
           "skills_used": [
             "remove-ai-marks"
           ],
           "skill_versions_or_hashes": {
             "remove-ai-marks": "b83e5d953c9cab48230b3b6969498285403185b8c4feddd757b319a02b5a749c"
           },
-          "findings": "Layer B eseguito via Ollama. Proposte, modifiche adottate e verifiche nel report.",
+          "findings": "Controlli Layer A e Layer B, esiti e limiti descritti nel report.",
           "limitations": [
             "Decisione Layer B registrata: parafrasi statistica non eseguita; revisione editoriale completata."
           ],
@@ -508,6 +544,26 @@
                 "remove-ai-marks": "b83e5d953c9cab48230b3b6969498285403185b8c4feddd757b319a02b5a749c"
               },
               "findings": "Revisione e controlli associati alla versione corrente. Per S11 la via HTTP è indisponibile e il ripiego editoriale è descritto nel report.",
+              "limitations": [
+                "Decisione Layer B registrata: parafrasi statistica non eseguita; revisione editoriale completata."
+              ]
+            },
+            {
+              "step_id": "S11",
+              "status": "completed",
+              "started_at": null,
+              "completed_at": "2026-11-17T21:45:52.176521+00:00",
+              "timing_note": "Ora di registrazione conclusiva; orari di avvio delle singole fasi non misurati. Piano S02 conservato prima della stesura.",
+              "input_sha256": "09e7a6f719a3f0586bcb5dcb818317f34dc033ee88de57c262319c951f23dc8a",
+              "output_sha256": "9c1dc08824b7f5c6544d062bc49a32ea7b686b7454f6e71e2883585115accb9b",
+              "report_path": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/revisione-layer-b-1.5.1/report.json",
+              "skills_used": [
+                "remove-ai-marks"
+              ],
+              "skill_versions_or_hashes": {
+                "remove-ai-marks": "b83e5d953c9cab48230b3b6969498285403185b8c4feddd757b319a02b5a749c"
+              },
+              "findings": "Layer B eseguito via Ollama. Proposte, modifiche adottate e verifiche nel report.",
               "limitations": [
                 "Decisione Layer B registrata: parafrasi statistica non eseguita; revisione editoriale completata."
               ]
@@ -598,11 +654,11 @@
           "step_id": "S14",
           "status": "completed",
           "started_at": null,
-          "completed_at": "2026-11-17T21:45:52.176521+00:00",
+          "completed_at": "2026-11-17T21:55:22.707845+00:00",
           "timing_note": "Ora di registrazione conclusiva; orari di avvio delle singole fasi non misurati. Piano S02 conservato prima della stesura.",
-          "input_sha256": "09e7a6f719a3f0586bcb5dcb818317f34dc033ee88de57c262319c951f23dc8a",
-          "output_sha256": "9c1dc08824b7f5c6544d062bc49a32ea7b686b7454f6e71e2883585115accb9b",
-          "report_path": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/revisione-layer-b-1.5.1/report.json",
+          "input_sha256": "9836c1e3fb3a432b857055323172d2ac4b271a1d307af426b4f92e6722f10368",
+          "output_sha256": "39f68eebced07b40468d2de9b473e836407db3c5127a6786bcd5b855744edf4d",
+          "report_path": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/verifica-integrale-remove-ai-marks/report.json",
           "skills_used": [
             "documents",
             "remove-ai-marks",
@@ -623,7 +679,7 @@
             "avoid-ai-writing": "3b6fc4f3fe495c0d6e158b83a30114f8fe0c59bc258f8868a25928f463f571aa",
             "not-ai": "73e4db18b4d91fe5f89bba2aa48eeac119859394a8a794ac206fcfa5fa9c2757"
           },
-          "findings": "Layer B eseguito via Ollama. Proposte, modifiche adottate e verifiche nel report.",
+          "findings": "Controlli Layer A e Layer B, esiti e limiti descritti nel report.",
           "limitations": [
             "LibreOffice assente; rendering WordCraft ispezionato per tutte le pagine. c2patool non supporta DOCX; sottocontrollo non superato."
           ],
@@ -773,6 +829,40 @@
               "limitations": [
                 "LibreOffice assente; rendering WordCraft ispezionato per tutte le pagine. c2patool non supporta DOCX; sottocontrollo non superato."
               ]
+            },
+            {
+              "step_id": "S14",
+              "status": "completed",
+              "started_at": null,
+              "completed_at": "2026-11-17T21:45:52.176521+00:00",
+              "timing_note": "Ora di registrazione conclusiva; orari di avvio delle singole fasi non misurati. Piano S02 conservato prima della stesura.",
+              "input_sha256": "09e7a6f719a3f0586bcb5dcb818317f34dc033ee88de57c262319c951f23dc8a",
+              "output_sha256": "9c1dc08824b7f5c6544d062bc49a32ea7b686b7454f6e71e2883585115accb9b",
+              "report_path": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/revisione-layer-b-1.5.1/report.json",
+              "skills_used": [
+                "documents",
+                "remove-ai-marks",
+                "li-human",
+                "humanizer",
+                "no-ai-slop",
+                "stop-slop",
+                "avoid-ai-writing",
+                "not-ai"
+              ],
+              "skill_versions_or_hashes": {
+                "documents": "ec359f860a595072fd7f6daefc00fcc43dc5a95b56e323a9b274ff9495212c1a",
+                "remove-ai-marks": "b83e5d953c9cab48230b3b6969498285403185b8c4feddd757b319a02b5a749c",
+                "li-human": "2ebda9ff1b63f0d567cd8e30b6fc1465e05c46e166809ea0569cba3591d73d90",
+                "humanizer": "0612f1dfb1672b0ea9b97e139bf1f06cabe98d8b27424fe8ff01e1fb4cc99cad",
+                "no-ai-slop": "992b365f51a2f62cf4c1c5ed22049a9ee551dfea677550c1a72b371c0ceadd62",
+                "stop-slop": "c19e33a1b83aab5078e1d5895cdfd232e87199414212db952dceeaa276b91470",
+                "avoid-ai-writing": "3b6fc4f3fe495c0d6e158b83a30114f8fe0c59bc258f8868a25928f463f571aa",
+                "not-ai": "73e4db18b4d91fe5f89bba2aa48eeac119859394a8a794ac206fcfa5fa9c2757"
+              },
+              "findings": "Layer B eseguito via Ollama. Proposte, modifiche adottate e verifiche nel report.",
+              "limitations": [
+                "LibreOffice assente; rendering WordCraft ispezionato per tutte le pagine. c2patool non supporta DOCX; sottocontrollo non superato."
+              ]
             }
           ]
         },
@@ -871,6 +961,22 @@
           "report": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/revisione-layer-b-1.5.1/report.json",
           "source_after_sha256": "9836c1e3fb3a432b857055323172d2ac4b271a1d307af426b4f92e6722f10368",
           "docx_after_sha256": "fe363edb12550c1a8eab5010919fac541904dab11a2fb41efef28c7e656f3c1b"
+        },
+        {
+          "date": "2026-11-17T21:55:22.707845+00:00",
+          "kind": "Verifica locale completa remove-ai-marks e revisione mirata Layer B",
+          "workflow_version": "1.5.1",
+          "report": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-02/audit/verifica-integrale-remove-ai-marks/report.json",
+          "source_after_sha256": "186aae374890e118770e7956a310dbce0ee84e031b5c15f535ad7a3bda14c1bf",
+          "docx_after_sha256": "adc89ea30ad85478e6aa7686349d92d308aaa310a185cc19810822330b9feaae"
+        },
+        {
+          "date": "2026-11-17T22:13:29.812808+00:00",
+          "kind": "Correzioni dall’audit di revisione della prosa tecnica",
+          "workflow_version": "1.5.1",
+          "report": "docs/tesi/audit-revisione-prosa-tecnica.md",
+          "source_after_sha256": "7ee84c7898960a1809e8cbe5889f0ee62f40c6034a1983b8e31c813161d71114",
+          "docx_after_sha256": "2129daa7dfd19617bf4045a4180a9f903fffbf12dd99418d83a2cdf24a1937fb"
         }
       ]
     },
@@ -927,10 +1033,26 @@
           "report": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-01/audit/revisione-layer-b-1.5.1/report.json",
           "source_after_sha256": "c6e1c29ac66a522d2b25bb0218159f83980b888cc6cbd4b6593ba6265dffe7a3",
           "docx_after_sha256": "2ea39d94f44d8bad9d1c42b92e98415c931092f6bcb723d76018aeda990cfe6b"
+        },
+        {
+          "date": "2026-11-17T21:55:22.707845+00:00",
+          "kind": "Verifica locale completa remove-ai-marks e revisione mirata Layer B",
+          "workflow_version": "1.5.1",
+          "report": "Y:/Progetti/agentic-rag-platform/docs/tesi/capitolo-01/audit/verifica-integrale-remove-ai-marks/report.json",
+          "source_after_sha256": "0ff5a7d346c1757577fd7761a30d1cdccb4f17deb3413027810b9f75da1165a6",
+          "docx_after_sha256": "96c05cc5f3c15454f0a3ecfdb5b6c9ee8d0cd31c70ef14912b8180c96b06b276"
+        },
+        {
+          "date": "2026-11-17T22:13:29.812808+00:00",
+          "kind": "Correzioni dall’audit di revisione della prosa tecnica",
+          "workflow_version": "1.5.1",
+          "report": "docs/tesi/audit-revisione-prosa-tecnica.md",
+          "source_after_sha256": "3cd6b7c538eca5031fff11722c9f919b33eadb0c9573e6540b0445e4e750efb5",
+          "docx_after_sha256": "dff411eeab5ea9f1bcd145c7fcd1d824cec659b7ef630c6ec4f7770e39069891"
         }
       ],
-      "source_sha256": "c6e1c29ac66a522d2b25bb0218159f83980b888cc6cbd4b6593ba6265dffe7a3",
-      "docx_sha256": "2ea39d94f44d8bad9d1c42b92e98415c931092f6bcb723d76018aeda990cfe6b"
+      "source_sha256": "3cd6b7c538eca5031fff11722c9f919b33eadb0c9573e6540b0445e4e750efb5",
+      "docx_sha256": "dff411eeab5ea9f1bcd145c7fcd1d824cec659b7ef630c6ec4f7770e39069891"
     }
   },
   "terminology": [
@@ -989,7 +1111,7 @@
       "blocks_draft_delivery": false
     }
   ],
-  "updated_at": "2026-11-17T21:45:52.176521+00:00",
+  "updated_at": "2026-11-17T22:13:29.812808+00:00",
   "outline_sha256": "8d9886f4761c532357fc06065677f6c44256b93f61973e82ab683b30c33d3d18",
   "workflow_version": "1.5.1",
   "git_commit": "cbe4c6b5e17908d06600ee4900b2756e7daf6960",
