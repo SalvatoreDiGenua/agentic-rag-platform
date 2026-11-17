@@ -19,7 +19,7 @@ dove \(\theta\) rappresenta i parametri del modello. Questa formulazione descriv
 
 Le informazioni apprese attraverso l'addestramento vengono spesso indicate come conoscenza parametrica. Questa conoscenza è distribuita nei pesi del modello e non offre necessariamente un collegamento esplicito fra ogni affermazione generata e un documento identificabile. L'accesso a questa conoscenza differisce quindi dalla consultazione di un archivio nel quale ogni record conserva una fonte e una versione.
 
-Il contenuto appreso dal modello e i documenti che l'utente vuole consultare possono divergere. Un manuale interno, una procedura aggiornata o un documento caricato dopo l'addestramento non diventano automaticamente disponibili al modello. Anche una risposta plausibile rispetto alla conoscenza generale può risultare inadeguata quando la richiesta riguarda esclusivamente una determinata raccolta. L'applicazione deve quindi fornire al modello le informazioni accessibili al momento della domanda e conservare i riferimenti alle fonti usate.
+Le informazioni apprese dal modello e i documenti che l'utente vuole consultare possono divergere. Manuali interni, procedure aggiornate e documenti caricati dopo l'addestramento non diventano automaticamente accessibili al modello. Anche una risposta plausibile basata sulla conoscenza generale può risultare insufficiente se la domanda riguarda una sola raccolta. L'applicazione deve quindi fornire al modello le informazioni accessibili al momento della richiesta e tenere traccia delle fonti usate.
 
 ## 1.2 Il paradigma RAG: recupero delle evidenze e generazione condizionata
 
@@ -103,7 +103,7 @@ Ricomporre una parola spezzata a fine riga può aiutare la ricerca. Numeri, segn
 
 Un esempio chiarisce il rapporto fra normalizzazione e provenienza. Il testo usato per calcolare una rappresentazione vettoriale, o _embedding_, può contenere spazi ricomposti, mentre il passaggio da mostrare all'utente deve rimanere riconducibile alla pagina originale. Se le posizioni dei caratteri, dette _offset_, vengono calcolate sul testo normalizzato e poi applicate senza conversione al testo originario, possono identificare intervalli diversi. La rappresentazione destinata alla ricerca e quella usata per verificare una citazione devono quindi essere collegate esplicitamente. La sezione 1.6 descriverà come si costruiscono e si confrontano gli embedding.
 
-Per ogni unità indicizzata è utile conservare metadati quali identificativo del documento, pagina, posizione del passaggio, raccolta e versione della fonte. Queste informazioni permettono di applicare filtri, presentare riferimenti e verificare quali contenuti siano stati usati. In una sperimentazione, identificatori e hash dei documenti servono inoltre a distinguere un cambiamento dell'algoritmo da un cambiamento del materiale interrogato.
+Per ogni unità indicizzata è utile conservare l'identificativo del documento, la pagina, la posizione del passaggio, la raccolta e la versione della fonte. Questi metadati permettono di filtrare i risultati, mostrare i riferimenti e verificare quali passaggi siano stati usati. In una sperimentazione, gli identificativi e gli hash dei documenti aiutano a distinguere una modifica dell'algoritmo da una variazione del corpus interrogato.
 
 Il testo viene poi suddiviso in unità recuperabili, chiamate _chunk_. Il chunking determina quali porzioni saranno rappresentate e selezionate insieme. Segmentare per lunghezza fissa è semplice da descrivere, ma può interrompere una frase o separare un titolo dal testo che ne precisa l'ambito. Segmentare per frasi, paragrafi o sezioni mantiene altri confini, senza eliminare il problema della dimensione. Chen et al. hanno studiato l'effetto della granularità del recupero, confrontando passaggi, frasi e proposizioni; il loro lavoro mostra che la scelta dell'unità può influire sia sul recupero sia sul question answering successivo [8].
 
@@ -147,7 +147,7 @@ Il riordinamento, o _reranking_, introduce un secondo stadio. Una ricerca inizia
 
 Si possono distinguere il numero \(k_c\) di candidati iniziali e il numero \(k_f\) di risultati conservati dopo il riordinamento, con \(k_f\leq k_c\). Il reranker cambia l'ordine o la selezione all'interno di quell'insieme: non può recuperare un passaggio che il primo stadio non gli ha fornito. Anche il suo punteggio può avere scala e significato diversi da quelli dell'indice vettoriale e non deve essere trattato automaticamente come una probabilità calibrata.
 
-Nel preparare il contesto occorre riconoscere sia le informazioni ripetute nei passaggi sovrapposti sia i termini usati in ambiti differenti. Si possono scartare le ripetizioni inutili e conservare i passaggi complementari, mantenendo il riferimento ai documenti. Ogni trasformazione deve preservare il collegamento fra il testo fornito al generatore e la relativa fonte.
+Per preparare il contesto occorre individuare le informazioni duplicate nei passaggi sovrapposti e riconoscere i termini usati in ambiti diversi. Si possono eliminare le ripetizioni superflue e conservare i passaggi complementari, mantenendo i riferimenti ai documenti. Ogni trasformazione deve preservare il collegamento tra il testo fornito al generatore e la rispettiva fonte.
 
 Il contesto disponibile è limitato. Se \(B\) indica il budget complessivo di token assegnato a input e output e \(\ell(\cdot)\) la lunghezza misurata con il tokenizer del generatore, una condizione di costruzione è:
 
@@ -178,7 +178,7 @@ La valutazione deve tenere conto dell'espansione. Una ricerca può restituire un
 
 ## 1.9 Limiti: evidenze incomplete, risposte prive di supporto e domande relazionali
 
-Un errore nella risposta può nascere prima della generazione. Il documento può mancare dalla raccolta, oppure il testo utile può essere stato estratto male. Il chunking può separare una condizione dalla regola e il recupero può escludere un passaggio. Anche con le informazioni nel contesto, il modello può interpretarle male. Attribuire tutti questi casi alla generazione rende più difficile individuare la componente da correggere.
+Un errore nella risposta può insorgere prima della generazione. Il documento potrebbe mancare dalla raccolta, oppure il testo pertinente potrebbe essere stato estratto male. Il chunking può separare una condizione dalla regola e il recupero può escludere un passaggio. Anche con le informazioni nel contesto, il modello può interpretarle erroneamente. Considerare tutti questi casi come problemi di generazione rende più difficile individuare la componente da correggere.
 
 Occorre distinguere la pertinenza di un passaggio dalla sufficienza dell'insieme recuperato. Una domanda può chiedere una definizione e le relative esclusioni, mentre i risultati contengono soltanto la definizione. I passaggi disponibili sono pertinenti, ma coprono solo una parte della richiesta. Il sistema può allora cercare ulteriori evidenze oppure limitare esplicitamente la risposta alla parte documentata.
 

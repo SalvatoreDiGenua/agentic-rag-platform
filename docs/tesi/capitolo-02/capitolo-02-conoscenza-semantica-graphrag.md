@@ -2,7 +2,7 @@
 
 Il recupero vettoriale descritto nel capitolo precedente seleziona i passaggi in base alla loro vicinanza alla domanda nello spazio degli embedding. Per alcune domande bisogna collegare informazioni distribuite, per esempio identificare un oggetto e risalire dalla sua categoria alla condizione che la riguarda. Per sostenere questo percorso, un sistema può affiancare ai testi una rappresentazione esplicita delle entità e delle relazioni.
 
-Chi progetta il grafo deve definire come identificare le entità, quali relazioni rappresentare e come interpretarle senza perdere il riferimento alle fonti. Questo capitolo introduce RDF, RDFS e OWL per chiarire tali decisioni, quindi distingue inferenza, interrogazione e recupero a grafo. Il termine GraphRAG viene usato indicando il meccanismo concreto: attraversamento locale di entità e relazioni oppure consultazione di sintesi di comunità. La fusione con il recupero vettoriale conclude il percorso e prepara la discussione sull'orchestrazione agentica.
+Chi progetta il grafo deve stabilire come identificare le entità, quali relazioni includere e come interpretarle mantenendo il riferimento alle fonti. Il capitolo presenta RDF, RDFS e OWL per chiarire queste scelte, poi distingue inferenza, interrogazione e recupero a grafo. Il termine GraphRAG indica di volta in volta il meccanismo impiegato: l'esplorazione locale di entità e relazioni oppure la consultazione di sintesi di comunità. La fusione con il recupero vettoriale prepara la discussione sull'orchestrazione agentica.
 
 ## 2.1 Dal testo alla conoscenza strutturata: entità, relazioni e identificazione
 
@@ -85,7 +85,7 @@ WHERE {
 
 La query restituisce il requisito associato alla categoria di Aurora. Per stabilire in quali circostanze si applichi alla procedura serve una regola esplicita e verificata. Una query sintatticamente valida può esprimere una domanda diversa da quella dell'utente oppure tralasciare una condizione essenziale.
 
-Per documentare la risposta, ogni arco recuperato dovrebbe rimandare al passaggio da cui è stato ricavato e alla versione del documento che lo contiene. Se più fonti sostengono la stessa relazione, l'identità della relazione e le singole attestazioni devono poter essere conservate separatamente. Altrimenti si perde la possibilità di distinguere conferma indipendente, duplicazione del documento e ripetizione dello stesso passaggio.
+Per documentare la risposta, ogni arco recuperato dovrebbe essere associato al passaggio da cui deriva e alla versione del documento che lo contiene. Quando più fonti sostengono la stessa relazione, occorre poter conservare separatamente l'identità della relazione e le singole attestazioni. Si può così distinguere una conferma indipendente dalla duplicazione del documento o dalla ripetizione dello stesso passaggio.
 
 PROV-O offre un modello di provenienza basato su entità, attività e agenti, con relazioni che descrivono uso, generazione e derivazione [7]. Un'applicazione può usarlo per collegare un artefatto estratto al documento e all'attività che lo ha prodotto. La provenienza resta però una descrizione dell'origine: il fatto che una relazione sia stata estratta da una pagina non garantisce che quella pagina la sostenga. Alla rintracciabilità deve affiancarsi il controllo del contenuto, soprattutto per negazioni, condizioni e citazioni attribuite a terzi.
 
@@ -122,7 +122,7 @@ G_{i+1}=G_i\cup\mathcal{R}(G_i).
 
 Qui G con indice i è il grafo al passo i e la funzione R indica le triple producibili con l'insieme di regole scelto. Si parte dal grafo iniziale G con indice zero e si applicano le regole fino a quando non vengono aggiunte nuove triple, se il procedimento raggiunge tale condizione. La formula è uno schema operativo, non una dimostrazione di completezza del motore adottato.
 
-Un tipo attribuito male può portare a una conclusione formalmente valida rispetto alle premesse, ma inadeguata rispetto al documento. Il controllo deve quindi risalire alle premesse, verificare come sono sostenute dalle fonti e poi controllare l'inferenza. La sola tripla derivata può lasciare nascosta l'origine dell'errore.
+Un tipo attribuito in modo errato può condurre a una conclusione formalmente valida in base alle premesse, ma inadeguata rispetto al documento. Occorre risalire alle premesse, verificare come le fonti le sostengono e infine controllare l'inferenza. La sola tripla derivata può nascondere l'origine dell'errore.
 
 La validazione controlla se il grafo rispetta i vincoli applicativi. SHACL esprime condizioni mediante un grafo di shape e produce risultati di validazione sul grafo dei dati. Fra i vincoli disponibili vi sono conteggi minimi o massimi e controlli sui valori [9]. Si potrebbe richiedere, per esempio, che ogni attestazione possieda almeno un riferimento alla fonte. Il superamento del vincolo dimostra la presenza strutturale del riferimento, non la correttezza del contenuto citato.
 
@@ -144,7 +144,7 @@ L'indice h conta gli stadi di espansione. Un hop corrisponde all'attraversamento
 
 **Figura 2.1.** Percorso illustrativo Aurora → categoria critica → revisione periodica. Le frecce continue rappresentano relazioni del dominio; quelle tratteggiate collegano le relazioni alle rispettive evidenze. Il percorso suggerisce quali passaggi consultare e non costituisce, da solo, una regola di applicabilità del requisito.
 
-Con due hop si può risalire dalla procedura al requisito attraverso la categoria. Per formulare la risposta, il generatore deve poter consultare i passaggi da cui provengono entrambe le relazioni. Gli archi aiutano a scegliere quali passaggi leggere, mentre il testo originale permette di controllare l'affermazione e di recuperare eventuali condizioni omesse nel grafo.
+Con due hop si può ricostruire il percorso dalla procedura al requisito passando per la categoria. Per formulare la risposta, il generatore deve poter consultare i passaggi da cui derivano entrambe le relazioni. Gli archi orientano la scelta dei passaggi da esaminare. Il testo originale consente di verificare l'affermazione e recuperare eventuali condizioni omesse nel grafo.
 
 L'attraversamento è distinto dall'inferenza logica. Seguire il percorso da Aurora alla categoria e dalla categoria al requisito non autorizza a inserire una relazione diretta «Aurora richiede il requisito». Il primo procedimento cerca informazioni connesse; il secondo richiederebbe una regola aggiuntiva e premesse adeguate. Anche il numero di hop va interpretato con questa cautela: un'espansione più profonda può aumentare la copertura ma anche introdurre nodi generici e consumare il budget disponibile.
 

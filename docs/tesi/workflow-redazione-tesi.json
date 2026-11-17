@@ -1,5 +1,5 @@
 {
-  "workflow_version": "1.5.0",
+  "workflow_version": "1.5.1",
   "istruzione_generale_di_scrittura": {
     "applicazione": "Leggere prima di iniziare il lavoro, già in S01. Applicare a ogni testo generato o rivisto, dalla prima stesura alla consegna.",
     "testo": "Quando generi o rivedi un testo, scrivi in modo che sembri naturale, umano e consapevole del contesto, piuttosto che formulare o simile all'IA. Preserva il significato originale, ma sostituisci le parole generiche, gonfiate o promozionali con un linguaggio chiaro, specifico e fattuale. Evita attribuzioni vaghe come \"esperti\" o \"studi\" senza nome, a meno che non vengano forniti dettagli concreti. Preferisci una formulazione diretta e semplice rispetto a espressioni astratte o piene di riempitivi, e taglia frasi inutili come \"al fine di\" o \"a questo punto nel tempo\". Riduci l'eccessiva cautela e rimuovi le strutture standard che sembrano modellate, come introduzioni, riassunti o sezioni \"sfide/prospettive future\" prevedibili, a meno che non siano realmente necessarie. Varia la lunghezza e il ritmo delle frasi in modo che la prosa non suoni uniforme o meccanica, e aggiungi una leggera texture o prospettiva umana solo quando si adatta al tono previsto. Evita di usare eccessivamente le lineette lunghe e rimuovi artefatti in stile assistente come saluti, disclaimer o riferimenti all'essere un'IA. L'output finale dovrebbe essere scorrevole, sembrare scritto da una persona, basarsi su dettagli concreti piuttosto che su generalità e mantenere un tono coerente appropriato per il pubblico e lo scopo.",
@@ -654,7 +654,7 @@
         "remove-ai-marks"
       ],
       "actions": [
-        "Applicare wm05 registrando scelta, motivazione e limiti.",
+        "Se il Layer B via servizio è richiesto e il test preliminare riesce, applicare wm05 al backend verificato. Registrare i passaggi inviati, gli esiti e le decisioni editoriali per ciascuna proposta.",
         "Se il testo cambia rifare revisione scientifica interessata e wm06.",
         "Adottare nel Markdown solo la versione verificata, preservando la copia precedente e il report.",
         "Se il backend Layer B manca, usare il percorso editoriale alternativo già previsto e registrarlo come tale. Confrontare prosa estratta con le stesse esclusioni prima e dopo. Conservare gli hash e gli esiti per rilevatore."
@@ -813,17 +813,17 @@
       },
       {
         "id": "wm05",
-        "operation": "Valutare e proporre Layer B",
+        "operation": "Eseguire e verificare Layer B quando richiesto",
         "input": "Solo prosa che richiede revisione; scelta e ragione nel registro.",
         "default": "Revisione editoriale mirata per chiarezza e voce dell’autore; non ottimizzare il testo contro il punteggio di un rilevatore.",
-        "service_route": "Se scelta la riscrittura via servizio, inviare solo prosa come .txt a /clean con strategia supportata e backend configurato; archiviare report.layer_b. Un 400 è un mancato completamento, non un successo.",
+        "service_route": "Dopo il test preliminare inviare a POST /clean file .txt con brevi passaggi di prosa selezionati e la stessa strategia verificata (paraphrase@0.8 nella prova con Ollama). Per ogni passaggio registrare SHA-256 dell'input, esito HTTP e report.layer_b. Verificare che il report identifichi il backend e contenga gli step effettivamente eseguiti. Confrontare ogni proposta con l'originale e adottarla solo dopo la verifica di significato, terminologia e portata delle affermazioni.",
         "alternative": "Revisione con modello dichiarato e confronto prima/dopo secondo la skill. Registrarla come revisione editoriale, non come esecuzione di un backend HTTP.",
         "notes": [
           "/clean su .md o .docx non esegue automaticamente Layer B.",
           "Non applicare parafrasi indiscriminate né back-translation a formule, citazioni o terminologia tecnica.",
           "Nessuna garanzia di rimozione di marcature statistiche proprietarie."
         ],
-        "preflight": "Inviare al servizio locale una breve frase sintetica con la strategia di riscrittura prevista. Registrare eventuale HTTP 400 e motivo. Tenere distinto il percorso editoriale di ripiego."
+        "preflight": "Inviare al servizio locale una breve frase sintetica con la strategia di riscrittura prevista. Verificare HTTP 200, backend e step di riscrittura nel report. Registrare codice HTTP e motivo in caso di errore."
       },
       {
         "id": "wm06",
