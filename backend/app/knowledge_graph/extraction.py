@@ -3,21 +3,24 @@
 import json
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from itertools import batched
+from threading import Event
 from time import monotonic
 from typing import Annotated, Literal
 from uuid import UUID
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import Runnable
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, create_model
 from rdflib import Graph
 
 from ..models.document import DocumentChunk, DocumentPage, DocumentSourceSpan
 from ..services.document_structure import normalize_text
+from .checkpoints import GraphContinuation, check_stop
+from .domain_ontology import DomainVocabulary
 from .rdf import Entity, Evidence, Fact, Predicate, build_document_graph, normalize_name
 
 EXTRACTION_PROMPT = """Extract entities and affirmative relations from the supplied PDF excerpts.
@@ -59,6 +62,26 @@ class ExtractedRelation(BaseModel):
 class ChunkExtraction(BaseModel):
     entities: list[ExtractedEntity] = Field(max_length=24)
     relations: list[ExtractedRelation] = Field(max_length=32)
+
+
+def _extraction_schema(vocabulary: DomainVocabulary | None) -> type[BaseModel]:
+    if vocabulary is None:
+        return ChunkExtraction
+    entity = create_model(
+        "DomainEntity",
+        __base__=ExtractedEntity,
+        kind=(Literal[vocabulary.class_ids], ...),
+    )
+    relation = create_model(
+        "DomainRelation",
+        __base__=ExtractedRelation,
+        predicate=(Literal[vocabulary.predicate_ids], ...),
+    )
+    return create_model(
+        "DomainChunkExtraction",
+        entities=(list[entity], Field(max_length=24)),
+        relations=(list[relation], Field(max_length=32)),
+    )
 
 
 def _verified_spans(
@@ -152,26 +175,81 @@ def _resolve_acronyms(
 
 
 class KnowledgeExtractor:
-    def __init__(self, extractor: Runnable, *, max_concurrency: int = 1):
+    def __init__(
+        self,
+        extractor: Runnable,
+        *,
+        max_concurrency: int = 1,
+        vocabulary: DomainVocabulary | None = None,
+        collection_id: UUID | None = None,
+        checkpoints: Mapping[UUID, dict] | None = None,
+        on_validated: Callable[[UUID, dict, tuple[int, int] | None], None]
+        | None = None,
+        slice_seconds: float = 120,
+        stop_event: Event | None = None,
+        check_current: Callable[[], None] | None = None,
+    ):
         self.extractor = extractor
         self.max_concurrency = max_concurrency
+        self.vocabulary = vocabulary
+        self.collection_id = collection_id
+        if not 10 <= slice_seconds <= 600:
+            raise ValueError("Graph slice must be between 10 and 600 seconds.")
+        self.checkpoints = checkpoints if checkpoints is not None else {}
+        self.on_validated = on_validated
+        self.slice_seconds = slice_seconds
+        self.stop_event = stop_event
+        self.check_current = check_current
+        self.schema = _extraction_schema(vocabulary)
+        self.model: BaseChatModel | None = None
         self.token_usage: tuple[int, int] | None = None
 
     @classmethod
     def from_model(
         cls, model: BaseChatModel, *, max_concurrency: int = 1
     ) -> "KnowledgeExtractor":
-        return cls(
+        instance = cls(
             model.with_structured_output(
                 ChunkExtraction, method="function_calling", include_raw=True
             ),
             max_concurrency=max_concurrency,
         )
+        instance.model = model
+        return instance
+
+    def for_collection(
+        self, collection_id: UUID | None, vocabulary: DomainVocabulary | None
+    ) -> "KnowledgeExtractor":
+        """Make job-local configuration without mutating a shared extractor."""
+        if vocabulary is not None and vocabulary.collection_id != collection_id:
+            raise ValueError("Vocabulary belongs to a different collection.")
+        configured = KnowledgeExtractor(
+            self.extractor,
+            max_concurrency=self.max_concurrency,
+            vocabulary=vocabulary,
+            collection_id=collection_id,
+            slice_seconds=self.slice_seconds,
+        )
+        if self.model is not None:
+            # Dynamic Pydantic classes must share identity across parsing and validation.
+            configured.extractor = self.model.with_structured_output(
+                configured.schema, method="function_calling", include_raw=True
+            )
+        return configured
+
+    def _check_current(self):
+        check_stop(self.stop_event)
+        if self.check_current is not None:
+            self.check_current()
 
     def _invoke(self, spans: list[DocumentSourceSpan]):
         return self.extractor.invoke(
             [
-                ("system", EXTRACTION_PROMPT),
+                (
+                    "system",
+                    EXTRACTION_PROMPT
+                    + (self.vocabulary.prompt() if self.vocabulary else ""),
+                ),
                 (
                     "human",
                     json.dumps([span.text for span in spans], ensure_ascii=False),
@@ -189,15 +267,56 @@ class KnowledgeExtractor:
             and chunk.page_id in pages
             and (spans := _verified_spans(chunk, pages))
         )
-        deadline = monotonic() + 600
+        deadline = monotonic() + self.slice_seconds
         with ThreadPoolExecutor(max_workers=self.max_concurrency) as executor:
-            # Dispatch only one batch at a time so a failure stops further calls.
-            for batch in batched(jobs, self.max_concurrency):
+            pending = []
+            for chunk_id, spans in jobs:
+                if chunk_id in self.checkpoints:
+                    check_stop(self.stop_event)
+                    yield chunk_id, spans, self.checkpoints[chunk_id]
+                else:
+                    pending.append((chunk_id, spans))
+            for batch in batched(pending, self.max_concurrency):
+                self._check_current()
                 if monotonic() >= deadline:
-                    raise TimeoutError("Graph indexing exceeded its document budget.")
-                responses = executor.map(self._invoke, (spans for _, spans in batch))
-                for (chunk_id, spans), result in zip(batch, responses, strict=True):
+                    raise GraphContinuation(
+                        "Graph slice completed; more chunks remain."
+                    )
+                responses = [executor.submit(self._invoke, spans) for _, spans in batch]
+                failure = None
+                # Preserve successful peers even if another already dispatched call fails.
+                for (chunk_id, spans), response in zip(batch, responses, strict=True):
+                    try:
+                        result = response.result()
+                        usage = None
+                        if isinstance(result, dict) and "raw" in result:
+                            usage = getattr(result["raw"], "usage_metadata", None)
+                            if usage:
+                                previous_in, previous_out = self.token_usage or (0, 0)
+                                self.token_usage = (
+                                    previous_in + usage["input_tokens"],
+                                    previous_out + usage["output_tokens"],
+                                )
+                            if result["parsing_error"] is not None:
+                                raise result["parsing_error"]
+                            result = result["parsed"]
+                        result = self.schema.model_validate(result)
+                    except Exception as error:  # noqa: BLE001 - preserve successful already-paid peers
+                        failure = failure or error
+                        continue
+                    self._check_current()
+                    if self.on_validated is not None:
+                        token_pair = (
+                            (usage["input_tokens"], usage["output_tokens"])
+                            if usage
+                            else None
+                        )
+                        self.on_validated(
+                            chunk_id, result.model_dump(mode="json"), token_pair
+                        )
                     yield chunk_id, spans, result
+                if failure is not None:
+                    raise failure
 
     def extract(
         self, document_id: UUID, pages: list[DocumentPage], chunks: list[DocumentChunk]
@@ -209,18 +328,8 @@ class KnowledgeExtractor:
         statements: list[tuple[Fact, Evidence]] = []
         self.token_usage = None
         for chunk_id, spans, result in self._responses(chunks, page_by_id):
-            if isinstance(result, dict) and "raw" in result:
-                usage = getattr(result["raw"], "usage_metadata", None)
-                if usage:
-                    previous_in, previous_out = self.token_usage or (0, 0)
-                    self.token_usage = (
-                        previous_in + usage["input_tokens"],
-                        previous_out + usage["output_tokens"],
-                    )
-                if result["parsing_error"] is not None:
-                    raise result["parsing_error"]
-                result = result["parsed"]
-            extracted = ChunkExtraction.model_validate(result)
+            extracted = self.schema.model_validate(result)
+            check_stop(self.stop_event)
             entities: dict[str, Entity] = {}
             entity_sources: dict[str, list[Evidence]] = {}
             id_counts = Counter(item.id for item in extracted.entities)
@@ -229,15 +338,41 @@ class KnowledgeExtractor:
                     continue
                 sources = _evidence(document_id, chunk_id, spans, item.quote)
                 if sources:
+                    description = (
+                        item.description
+                        if item.description and item.description in item.quote
+                        else None
+                    )
+                    # Concepts bridge documents; named instances require an explicit
+                    # matching definition, otherwise homonyms stay document-local.
+                    identifying = (
+                        description is not None
+                        and _mentions(description, item.name)
+                        and len(normalize_name(description).split())
+                        >= len(normalize_name(item.name).split()) + 3
+                    )
+                    scoped_instance = (
+                        self.collection_id
+                        and (
+                            item.kind != "Concept"
+                            or len(normalize_name(item.name).split()) == 1
+                        )
+                        and not identifying
+                    )
                     entity = Entity(
                         item.name,
                         item.kind,
                         scope=document_id
-                        if item.kind == "Entity"
+                        if scoped_instance
+                        else document_id
+                        if not self.collection_id
+                        and item.kind == "Entity"
                         and len(normalize_name(item.name).split()) == 1
                         else None,
-                        description=item.description
-                        if item.description and item.description in item.quote
+                        description=description,
+                        collection_id=self.collection_id,
+                        identity=normalize_name(description)
+                        if self.collection_id and description
                         else None,
                     )
                     entities[item.id] = entity
@@ -253,10 +388,18 @@ class KnowledgeExtractor:
                 if subject is None or object_ is None or subject.uri == object_.uri:
                     continue
                 if (
-                    relation.predicate == Predicate.HAS_CONCEPT
+                    not self.vocabulary
+                    and relation.predicate == Predicate.HAS_CONCEPT
                     and object_.kind != "Concept"
                 ):
                     continue
+                if self.vocabulary:
+                    try:
+                        self.vocabulary.validate_relation(
+                            subject.kind, str(relation.predicate), object_.kind
+                        )
+                    except ValueError:
+                        continue
                 if not all(
                     any(
                         _mentions(relation.quote, name)
@@ -268,4 +411,6 @@ class KnowledgeExtractor:
                 fact = Fact(subject, relation.predicate, object_)
                 sources = _evidence(document_id, chunk_id, spans, relation.quote)
                 statements.extend((fact, source) for source in sources)
-        return build_document_graph(document_id, statements, mentions=mentions)
+        return build_document_graph(
+            document_id, statements, mentions=mentions, vocabulary=self.vocabulary
+        )

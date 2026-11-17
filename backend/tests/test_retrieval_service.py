@@ -4,8 +4,8 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.services.retrieval import RetrievalService
 from app.models.retrieval import RetrievalMode
+from app.services.retrieval import RetrievalService
 from tests.helpers import make_chunk
 
 
@@ -68,6 +68,82 @@ def test_graph_mode_never_initializes_the_vector_models():
     assert result.chunks == [chunk]
     assert result.channels == {chunk.chunk_id: ["graph"]}
     embedding_factory.assert_not_called()
+
+
+def test_graph_hints_and_candidates_do_not_initialize_vector_models():
+    from app.knowledge_graph.graph_retrieval import GraphRetrievalResult
+
+    chunk = make_chunk("Evidence")
+
+    class ScopedGraph:
+        def candidate_entities(self, query):
+            return ["candidate"]
+
+        def resolve_seed_ids(self, query, entity_ids=()):
+            return tuple(entity_ids)
+
+        def retrieve_detailed(self, query, top_k, *, entity_ids=(), intent="search"):
+            return GraphRetrievalResult([chunk], None, tuple(entity_ids))
+
+    embedding, reranker = Mock(), Mock()
+    service = RetrievalService(
+        None,
+        Mock(),
+        graph_retrieval=ScopedGraph(),
+        embedding_factory=embedding,
+        reranker_factory=reranker,
+    )
+    assert service.graph_candidates("question") == ["candidate"]
+    assert service.graph_seed_ids("question", ["urn:entity"]) == ("urn:entity",)
+    result = service.retrieve_mode(
+        "question",
+        RetrievalMode.GRAPH,
+        entity_ids=["urn:entity"],
+        intent="definition",
+        rerank=True,
+    )
+    assert result.matched_entity_ids == ("urn:entity",)
+    assert result.chunks == [chunk]
+    embedding.assert_not_called()
+    reranker.assert_not_called()
+    service.graph_retrieval = object()
+    assert service.graph_candidates("question") == []
+    assert service.graph_seed_ids("question") == ()
+
+
+@pytest.mark.parametrize("failure", [None, "graph_incompatible"])
+def test_empty_or_incompatible_graph_never_initializes_vector_models(
+    monkeypatch, failure
+):
+    from rdflib import Graph
+    from sqlalchemy import create_engine
+
+    from app.knowledge_graph.graph_retrieval import GraphRetrieval
+    from app.knowledge_graph.repository import GraphRepository, GraphScopeUnavailable
+
+    def load(*args, **kwargs):
+        if failure:
+            raise GraphScopeUnavailable(failure)
+        return Graph()
+
+    monkeypatch.setattr(GraphRepository, "load_corpus", load)
+    embedding, reranker = Mock(), Mock()
+    graph = GraphRetrieval(create_engine("sqlite://"), max_bytes=1000, hops=1)
+    service = RetrievalService(
+        None,
+        Mock(),
+        graph_retrieval=graph,
+        embedding_factory=embedding,
+        reranker_factory=reranker,
+    )
+    assert service.graph_candidates("question") == []
+    result = service.retrieve_mode(
+        "question", RetrievalMode.GRAPH, entity_ids=["urn:foreign"], rerank=True
+    )
+    assert result.graph_status == (failure or "not_indexed")
+    assert result.matched_entity_ids == ()
+    embedding.assert_not_called()
+    reranker.assert_not_called()
 
 
 def test_hybrid_fuses_duplicate_chunk_once_and_reports_vector_fallback():

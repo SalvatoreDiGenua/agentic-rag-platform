@@ -1,32 +1,53 @@
+import json
 from contextlib import closing
 from typing import Annotated
 from uuid import UUID
-import json
 
-from pydantic import BaseModel
-from fastapi.responses import StreamingResponse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from loguru import logger
-from ..models.types import NonEmptyString
-from ..models.document import Document
+from pydantic import BaseModel
+
+from ..dependencies.collection_routing import get_collection_routing_service
 from ..dependencies.conversation import (
     get_conversation_repository,
     get_conversation_service,
 )
 from ..dependencies.document import get_document_service
+from ..dependencies.scope import get_collection_scope
 from ..models.conversation import (
     AgentToolStep,
     Conversation,
-    Conversations,
     ConversationMessageResponse,
+    Conversations,
     citation_fragments,
 )
+from ..models.conversation_start import (
+    StartConversationRequest,
+    StartConversationResult,
+)
+from ..models.document import Document
+from ..models.types import NonEmptyString
 from ..repositories.conversation.repository import ConversationRepository
+from ..services.collection_routing import CollectionRoutingService
 from ..services.conversation import ConversationService
 from ..services.document import DocumentService
 
 router = APIRouter()
+
+
+@router.post("/start", tags=["conversations"], response_model=StartConversationResult)
+def start_conversation(
+    payload: StartConversationRequest,
+    service: Annotated[
+        CollectionRoutingService, Depends(get_collection_routing_service)
+    ],
+) -> StartConversationResult:
+    try:
+        return service.start(payload)
+    except LookupError as exc:
+        raise HTTPException(404, "Collection not found") from exc
 
 
 class StreamMessageRequest(BaseModel):
@@ -108,7 +129,7 @@ async def stream_message(
                     **({"token_usage": usage} if usage else {}),
                 }
             )
-        except Exception:
+        except Exception:  # noqa: BLE001 - a streaming failure must become an NDJSON error event
             logger.exception("Conversation stream failed for {}", conversation_id)
             yield _encode_stream_event(
                 {"type": "error", "message": "Impossibile completare la risposta."}
@@ -129,8 +150,13 @@ async def stream_message(
 )
 def create_conversation(
     repository: ConversationRepository = Depends(get_conversation_repository),
+    collection_id: UUID | None = Depends(get_collection_scope),
 ) -> Conversation:
-    return repository.create()
+    return (
+        repository.create(collection_id=collection_id)
+        if collection_id is not None
+        else repository.create()
+    )
 
 
 @router.get(
@@ -141,8 +167,13 @@ def create_conversation(
 )
 def get_all_conversations(
     repository: ConversationRepository = Depends(get_conversation_repository),
+    collection_id: UUID | None = Depends(get_collection_scope),
 ) -> Conversations:
-    return repository.get_all()
+    return (
+        repository.get_all(collection_id=collection_id)
+        if collection_id is not None
+        else repository.get_all()
+    )
 
 
 @router.get(
@@ -199,7 +230,14 @@ async def add_message(
     if document is not None:
         await run_in_threadpool(
             document_service.insert,
-            Document(name=document.name, content=document.content, uploaded_at=None),
+            Document(
+                name=document.name,
+                content=document.content,
+                uploaded_at=None,
+                collection_id=getattr(
+                    conversation_service.agent.context, "collection_id", None
+                ),
+            ),
         )
 
     user_message, assistant_message = await run_in_threadpool(

@@ -1,0 +1,324 @@
+<form [formGroup]="form" class="gap-5 grid" (ngSubmit)="submit(false)">
+  <div class="gap-3 sm:grid-cols-2 grid">
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'collections.domainName' | transloco }}</mat-label>
+      <input matInput formControlName="domain_name" maxlength="200" />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'collections.description' | transloco }}</mat-label>
+      <textarea
+        matInput
+        formControlName="domain_description"
+        rows="2"
+      ></textarea>
+    </mat-form-field>
+  </div>
+  <section formArrayName="classes" class="gap-3 grid">
+    <h3 class="text-lg font-semibold">
+      {{ 'collections.classes' | transloco }}
+    </h3>
+    @for (
+      item of form.controls.classes.controls;
+      track $index;
+      let i = $index
+    ) {
+      <fieldset
+        [formGroupName]="i"
+        class="rounded-xl p-4 min-w-0 border border-border"
+      >
+        <legend class="px-2 text-sm font-semibold">
+          {{
+            item.controls.label.value || ('collections.newClass' | transloco)
+          }}
+        </legend>
+        <div class="gap-3 sm:grid-cols-2 grid">
+          <div class="min-w-0 grid">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'collections.identifier' | transloco }}</mat-label>
+              <input
+                matInput
+                formControlName="id"
+                [attr.aria-invalid]="!!fieldIssue('classes.' + i + '.id')"
+                [attr.aria-describedby]="
+                  fieldIssue('classes.' + i + '.id')
+                    ? 'class-id-error-' + i
+                    : null
+                "
+              />
+              <mat-hint>
+                {{ 'collections.identifierHint' | transloco }}
+              </mat-hint>
+            </mat-form-field>
+            @if (fieldIssue('classes.' + i + '.id'); as issue) {
+              <p
+                [id]="'class-id-error-' + i"
+                class="text-sm text-error"
+                role="alert"
+              >
+                {{ 'collections.validation.' + issue | transloco }}
+              </p>
+            }
+          </div>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'collections.label' | transloco }}</mat-label>
+            <input matInput formControlName="label" />
+          </mat-form-field>
+          <div class="min-w-0 grid">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'collections.parent' | transloco }}</mat-label>
+              <select
+                matNativeControl
+                formControlName="parent_id"
+                [attr.aria-invalid]="
+                  !!fieldIssue('classes.' + i + '.parent_id')
+                "
+                [attr.aria-describedby]="
+                  fieldIssue('classes.' + i + '.parent_id')
+                    ? 'parent-error-' + i
+                    : null
+                "
+              >
+                <option value="">{{ 'collections.none' | transloco }}</option>
+                @for (parent of form.controls.classes.controls; track $index) {
+                  @if (parent !== item && parent.controls.id.value) {
+                    <option [value]="parent.controls.id.value">
+                      {{ parent.controls.label.value }}
+                    </option>
+                  }
+                }
+              </select>
+            </mat-form-field>
+            @if (fieldIssue('classes.' + i + '.parent_id'); as issue) {
+              <p
+                [id]="'parent-error-' + i"
+                class="text-sm text-error"
+                role="alert"
+              >
+                {{ 'collections.parent' | transloco }}:
+                {{ 'collections.validation.' + issue | transloco }}
+              </p>
+            }
+          </div>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'collections.synonyms' | transloco }}</mat-label>
+            <input matInput formControlName="synonyms" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="sm:col-span-2">
+            <mat-label>{{ 'collections.description' | transloco }}</mat-label>
+            <textarea
+              matInput
+              formControlName="description"
+              rows="2"
+            ></textarea>
+          </mat-form-field>
+        </div>
+        @for (evidence of item.controls.evidence.value; track $index) {
+          <blockquote class="text-sm py-2 break-words text-muted">
+            <p>{{ evidence.quote }}</p>
+            <cite>
+              {{ 'collections.evidence' | transloco }}:
+              {{ evidence.document_id }} / {{ evidence.page_id }}
+            </cite>
+          </blockquote>
+        }
+        @if (editable()) {
+          <button
+            mat-button
+            type="button"
+            [disabled]="pending()"
+            (click)="remove(form.controls.classes, i)"
+          >
+            {{ 'collections.removeClass' | transloco }}
+          </button>
+        }
+      </fieldset>
+    }
+    @if (editable()) {
+      <button
+        mat-stroked-button
+        type="button"
+        class="justify-self-start"
+        [disabled]="pending()"
+        (click)="addClass()"
+      >
+        {{ 'collections.addClass' | transloco }}
+      </button>
+    }
+  </section>
+  <section formArrayName="relations" class="gap-3 grid">
+    <h3 class="text-lg font-semibold">
+      {{ 'collections.relations' | transloco }}
+    </h3>
+    @for (
+      item of form.controls.relations.controls;
+      track $index;
+      let i = $index
+    ) {
+      <fieldset
+        [formGroupName]="i"
+        class="rounded-xl p-4 min-w-0 border border-border"
+      >
+        <legend class="px-2 text-sm font-semibold">
+          {{
+            item.controls.label.value || ('collections.newRelation' | transloco)
+          }}
+        </legend>
+        <div class="gap-3 sm:grid-cols-2 grid">
+          <div class="min-w-0 grid">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'collections.identifier' | transloco }}</mat-label>
+              <input
+                matInput
+                formControlName="id"
+                [attr.aria-invalid]="!!fieldIssue('relations.' + i + '.id')"
+                [attr.aria-describedby]="
+                  fieldIssue('relations.' + i + '.id')
+                    ? 'relation-id-error-' + i
+                    : null
+                "
+              />
+            </mat-form-field>
+            @if (fieldIssue('relations.' + i + '.id'); as issue) {
+              <p
+                [id]="'relation-id-error-' + i"
+                class="text-sm text-error"
+                role="alert"
+              >
+                {{ 'collections.validation.' + issue | transloco }}
+              </p>
+            }
+          </div>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'collections.label' | transloco }}</mat-label>
+            <input matInput formControlName="label" />
+          </mat-form-field>
+          <div class="min-w-0 grid">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'collections.domain' | transloco }}</mat-label>
+              <select
+                matNativeControl
+                formControlName="domain"
+                [attr.aria-invalid]="!!fieldIssue('relations.' + i + '.domain')"
+                [attr.aria-describedby]="
+                  fieldIssue('relations.' + i + '.domain')
+                    ? 'domain-error-' + i
+                    : null
+                "
+              >
+                <option value=""></option>
+                @for (type of form.controls.classes.controls; track $index) {
+                  <option [value]="type.controls.id.value">
+                    {{ type.controls.label.value }}
+                  </option>
+                }
+              </select>
+            </mat-form-field>
+            @if (fieldIssue('relations.' + i + '.domain'); as issue) {
+              <p
+                [id]="'domain-error-' + i"
+                class="text-sm text-error"
+                role="alert"
+              >
+                {{ 'collections.domain' | transloco }}:
+                {{ 'collections.validation.' + issue | transloco }}
+              </p>
+            }
+          </div>
+          <div class="min-w-0 grid">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'collections.range' | transloco }}</mat-label>
+              <select
+                matNativeControl
+                formControlName="range"
+                [attr.aria-invalid]="!!fieldIssue('relations.' + i + '.range')"
+                [attr.aria-describedby]="
+                  fieldIssue('relations.' + i + '.range')
+                    ? 'range-error-' + i
+                    : null
+                "
+              >
+                <option value=""></option>
+                @for (type of form.controls.classes.controls; track $index) {
+                  <option [value]="type.controls.id.value">
+                    {{ type.controls.label.value }}
+                  </option>
+                }
+              </select>
+            </mat-form-field>
+            @if (fieldIssue('relations.' + i + '.range'); as issue) {
+              <p
+                [id]="'range-error-' + i"
+                class="text-sm text-error"
+                role="alert"
+              >
+                {{ 'collections.range' | transloco }}:
+                {{ 'collections.validation.' + issue | transloco }}
+              </p>
+            }
+          </div>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'collections.synonyms' | transloco }}</mat-label>
+            <input matInput formControlName="synonyms" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'collections.description' | transloco }}</mat-label>
+            <textarea
+              matInput
+              formControlName="description"
+              rows="2"
+            ></textarea>
+          </mat-form-field>
+        </div>
+        @for (evidence of item.controls.evidence.value; track $index) {
+          <blockquote class="text-sm py-2 break-words text-muted">
+            <p>{{ evidence.quote }}</p>
+            <cite>
+              {{ 'collections.evidence' | transloco }}:
+              {{ evidence.document_id }} / {{ evidence.page_id }}
+            </cite>
+          </blockquote>
+        }
+        @if (editable()) {
+          <button
+            mat-button
+            type="button"
+            [disabled]="pending()"
+            (click)="remove(form.controls.relations, i)"
+          >
+            {{ 'collections.removeRelation' | transloco }}
+          </button>
+        }
+      </fieldset>
+    }
+    @if (editable()) {
+      <button
+        mat-stroked-button
+        type="button"
+        class="justify-self-start"
+        [disabled]="pending()"
+        (click)="addRelation()"
+      >
+        {{ 'collections.addRelation' | transloco }}
+      </button>
+    }
+  </section>
+  @if (editable()) {
+    <div class="gap-3 flex flex-wrap">
+      <button
+        mat-stroked-button
+        type="submit"
+        [disabled]="pending() || form.invalid"
+      >
+        {{ 'collections.saveDraft' | transloco }}
+      </button>
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="pending() || form.invalid"
+        (click)="submit(true)"
+      >
+        {{ 'collections.saveApprove' | transloco }}
+      </button>
+    </div>
+  }
+</form>

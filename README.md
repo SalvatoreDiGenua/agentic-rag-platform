@@ -5,6 +5,18 @@ cerca i passaggi pertinenti e verifica se sostengono la risposta. Le citazioni
 rimandano alle pagine originali. Dal pannello dell’avatar puoi alternare
 LangGraph e LangChain anche nella stessa conversazione.
 
+Le **Raccolte** separano i domini documentali e le relative chat. Dopo l'upload
+il backend propone nome, descrizione e keyword. Puoi generare un'ontologia,
+modificarla e approvarla prima di usarla nel Knowledge Graph. I documenti
+indipendenti conservano caricamento e chat vettoriale senza configurazione
+ontologica. [Architettura e API delle raccolte](docs/SMART_COLLECTIONS.md).
+
+Nelle nuove chat la prima domanda seleziona automaticamente la raccolta tramite
+LLM, usando nome, descrizione e keyword. Se il contesto è ambiguo, la domanda
+rimane in attesa della tua scelta. Il pulsante **Automatico** accanto al titolo
+permette di scegliere prima dell'invio una raccolta o i documenti indipendenti.
+La raccolta resta fissa per tutta la conversazione.
+
 [Avvio con Docker](#avvio-con-docker) · [Gestione dei container](#gestione-dei-container) ·
 [Frontend](frontend/README.md) · [Backend](backend/README.md)
 
@@ -157,8 +169,10 @@ Il volume `postgres_data` conserva i documenti e le conversazioni.
 Per scaricare una versione aggiornata dell’immagine di PostgreSQL selezionata
 nel Compose, usa `docker compose pull db`, poi
 `docker compose up -d --wait` per applicarla. Per personalizzare porta host
-o credenziali del database, usa il file [`.env.example`](.env.example) della
-root come riferimento. PostgreSQL applica le credenziali iniziali quando crea il database nel volume.
+o credenziali del database, imposta gli override Compose `POSTGRES_HOST_PORT`,
+`POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_DB` nel file opzionale `.env`
+della root. L'unico template applicativo è [backend/.env.example](backend/.env.example).
+PostgreSQL applica le credenziali iniziali quando crea il database nel volume.
 
 ### Diagnostica rapida
 

@@ -15,6 +15,7 @@ from app.dependencies.conversation import (
 from app.dependencies.document import get_document_service
 from app.dependencies.embedding import get_embedding_service
 from app.dependencies.reranker import get_reranker_service
+from app.dependencies.scope import get_collection_scope
 from app.models.conversation import Conversation, ConversationMessage
 
 
@@ -146,6 +147,8 @@ def test_conversation_crud_works_without_loading_models(method, path, status, bo
     app = FastAPI()
     app.include_router(conversations.router, prefix="/conversations")
     app.dependency_overrides[get_conversation_repository] = lambda: repository
+    # Scope resolution uses its own DB session, independently of the repository.
+    app.dependency_overrides[get_collection_scope] = lambda: None
     app.dependency_overrides[get_embedding_service] = fail_if_model_is_needed
     app.dependency_overrides[get_reranker_service] = fail_if_model_is_needed
 

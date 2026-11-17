@@ -1,24 +1,34 @@
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpContext } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
-import { Configuration } from '../../../api';
+import { IngestionService } from '../../../api';
 
 @Service()
 export class DocumentUploadService {
-  private readonly http = inject(HttpClient);
-  private readonly api = inject(Configuration);
+  private readonly api = inject(IngestionService);
+  private readonly keys = new WeakMap<File, Map<string, string>>();
 
-  upload(files: File[], context: HttpContext) {
-    const body = new FormData();
-    for (const file of files) body.append('files', file);
-
-    return this.http.post(`${this.api.basePath}/documents/bulk`, body, {
-      context,
-      headers: { Accept: 'application/x-ndjson' },
-      withCredentials: this.api.withCredentials,
-      observe: 'events',
-      responseType: 'text',
-      reportUploadProgress: true,
-      reportDownloadProgress: true,
+  upload(files: File[], context: HttpContext, collectionId?: string) {
+    const scope = collectionId ?? '@independent';
+    const keys = files.map((file) => {
+      let scopes = this.keys.get(file);
+      if (!scopes) {
+        scopes = new Map();
+        this.keys.set(file, scopes);
+      }
+      let key = scopes.get(scope);
+      if (!key) {
+        key = crypto.randomUUID();
+        scopes.set(scope, key);
+      }
+      return key;
     });
+    return this.api.enqueueIngestionJobs(
+      files,
+      keys,
+      collectionId,
+      'events',
+      true,
+      { context },
+    );
   }
 }

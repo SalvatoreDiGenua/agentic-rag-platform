@@ -2,25 +2,47 @@
 
 import argparse
 import logging
+from collections import deque
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from threading import Event
 from time import perf_counter
 from uuid import UUID, uuid4
 
 from langchain_core.exceptions import OutputParserException
 from openai import OpenAIError
 from rdflib import Graph
-from sqlalchemy import Engine, select, update
+from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..database import conversation  # noqa: F401  (register ORM relationships)
+from ..database.collection import CollectionModel, CollectionOntologyModel
 from ..database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
+from ..database.graph_checkpoint import (
+    DocumentGraphExtractionCheckpointModel as Checkpoint,
+)
+from ..database.graph_checkpoint import (
+    DocumentGraphWorkModel as GraphWork,
+)
 from ..database.knowledge_graph import GraphIndexAttemptModel
 from ..dependencies.config import get_settings
 from ..dependencies.database import get_engine
 from ..dependencies.open_ai_model import build_open_ai_model
 from ..models.document import DocumentChunk, DocumentPage
+from ..models.ontology import OntologySchema
+from .checkpoints import (
+    EXTRACTION_FORMAT,
+    MAX_DOCUMENT_FAILURES,
+    GraphCollectionFailed,
+    GraphContinuation,
+    GraphJobFence,
+    GraphWorkStopped,
+    check_job,
+    check_stop,
+)
+from .domain_ontology import DomainVocabulary
 from .extraction import KnowledgeExtractor
 from .rdf import ONTOLOGY_VERSION
 from .repository import GraphRepository
@@ -36,8 +58,77 @@ INDEX_ERRORS = (
 )
 
 
+class StaleGraphIndex(LookupError):
+    """Membership, ontology or attempt changed while the LLM was running."""
+
+
+@dataclass(frozen=True)
+class IndexScope:
+    collection_id: UUID | None
+    ontology_version: str
+    vocabulary: DomainVocabulary | None = None
+
+
+def _resolve_scope(session: Session, document_id: UUID) -> IndexScope:
+    document = session.get(DocumentModel, document_id)
+    if document is None:
+        raise LookupError("Document not found.")
+    if document.collection_id is None:
+        return IndexScope(None, ONTOLOGY_VERSION)
+    collection = session.get(CollectionModel, document.collection_id)
+    if collection is None:
+        raise LookupError("Collection not found.")
+    if collection.active_ontology_id is None:
+        return IndexScope(collection.id, ONTOLOGY_VERSION)
+    ontology = session.get(CollectionOntologyModel, collection.active_ontology_id)
+    if (
+        ontology is None
+        or ontology.collection_id != collection.id
+        or ontology.status != "approved"
+    ):
+        raise ValueError("Collection active ontology is invalid.")
+    return IndexScope(
+        collection.id,
+        str(ontology.id),
+        DomainVocabulary(
+            OntologySchema.model_validate(ontology.schema_json), collection.id
+        ),
+    )
+
+
+def _scope_is_current(session: Session, document_id: UUID, scope: IndexScope) -> bool:
+    # Approval locks the collection row too. Hold it through the snapshot commit,
+    # so approval cannot race between this check and writing the graph.
+    if scope.collection_id is not None:
+        collection = session.scalar(
+            select(CollectionModel)
+            .where(CollectionModel.id == scope.collection_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if (
+            collection is None
+            or str(collection.active_ontology_id or ONTOLOGY_VERSION)
+            != scope.ontology_version
+        ):
+            return False
+    document = session.scalar(
+        select(DocumentModel)
+        .where(DocumentModel.id == document_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return document is not None and document.collection_id == scope.collection_id
+
+
 def index_document(
-    engine: Engine, extractor: KnowledgeExtractor, document_id: UUID
+    engine: Engine,
+    extractor: KnowledgeExtractor,
+    document_id: UUID,
+    *,
+    expected_collection_id: UUID | None = None,
+    job_fence: GraphJobFence | None = None,
+    stop_event: Event | None = None,
 ) -> Graph:
     started = perf_counter()
     extractor.token_usage = None
@@ -46,7 +137,6 @@ def index_document(
     values = {
         "attempt_id": attempt_id,
         "status": "indexing",
-        "ontology_version": ONTOLOGY_VERSION,
         "started_at": datetime.now(UTC),
         "elapsed_seconds": None,
         "triple_count": None,
@@ -54,6 +144,51 @@ def index_document(
         "output_tokens": None,
     }
     with Session(engine) as session, session.begin():
+        check_stop(stop_event)
+        scope = _resolve_scope(session, document_id)
+        if (
+            expected_collection_id is not None
+            and scope.collection_id != expected_collection_id
+        ):
+            raise StaleGraphIndex(
+                "Document no longer belongs to the requested collection."
+            )
+        # Publish the attempt under the same collection -> document lock order
+        # as forced reindex invalidation and final snapshot replacement.
+        if not _scope_is_current(session, document_id, scope):
+            raise StaleGraphIndex("Graph indexing scope changed before execution.")
+        check_job(session, job_fence, scope.collection_id, stop_event, lock=True)
+        run_extractor = extractor.for_collection(scope.collection_id, scope.vocabulary)
+        work = session.get(GraphWork, document_id)
+        if (
+            work is None
+            or work.ontology_version != scope.ontology_version
+            or work.extraction_format != EXTRACTION_FORMAT
+        ):
+            session.execute(
+                delete(Checkpoint).where(Checkpoint.document_id == document_id)
+            )
+            if work is None:
+                work = GraphWork(document_id=document_id)
+                session.add(work)
+            work.ontology_version = scope.ontology_version
+            work.extraction_format = EXTRACTION_FORMAT
+            work.failure_count = 0
+            work.error = None
+            work.completed_chunks = 0
+            work.total_chunks = None
+        if work.failure_count >= MAX_DOCUMENT_FAILURES:
+            raise GraphCollectionFailed("Graph document exhausted its retry budget.")
+        work.total_chunks = session.scalar(
+            select(func.count())
+            .select_from(DocumentChunkModel)
+            .join(DocumentPageModel)
+            .where(
+                DocumentPageModel.document_id == document_id,
+                DocumentChunkModel.embedding.is_not(None),
+            )
+        )
+        values["ontology_version"] = scope.ontology_version
         attempt = insert(model).values(document_id=document_id, **values)
         session.execute(
             attempt.on_conflict_do_update(
@@ -61,21 +196,87 @@ def index_document(
             )
         )
 
-    def finish(graph: Graph | None) -> None:
-        input_tokens, output_tokens = extractor.token_usage or (None, None)
+    def guard(session, *, lock=False):
+        check_job(session, job_fence, scope.collection_id, stop_event, lock=lock)
+        current = session.scalar(
+            select(model.attempt_id).where(model.document_id == document_id)
+        )
+        if current != attempt_id:
+            raise GraphWorkStopped("Graph attempt is no longer current.")
+
+    def check_current():
+        with Session(engine) as session:
+            guard(session)
+            current_scope = _resolve_scope(session, document_id)
+            if (
+                current_scope.collection_id != scope.collection_id
+                or current_scope.ontology_version != scope.ontology_version
+            ):
+                raise GraphWorkStopped("Graph ontology is no longer current.")
+
+    def checkpoint(chunk_id, payload, usage):
         with Session(engine) as session, session.begin():
-            document = session.scalar(
-                select(DocumentModel.id)
-                .where(DocumentModel.id == document_id)
-                .with_for_update(read=True, key_share=True)
+            if not _scope_is_current(session, document_id, scope):
+                raise GraphWorkStopped("Graph scope is no longer current.")
+            guard(session, lock=True)
+            tokens_in, tokens_out = usage or (None, None)
+            statement = insert(Checkpoint).values(
+                document_id=document_id,
+                ontology_version=scope.ontology_version,
+                extraction_format=EXTRACTION_FORMAT,
+                chunk_id=chunk_id,
+                payload=payload,
+                input_tokens=tokens_in,
+                output_tokens=tokens_out,
             )
-            if document is None:
-                return
+            saved = session.scalar(
+                statement.on_conflict_do_nothing().returning(Checkpoint.chunk_id)
+            )
+            work = session.get(GraphWork, document_id)
+            if saved is not None:
+                work.completed_chunks += 1
+            work.error = None
+
+    run_extractor.check_current = check_current
+    run_extractor.stop_event = stop_event
+    run_extractor.on_validated = checkpoint
+    with Session(engine) as session:
+        run_extractor.checkpoints = {
+            row.chunk_id: row.payload
+            for row in session.scalars(
+                select(Checkpoint).where(
+                    Checkpoint.document_id == document_id,
+                    Checkpoint.ontology_version == scope.ontology_version,
+                    Checkpoint.extraction_format == EXTRACTION_FORMAT,
+                )
+            )
+        }
+
+    def finish(graph: Graph | None, *, continuation=False) -> bool:
+        input_tokens, output_tokens = run_extractor.token_usage or (None, None)
+        extractor.token_usage = run_extractor.token_usage
+        with Session(engine) as session, session.begin():
+            current = _scope_is_current(session, document_id, scope)
+            if not current:
+                raise GraphWorkStopped("Graph scope is no longer current.")
+            guard(session, lock=True)
+            work = session.get(GraphWork, document_id)
+            if graph is None and not continuation:
+                work.failure_count += 1
+                work.error = (
+                    "Graph extraction failed. Retry to resume validated progress."
+                )
+            elif graph is not None:
+                work.error = None
             completed = session.scalar(
                 update(model)
                 .where(model.document_id == document_id, model.attempt_id == attempt_id)
                 .values(
-                    status="ready" if graph is not None else "failed",
+                    status="ready"
+                    if graph is not None
+                    else "queued"
+                    if continuation
+                    else "failed",
                     elapsed_seconds=perf_counter() - started,
                     triple_count=len(graph) if graph is not None else None,
                     input_tokens=input_tokens,
@@ -83,15 +284,29 @@ def index_document(
                 )
                 .returning(model.attempt_id)
             )
-            if completed is not None and graph is not None:
-                GraphRepository(session).replace(document_id, graph)
+            if completed is not None and graph is not None and current:
+                GraphRepository(session).replace(
+                    document_id, graph, ontology_version=scope.ontology_version
+                )
+            return completed is not None and current
 
     try:
-        graph = _extract_document(engine, extractor, document_id)
-        finish(graph)
-    except INDEX_ERRORS:
+        graph = _extract_document(engine, run_extractor, document_id)
+    except GraphWorkStopped:
+        raise
+    except GraphContinuation:
+        finish(None, continuation=True)
+        raise
+    except Exception as error:
+        logger.warning(
+            "Graph indexing failed document=%s error=%s",
+            document_id,
+            type(error).__name__,
+        )
         finish(None)
         raise
+    if not finish(graph):
+        raise StaleGraphIndex("Graph indexing attempt is stale.")
     return graph
 
 
@@ -142,20 +357,139 @@ def _make_extractor() -> KnowledgeExtractor:
         update={"llm_reasoning_effort": settings.graph_index_reasoning_effort}
     )
     model = build_open_ai_model(indexing_settings, timeout=45, max_retries=1)
-    return KnowledgeExtractor.from_model(
+    extractor = KnowledgeExtractor.from_model(
         model, max_concurrency=settings.graph_index_max_concurrency
     )
+    extractor.slice_seconds = settings.graph_index_slice_seconds
+    return extractor
 
 
 def index_in_background(document_id: UUID) -> None:
     try:
-        index_document(get_engine(), _make_extractor(), document_id)
+        engine = get_engine()
+        with Session(engine) as session:
+            # Independent documents intentionally do not enter ontology indexing.
+            collection_id = session.scalar(
+                select(DocumentModel.collection_id).where(
+                    DocumentModel.id == document_id
+                )
+            )
+        if collection_id is not None:
+            index_document(
+                engine,
+                _make_extractor(),
+                document_id,
+                expected_collection_id=collection_id,
+            )
     except INDEX_ERRORS as error:
         logger.error(
             "Graph indexing failed document=%s error=%s",
             document_id,
             type(error).__name__,
         )
+
+
+def reindex_collection(
+    engine: Engine,
+    collection_id: UUID,
+    extractor: KnowledgeExtractor | None = None,
+    *,
+    job_fence: GraphJobFence | None = None,
+    stop_event: Event | None = None,
+) -> list[UUID]:
+    """Rebuild only incompatible collection snapshots, reusing stored chunks."""
+    from ..database.knowledge_graph import DocumentKnowledgeGraphModel
+
+    with Session(engine) as session:
+        check_job(session, job_fence, collection_id, stop_event)
+        collection = session.get(CollectionModel, collection_id)
+        if collection is None:
+            raise LookupError("Collection not found.")
+        version = str(collection.active_ontology_id or ONTOLOGY_VERSION)
+        snapshot = DocumentKnowledgeGraphModel
+        rows = session.execute(
+            select(
+                DocumentModel.id,
+                snapshot.ontology_version,
+                GraphIndexAttemptModel.status,
+                GraphIndexAttemptModel.ontology_version,
+                GraphWork.ontology_version,
+                GraphWork.extraction_format,
+                GraphWork.failure_count,
+            )
+            .outerjoin(snapshot, snapshot.document_id == DocumentModel.id)
+            .outerjoin(
+                GraphIndexAttemptModel,
+                GraphIndexAttemptModel.document_id == DocumentModel.id,
+            )
+            .outerjoin(GraphWork, GraphWork.document_id == DocumentModel.id)
+            .where(
+                DocumentModel.collection_id == collection_id,
+            )
+            .order_by(DocumentModel.id)
+        ).all()
+        document_ids = []
+        exhausted = False
+        for (
+            identifier,
+            snapshot_version,
+            status,
+            attempt_version,
+            work_version,
+            work_format,
+            failures,
+        ) in rows:
+            reset = work_version != version or work_format != EXTRACTION_FORMAT
+            eligible = (
+                snapshot_version != version
+                or (
+                    attempt_version == version
+                    and status in {"queued", "stale", "failed", "indexing"}
+                )
+                or (work_version is not None and reset)
+            )
+            if eligible:
+                if not reset and (failures or 0) >= MAX_DOCUMENT_FAILURES:
+                    exhausted = True
+                else:
+                    document_ids.append(identifier)
+    if not document_ids:
+        if exhausted:
+            raise GraphCollectionFailed(
+                "Some document graphs exhausted their retry budget."
+            )
+        return []
+    extractor = extractor or _make_extractor()
+    pending = False
+    for document_id in document_ids:
+        check_stop(stop_event)
+        try:
+            index_document(
+                engine,
+                extractor,
+                document_id,
+                expected_collection_id=collection_id,
+                job_fence=job_fence,
+                stop_event=stop_event,
+            )
+        except (GraphWorkStopped, StaleGraphIndex):
+            raise
+        except GraphContinuation:
+            pending = True
+        except Exception:  # noqa: BLE001 - a failed document must not starve siblings
+            with Session(engine) as session:
+                work = session.get(GraphWork, document_id)
+                if work is not None and work.failure_count < MAX_DOCUMENT_FAILURES:
+                    pending = True
+                else:
+                    exhausted = True
+    if pending:
+        raise GraphContinuation("Validated graph work remains queued.")
+    if exhausted:
+        raise GraphCollectionFailed(
+            "Some document graphs exhausted their retry budget."
+        )
+    return document_ids
 
 
 def main() -> int:
@@ -174,11 +508,16 @@ def main() -> int:
             ).all()
         )
     failed = False
-    for document_id in document_ids:
+    pending = deque(document_ids)
+    while pending:
+        document_id = pending.popleft()
         started = perf_counter()
         try:
             graph = index_document(engine, extractor, document_id)
-        except INDEX_ERRORS as error:
+        except GraphContinuation:
+            pending.append(document_id)
+            logger.info("Graph slice checkpointed document=%s; continuing", document_id)
+        except Exception as error:  # noqa: BLE001 - CLI reports safe failures and continues siblings
             failed = True
             # Provider errors may include request data or document text.
             logger.error(

@@ -23,6 +23,7 @@ export interface ChatMessage {
 }
 
 export interface ChatHistoryItem {
+  collectionId?: string;
   id: string;
   title: string;
   preview: string;

@@ -22,6 +22,8 @@ import { Observable } from 'rxjs';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
 // @ts-ignore
+import { CollectionGraphVisualization } from '../model/collectionGraphVisualization';
+// @ts-ignore
 import { GraphIndexStatus } from '../model/graphIndexStatus';
 // @ts-ignore
 import { GraphStatistics } from '../model/graphStatistics';
@@ -46,15 +48,136 @@ export class KnowledgeGraphService extends BaseService {
   }
 
   /**
+   * Get Collection Graph Visualization
+   * @endpoint get /knowledge-graph/collections/{collection_id}/visualization
+   * @param collectionId
+   * @param documentId
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   */
+  public getCollectionGraphVisualization(
+    collectionId: string,
+    documentId?: string,
+    observe?: 'body',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<CollectionGraphVisualization>;
+  public getCollectionGraphVisualization(
+    collectionId: string,
+    documentId?: string,
+    observe?: 'response',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpResponse<CollectionGraphVisualization>>;
+  public getCollectionGraphVisualization(
+    collectionId: string,
+    documentId?: string,
+    observe?: 'events',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpEvent<CollectionGraphVisualization>>;
+  public getCollectionGraphVisualization(
+    collectionId: string,
+    documentId?: string,
+    observe: any = 'body',
+    reportProgress: boolean = false,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<any> {
+    if (collectionId === null || collectionId === undefined) {
+      throw new Error(
+        'Required parameter collectionId was null or undefined when calling getCollectionGraphVisualization.',
+      );
+    }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'document_id',
+      <any>documentId,
+      QueryParamStyle.Form,
+      true,
+    );
+
+    let localVarHeaders = this.defaultHeaders;
+
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ??
+      this.configuration.selectHeaderAccept(['application/json']);
+    if (localVarHttpHeaderAcceptSelected !== undefined) {
+      localVarHeaders = localVarHeaders.set(
+        'Accept',
+        localVarHttpHeaderAcceptSelected,
+      );
+    }
+
+    const localVarHttpContext: HttpContext =
+      options?.context ?? new HttpContext();
+
+    const localVarTransferCache: boolean = options?.transferCache ?? true;
+
+    let responseType_: 'text' | 'json' | 'blob' = 'json';
+    if (localVarHttpHeaderAcceptSelected) {
+      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+        responseType_ = 'text';
+      } else if (
+        this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)
+      ) {
+        responseType_ = 'json';
+      } else {
+        responseType_ = 'blob';
+      }
+    }
+
+    let localVarPath = `/knowledge-graph/collections/${this.configuration.encodeParam({ name: 'collectionId', value: collectionId, in: 'path', style: 'simple', explode: false, dataType: 'string', dataFormat: 'uuid' })}/visualization`;
+    const { basePath, withCredentials } = this.configuration;
+    return this.httpClient.request<CollectionGraphVisualization>(
+      'get',
+      `${basePath}${localVarPath}`,
+      {
+        context: localVarHttpContext,
+        params: localVarQueryParameters.toHttpParams(),
+        responseType: <any>responseType_,
+        ...(withCredentials ? { withCredentials } : {}),
+        headers: localVarHeaders,
+        observe: observe,
+        ...(localVarTransferCache !== undefined
+          ? { transferCache: localVarTransferCache }
+          : {}),
+        reportProgress: reportProgress,
+      },
+    );
+  }
+
+  /**
    * Graph Index Status
    * @endpoint get /knowledge-graph/documents/{document_id}
    * @param documentId
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public graphIndexStatusKnowledgeGraphDocumentsDocumentIdGet(
     documentId: string,
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -65,6 +188,7 @@ export class KnowledgeGraphService extends BaseService {
   ): Observable<GraphIndexStatus>;
   public graphIndexStatusKnowledgeGraphDocumentsDocumentIdGet(
     documentId: string,
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -75,6 +199,7 @@ export class KnowledgeGraphService extends BaseService {
   ): Observable<HttpResponse<GraphIndexStatus>>;
   public graphIndexStatusKnowledgeGraphDocumentsDocumentIdGet(
     documentId: string,
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -85,6 +210,7 @@ export class KnowledgeGraphService extends BaseService {
   ): Observable<HttpEvent<GraphIndexStatus>>;
   public graphIndexStatusKnowledgeGraphDocumentsDocumentIdGet(
     documentId: string,
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -98,6 +224,16 @@ export class KnowledgeGraphService extends BaseService {
         'Required parameter documentId was null or undefined when calling graphIndexStatusKnowledgeGraphDocumentsDocumentIdGet.',
       );
     }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
 
     let localVarHeaders = this.defaultHeaders;
 
@@ -136,6 +272,7 @@ export class KnowledgeGraphService extends BaseService {
       `${basePath}${localVarPath}`,
       {
         context: localVarHttpContext,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,
@@ -151,11 +288,13 @@ export class KnowledgeGraphService extends BaseService {
   /**
    * Graph Statistics
    * @endpoint get /knowledge-graph/stats
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public graphStatisticsKnowledgeGraphStatsGet(
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -165,6 +304,7 @@ export class KnowledgeGraphService extends BaseService {
     },
   ): Observable<GraphStatistics>;
   public graphStatisticsKnowledgeGraphStatsGet(
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -174,6 +314,7 @@ export class KnowledgeGraphService extends BaseService {
     },
   ): Observable<HttpResponse<GraphStatistics>>;
   public graphStatisticsKnowledgeGraphStatsGet(
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -183,6 +324,7 @@ export class KnowledgeGraphService extends BaseService {
     },
   ): Observable<HttpEvent<GraphStatistics>>;
   public graphStatisticsKnowledgeGraphStatsGet(
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -191,6 +333,16 @@ export class KnowledgeGraphService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<any> {
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
+
     let localVarHeaders = this.defaultHeaders;
 
     const localVarHttpHeaderAcceptSelected: string | undefined =
@@ -228,6 +380,7 @@ export class KnowledgeGraphService extends BaseService {
       `${basePath}${localVarPath}`,
       {
         context: localVarHttpContext,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,
@@ -244,12 +397,16 @@ export class KnowledgeGraphService extends BaseService {
    * Reindex Document
    * @endpoint post /knowledge-graph/documents/{document_id}/reindex
    * @param documentId
+   * @param force
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public reindexDocumentKnowledgeGraphDocumentsDocumentIdReindexPost(
     documentId: string,
+    force?: boolean,
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -260,6 +417,8 @@ export class KnowledgeGraphService extends BaseService {
   ): Observable<any>;
   public reindexDocumentKnowledgeGraphDocumentsDocumentIdReindexPost(
     documentId: string,
+    force?: boolean,
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -270,6 +429,8 @@ export class KnowledgeGraphService extends BaseService {
   ): Observable<HttpResponse<any>>;
   public reindexDocumentKnowledgeGraphDocumentsDocumentIdReindexPost(
     documentId: string,
+    force?: boolean,
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -280,6 +441,8 @@ export class KnowledgeGraphService extends BaseService {
   ): Observable<HttpEvent<any>>;
   public reindexDocumentKnowledgeGraphDocumentsDocumentIdReindexPost(
     documentId: string,
+    force?: boolean,
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -293,6 +456,24 @@ export class KnowledgeGraphService extends BaseService {
         'Required parameter documentId was null or undefined when calling reindexDocumentKnowledgeGraphDocumentsDocumentIdReindexPost.',
       );
     }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'force',
+      <any>force,
+      QueryParamStyle.Form,
+      true,
+    );
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
 
     let localVarHeaders = this.defaultHeaders;
 
@@ -328,6 +509,7 @@ export class KnowledgeGraphService extends BaseService {
     const { basePath, withCredentials } = this.configuration;
     return this.httpClient.request<any>('post', `${basePath}${localVarPath}`, {
       context: localVarHttpContext,
+      params: localVarQueryParameters.toHttpParams(),
       responseType: <any>responseType_,
       ...(withCredentials ? { withCredentials } : {}),
       headers: localVarHeaders,

@@ -17,6 +17,9 @@ MESSAGE_AGENT_TYPE_CHECK = "agent_type IS NULL OR (role = 'assistant' AND agent_
 
 class ConversationModel(Base):
     __tablename__ = "conversations"
+    collection_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("collections.id", ondelete="CASCADE"), index=True
+    )
 
     id: Mapped[UUID] = mapped_column(
         primary_key=True,
@@ -34,6 +37,24 @@ class ConversationModel(Base):
         back_populates="conversation",
         cascade="all, delete-orphan",
         order_by="ConversationMessageModel.created_at",
+    )
+
+    routing_decision: Mapped["ConversationRoutingDecisionModel | None"] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class ConversationRoutingDecisionModel(Base):
+    __tablename__ = "conversation_routing_decisions"
+
+    conversation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    details: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("CURRENT_TIMESTAMP"),
+        nullable=False,
     )
 
 

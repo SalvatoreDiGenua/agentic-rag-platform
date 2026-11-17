@@ -1,4 +1,4 @@
-import { computed, inject, Service } from '@angular/core';
+import { computed, inject, Service, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 
 import { ConversationsService } from '../../api';
@@ -7,6 +7,8 @@ import { ChatHistoryItem } from '../../core/models/chat';
 @Service()
 export class ChatHistoryStore {
   private readonly chatService = inject(ConversationsService);
+
+  readonly collectionId = signal<string | undefined>(undefined);
 
   private readonly resource = rxResource({
     stream: () => this.chatService.getAllConversationsConversationsGet(),
@@ -18,6 +20,7 @@ export class ChatHistoryStore {
     return (value ?? [])
       .map((v) => ({
         id: v.id,
+        collectionId: v.collection_id ?? undefined,
         title:
           v.messages
             ?.find((m) => m.role === 'user')

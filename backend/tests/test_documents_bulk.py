@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
 import json
+from datetime import UTC, datetime
 
 import pytest
 from fastapi import FastAPI
@@ -15,6 +15,7 @@ from app.services.document import DocumentService
 def client():
     class TestDocumentService:
         to_domain_document = DocumentService.to_domain_document
+        collection_id = None
 
         def insert(self, document):
             if document.name == "failed.pdf":
@@ -23,7 +24,7 @@ def client():
                 status="processed",
                 document_id=document.id,
                 document_name=document.name,
-                uploaded_at=datetime.now(timezone.utc),
+                uploaded_at=datetime.now(UTC),
             )
 
     app = FastAPI()

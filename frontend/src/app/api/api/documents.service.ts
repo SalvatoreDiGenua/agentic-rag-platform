@@ -53,12 +53,14 @@ export class DocumentsService extends BaseService {
    * Delete Document
    * @endpoint delete /documents/{document_id}
    * @param documentId
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public deleteDocumentDocumentsDocumentIdDelete(
     documentId: string,
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -69,6 +71,7 @@ export class DocumentsService extends BaseService {
   ): Observable<boolean>;
   public deleteDocumentDocumentsDocumentIdDelete(
     documentId: string,
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -79,6 +82,7 @@ export class DocumentsService extends BaseService {
   ): Observable<HttpResponse<boolean>>;
   public deleteDocumentDocumentsDocumentIdDelete(
     documentId: string,
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -89,6 +93,7 @@ export class DocumentsService extends BaseService {
   ): Observable<HttpEvent<boolean>>;
   public deleteDocumentDocumentsDocumentIdDelete(
     documentId: string,
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -102,6 +107,16 @@ export class DocumentsService extends BaseService {
         'Required parameter documentId was null or undefined when calling deleteDocumentDocumentsDocumentIdDelete.',
       );
     }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
 
     let localVarHeaders = this.defaultHeaders;
 
@@ -140,6 +155,7 @@ export class DocumentsService extends BaseService {
       `${basePath}${localVarPath}`,
       {
         context: localVarHttpContext,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,
@@ -156,12 +172,14 @@ export class DocumentsService extends BaseService {
    * Get Document
    * @endpoint get /documents/{document_id}
    * @param documentId
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public getDocumentDocumentsDocumentIdGet(
     documentId: string,
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -172,6 +190,7 @@ export class DocumentsService extends BaseService {
   ): Observable<DocumentGetResponse>;
   public getDocumentDocumentsDocumentIdGet(
     documentId: string,
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -182,6 +201,7 @@ export class DocumentsService extends BaseService {
   ): Observable<HttpResponse<DocumentGetResponse>>;
   public getDocumentDocumentsDocumentIdGet(
     documentId: string,
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -192,6 +212,7 @@ export class DocumentsService extends BaseService {
   ): Observable<HttpEvent<DocumentGetResponse>>;
   public getDocumentDocumentsDocumentIdGet(
     documentId: string,
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -205,6 +226,16 @@ export class DocumentsService extends BaseService {
         'Required parameter documentId was null or undefined when calling getDocumentDocumentsDocumentIdGet.',
       );
     }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
 
     let localVarHeaders = this.defaultHeaders;
 
@@ -243,6 +274,7 @@ export class DocumentsService extends BaseService {
       `${basePath}${localVarPath}`,
       {
         context: localVarHttpContext,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,
@@ -259,12 +291,14 @@ export class DocumentsService extends BaseService {
    * Get File
    * @endpoint get /documents/{document_id}/file
    * @param documentId
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public getFileDocumentsDocumentIdFileGet(
     documentId: string,
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -275,6 +309,7 @@ export class DocumentsService extends BaseService {
   ): Observable<any>;
   public getFileDocumentsDocumentIdFileGet(
     documentId: string,
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -285,6 +320,7 @@ export class DocumentsService extends BaseService {
   ): Observable<HttpResponse<any>>;
   public getFileDocumentsDocumentIdFileGet(
     documentId: string,
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -295,6 +331,7 @@ export class DocumentsService extends BaseService {
   ): Observable<HttpEvent<any>>;
   public getFileDocumentsDocumentIdFileGet(
     documentId: string,
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -308,6 +345,16 @@ export class DocumentsService extends BaseService {
         'Required parameter documentId was null or undefined when calling getFileDocumentsDocumentIdFileGet.',
       );
     }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
 
     let localVarHeaders = this.defaultHeaders;
 
@@ -343,6 +390,7 @@ export class DocumentsService extends BaseService {
     const { basePath, withCredentials } = this.configuration;
     return this.httpClient.request<any>('get', `${basePath}${localVarPath}`, {
       context: localVarHttpContext,
+      params: localVarQueryParameters.toHttpParams(),
       responseType: <any>responseType_,
       ...(withCredentials ? { withCredentials } : {}),
       headers: localVarHeaders,
@@ -357,11 +405,13 @@ export class DocumentsService extends BaseService {
   /**
    * List Documents
    * @endpoint get /documents
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public listDocumentsDocumentsGet(
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -371,6 +421,7 @@ export class DocumentsService extends BaseService {
     },
   ): Observable<Array<DocumentSummary>>;
   public listDocumentsDocumentsGet(
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -380,6 +431,7 @@ export class DocumentsService extends BaseService {
     },
   ): Observable<HttpResponse<Array<DocumentSummary>>>;
   public listDocumentsDocumentsGet(
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -389,6 +441,7 @@ export class DocumentsService extends BaseService {
     },
   ): Observable<HttpEvent<Array<DocumentSummary>>>;
   public listDocumentsDocumentsGet(
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -397,6 +450,16 @@ export class DocumentsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<any> {
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
+
     let localVarHeaders = this.defaultHeaders;
 
     const localVarHttpHeaderAcceptSelected: string | undefined =
@@ -434,6 +497,7 @@ export class DocumentsService extends BaseService {
       `${basePath}${localVarPath}`,
       {
         context: localVarHttpContext,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,
@@ -450,12 +514,14 @@ export class DocumentsService extends BaseService {
    * Upload Document
    * @endpoint post /documents
    * @param file
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public uploadDocumentDocumentsPost(
     file: Blob,
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -466,6 +532,7 @@ export class DocumentsService extends BaseService {
   ): Observable<DocumentUploadResult>;
   public uploadDocumentDocumentsPost(
     file: Blob,
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -476,6 +543,7 @@ export class DocumentsService extends BaseService {
   ): Observable<HttpResponse<DocumentUploadResult>>;
   public uploadDocumentDocumentsPost(
     file: Blob,
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -486,6 +554,7 @@ export class DocumentsService extends BaseService {
   ): Observable<HttpEvent<DocumentUploadResult>>;
   public uploadDocumentDocumentsPost(
     file: Blob,
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
@@ -499,6 +568,16 @@ export class DocumentsService extends BaseService {
         'Required parameter file was null or undefined when calling uploadDocumentDocumentsPost.',
       );
     }
+
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
 
     let localVarHeaders = this.defaultHeaders;
 
@@ -563,6 +642,7 @@ export class DocumentsService extends BaseService {
         body: localVarConvertFormParamsToString
           ? localVarFormParams.toString()
           : localVarFormParams,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,
@@ -579,46 +659,51 @@ export class DocumentsService extends BaseService {
    * Upload Documents Bulk
    * @endpoint post /documents/bulk
    * @param files
+   * @param collectionId
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    */
   public uploadDocumentsBulkDocumentsBulkPost(
     files: Array<Blob>,
+    collectionId?: string,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
-      httpHeaderAccept?: 'application/json';
+      httpHeaderAccept?: 'application/json' | 'application/x-ndjson';
       context?: HttpContext;
       transferCache?: boolean;
     },
   ): Observable<Array<DocumentBulkUploadResult>>;
   public uploadDocumentsBulkDocumentsBulkPost(
     files: Array<Blob>,
+    collectionId?: string,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
-      httpHeaderAccept?: 'application/json';
+      httpHeaderAccept?: 'application/json' | 'application/x-ndjson';
       context?: HttpContext;
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<Array<DocumentBulkUploadResult>>>;
   public uploadDocumentsBulkDocumentsBulkPost(
     files: Array<Blob>,
+    collectionId?: string,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
-      httpHeaderAccept?: 'application/json';
+      httpHeaderAccept?: 'application/json' | 'application/x-ndjson';
       context?: HttpContext;
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<Array<DocumentBulkUploadResult>>>;
   public uploadDocumentsBulkDocumentsBulkPost(
     files: Array<Blob>,
+    collectionId?: string,
     observe: any = 'body',
     reportProgress: boolean = false,
     options?: {
-      httpHeaderAccept?: 'application/json';
+      httpHeaderAccept?: 'application/json' | 'application/x-ndjson';
       context?: HttpContext;
       transferCache?: boolean;
     },
@@ -629,11 +714,24 @@ export class DocumentsService extends BaseService {
       );
     }
 
+    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'collection_id',
+      <any>collectionId,
+      QueryParamStyle.Form,
+      true,
+    );
+
     let localVarHeaders = this.defaultHeaders;
 
     const localVarHttpHeaderAcceptSelected: string | undefined =
       options?.httpHeaderAccept ??
-      this.configuration.selectHeaderAccept(['application/json']);
+      this.configuration.selectHeaderAccept([
+        'application/json',
+        'application/x-ndjson',
+      ]);
     if (localVarHttpHeaderAcceptSelected !== undefined) {
       localVarHeaders = localVarHeaders.set(
         'Accept',
@@ -702,6 +800,7 @@ export class DocumentsService extends BaseService {
         body: localVarConvertFormParamsToString
           ? localVarFormParams.toString()
           : localVarFormParams,
+        params: localVarQueryParameters.toHttpParams(),
         responseType: <any>responseType_,
         ...(withCredentials ? { withCredentials } : {}),
         headers: localVarHeaders,

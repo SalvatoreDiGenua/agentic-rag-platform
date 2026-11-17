@@ -36,7 +36,7 @@ cp -n .env.example .env
 Configura il gateway in `.env`, quindi esegui da `backend/`.
 
 ```sh
-python -m app.database.initialize_db
+python -m app.database.migrations
 python -m app.database.check_connection
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
@@ -54,6 +54,79 @@ OpenAPI su [localhost:8000/openapi.json](http://localhost:8000/openapi.json).
 | `AUTH_USERNAME`, `AUTH_PASSWORD_HASH`, `AUTH_SESSION_SECRET`, `AUTH_COOKIE_SECURE`, `CORS_ORIGINS` | Credenziali, firma e trasporto del cookie, origini autorizzate. La procedura per generare le credenziali è nel [README generale](../README.md#2-configura-laccesso).                                             |
 
 ## Indicizzazione e retrieval
+
+La proposta dell'ontologia usa `ONTOLOGY_MODEL` (default `auto/best-reasoning`)
+sullo stesso endpoint OmniRoute e con la stessa credenziale del backend.
+`ONTOLOGY_REASONING_EFFORT` imposta il reasoning, `ONTOLOGY_TIMEOUT_SECONDS`
+il timeout per tentativo (default180s), `ONTOLOGY_MAX_TOKENS` il budget di
+generazione (default8192), `ONTOLOGY_MAX_CLASSES` e `ONTOLOGY_MAX_RELATIONS`
+le dimensioni massime della proposta (default12 e20). Il budget di token può
+includere il ragionamento secondo il provider scelto dal gateway. Le proposte
+oltre i limiti vengono rifiutate, senza troncare classi o riferimenti.
+I retry rimangono gestiti dal worker persistente.
+
+Configura queste variabili in `backend/.env`, usando `backend/.env.example`
+come unico template: Compose le carica tramite `env_file` e Python locale
+legge lo stesso file dalla cartella backend. Dopo una modifica ricrea il backend. La configurazione della
+chat e della generazione dei metadati rimane indipendente da questi override.
+
+Il frontend usa `POST /ingestion/jobs` per accettare i PDF e avviare un lavoro
+persistente. La risposta `202` conferma la presa in carico; il documento diventa
+ricercabile quando il lavoro raggiunge `ready`. Il caricamento HTTP e le fasi
+di estrazione, chunking, embedding e salvataggio hanno avanzamenti separati.
+`GET /ingestion/jobs?collection_id=UUID` recupera i lavori della raccolta anche
+dopo un refresh; senza parametro recupera solo quelli indipendenti.
+`POST /ingestion/jobs/{id}/retry` riprova un errore con sorgente ancora disponibile;
+`POST /ingestion/jobs/{id}/cancel` annulla un singolo lavoro. Le chiavi UUID
+`idempotency_keys`, una per file, evitano duplicati quando la risposta HTTP va persa.
+Gli endpoint sincroni precedenti restano disponibili per compatibilità.
+
+Il worker Procrastinate viene eseguito separatamente da FastAPI. Dopo il comando
+di bootstrap, in un secondo terminale con lo stesso ambiente avviare
+`python -m app.jobs`. Compose avvia automaticamente il servizio `worker` dopo
+il backend. Lo schema applicativo viene aggiornato con revisioni Alembic;
+il worker inizializza lo schema separato `rag_jobs` gestito dalla libreria.
+Una lavorazione interrotta viene recuperata dopo
+la scadenza del lease. Per default viene elaborato un PDF alla volta, con batch
+di 16 embedding, al massimo 20 lavori attivi e 200MiB di sorgenti temporanee.
+Le sorgenti dei lavori completati o annullati vengono rimosse dalla coda;
+quelle degli errori riprovabili restano disponibili per 24 ore. I metadati della
+coda scadono dopo 7 giorni; i documenti salvati restano nella raccolta.
+
+I record applicativi costituiscono l'outbox transazionale: il worker inoltra
+soltanto lavori già confermati, identificati da UUID e revisione. Procrastinate
+gestisce la consegna; avanzamento, quote, tentativi e lease di pubblicazione
+rimangono controlli del dominio. Prima di riconsegnare un task interrotto,
+il recupero revoca il token del vecchio proprietario. Le continuazioni del
+grafo conservano i checkpoint e non consumano un tentativo di errore. La
+riconciliazione parte ogni due secondi su un esecutore distinto, anche quando
+gli esecutori dei documenti sono occupati. I metadati terminali della libreria
+vengono eliminati dopo 24 ore; la cronologia API segue i limiti sopra indicati.
+Gli aggiornamenti futuri della versione Procrastinate richiedono anche le
+migrazioni ufficiali del suo schema, senza ricreare `rag_jobs`.
+
+I limiti di elaborazione predefiniti sono 1000 pagine, 10 milioni di caratteri
+estratti e 20.000 chunk. Il superamento genera un errore esplicito, senza un
+indice parziale. I PDF scansionati richiedono OCR prima del caricamento.
+Le variabili `INGESTION_*` sono descritte in [`.env.example`](.env.example).
+Compose applica al backend un limite di memoria di 4GiB, modificabile con
+`BACKEND_MEMORY_LIMIT` nell'ambiente Compose. Il limite contiene l'uso del
+container; il parser PDF può comunque avere picchi durante la decompressione.
+
+L'indice RDF viene elaborato a tranche (`GRAPH_INDEX_SLICE_SECONDS`, default 120).
+I risultati validati di ciascun chunk vengono conservati, così una ripresa
+non ripete le chiamate già completate. Un errore in un documento non blocca
+gli altri. La ricerca vettoriale è utilizzabile mentre il grafo è in coda.
+La ripresa ordinaria conserva i checkpoint; `force=true` nell'endpoint di
+reindicizzazione del documento li elimina. L'eventuale snapshot precedente
+resta leggibile fino alla pubblicazione atomica del nuovo grafo.
+
+Le raccolte delimitano ricerca, conversazioni e ontologie. Per una ricerca
+diretta usa `POST /retrieval?collection_id=UUID`; per una nuova chat usa
+`POST /conversations?collection_id=UUID`. I turni successivi leggono la raccolta
+dal database e non possono cambiarla. L'assenza del parametro seleziona lo
+spazio dei documenti indipendenti. Gli endpoint di gestione sono sotto
+`/collections`; [contratti, schema e job](../docs/SMART_COLLECTIONS.md).
 
 1. `pypdf` estrae il testo conservando numeri e contenuto delle pagine. I PDF
    devono contenere testo estraibile. I file scansionati richiedono OCR a monte.
@@ -110,7 +183,8 @@ e per ogni messaggio di conversazione.
 ### Indicizzazione del grafo
 
 Con `GRAPH_AUTO_INDEX=true`, valore predefinito, il backend indicizza
-il grafo in background dopo aver salvato l’indice vettoriale. L’estrattore
+il grafo della raccolta tramite job persistente dopo aver salvato l'indice
+vettoriale. I PDF indipendenti non attivano questa elaborazione. L'estrattore
 identifica entità e relazioni dai chunk e verifica le citazioni contro il
 testo originale delle pagine. PostgreSQL conserva uno snapshot RDF per
 documento. Per indicizzare i PDF già presenti, esegui dalla root:
@@ -151,6 +225,29 @@ ancora indicizzato. [Architettura e benchmark GraphRAG](../docs/GRAPH_RAG_ARCHIT
 
 ## Agenti e citazioni
 
+La comprensione semantica delle domande è opt-in: `QUERY_UNDERSTANDING_ENABLED`
+ha default `false`. Per provarla abilita `QUERY_UNDERSTANDING_ENABLED=true`
+nell'ambiente di uno stack di valutazione dedicato e ricrea il backend.
+Il rollback consiste nel ripristinare `false` e ricreare il backend; RDF e
+conversazioni esistenti non richiedono migrazioni o reindicizzazione.
+Il planner usa lo stesso modello configurato per la chat con reasoning `low`
+locale al ruolo, senza cambiare l'impostazione principale: al massimo una
+chiamata separata per turno, timeout 8 secondi, zero retry del provider e
+768 token di output. Restano due tentativi logici di ricerca e il limite
+LangChain di 12 chiamate nel ciclo principale. In modalità `graph` non
+si usano embedding, ricerca vettoriale o ricerca testuale nell'intero documento.
+
+Il dataset `benchmarks/query_understanding.json` contiene domande IT/EN e
+varianti AI/IA con fonti reali già presenti; non caricare PDF sintetici e non
+reindicizzare per questa prova. La definizione annotata è sulla pagina PDF
+fisica 3 (pagina stampata 2), distinta dall'introduzione sulla pagina fisica 2.
+Nello snapshot ispezionato la pagina 3 manca di evidenze a grafo: una risposta
+limitata è un esito sicuro, non un recupero completo della definizione.
+Le metriche `answer_citation_recall` e `answer_evidence_complete` usano le
+citazioni effettive dello stream e restano separate da precision/recall del
+`/retrieval` grezzo. Per protocollo, limiti e gate di rilascio consulta il
+[benchmark di comprensione delle domande](../docs/GRAPH_RAG_ARCHITECTURE.md#comprensione-delle-domande-e-rollout).
+
 - **LangGraph**, predefinito, usa un grafo esplicito per instradare la domanda.
   Per le domande sui documenti il grafo ricerca, valuta la pertinenza, integra
   evidenze dalle pagine quando necessario, genera una bozza e verifica il
@@ -179,7 +276,7 @@ prima di inoltrare la richiesta.
 | `GET /agent-settings`, `PUT /agent-settings`                                                                        | Legge e aggiorna agente attivo e modalità di ricerca globali. Il PUT accetta anche un solo campo.                                                                                        |
 | `GET /documents`, `POST /documents`, `GET /documents/{id}`, `DELETE /documents/{id}`, `GET /documents/{id}/file`    | Elenco, upload singolo, metadati, eliminazione e download del PDF.                                                                                                                       |
 | `POST /documents/bulk`                                                                                              | Upload multipart di massimo 10 PDF, 20 MiB per file e 50 MiB complessivi di file. Con `Accept: application/x-ndjson` emette un risultato per file, altrimenti restituisce un array JSON. |
-| `POST /retrieval`                                                                                                   | Ricerca diretta nella modalità salvata in `agent_settings`. |
+| `POST /retrieval`                                                                                                   | Ricerca diretta nella modalità salvata in `agent_settings`.                                                                                                                              |
 | `GET /knowledge-graph/stats`, `GET /knowledge-graph/documents/{id}`, `POST /knowledge-graph/documents/{id}/reindex` | Disponibilità, stato e reindicizzazione RDF.                                                                                                                                             |
 | `POST /chat`                                                                                                        | RAG a richiesta singola, con visualizzazione degli embedding facoltativa.                                                                                                                |
 | `POST /conversations`, `GET /conversations`, `GET /conversations/{id}`, `DELETE /conversations/{id}`                | Creazione, elenco, dettaglio ed eliminazione delle conversazioni.                                                                                                                        |
@@ -188,14 +285,28 @@ prima di inoltrare la richiesta.
 
 ## Schema e test
 
-`app.database.initialize_db` abilita pgvector e crea le tabelle mancanti
-dai modelli ORM. In Docker viene eseguito prima di Uvicorn. Il bootstrap
-applica le definizioni delle colonne al momento della creazione delle tabelle
-e aggiunge `retrieval_mode` alle installazioni con la tabella `agent_settings`
-preesistente. Il valore iniziale è `vector`.
-Per inizializzare le tabelle del Knowledge Graph su un database esistente,
-esegui `python -m app.database.initialize_db`. Poi puoi indicizzare i PDF già
-presenti con `python -m app.knowledge_graph.indexing`. I comandi e il modello
+`python -m app.database.migrations` applica le revisioni Alembic prima di
+Uvicorn, anche in Docker. Il database vuoto riceve pgvector, tabelle, indici
+e la revisione `20261113_baseline`; gli avvii successivi sono idempotenti.
+Il valore iniziale della modalità di ricerca è `vector`.
+
+Per un database esistente non ancora versionato, prima del primo avvio della
+nuova immagine eseguire esplicitamente, dopo backup e revisione dello schema:
+
+```sh
+python -m app.database.migrations --stamp-existing
+# Oppure dalla radice del progetto, senza avviare il server:
+docker compose run --rm --no-deps backend python -m app.database.migrations --stamp-existing
+```
+
+L'adozione confronta tabelle, colonne, tipi, default, indici e vincoli tramite
+Alembic; verifica inoltre le colonne delle chiavi primarie e le espressioni
+CHECK normalizzate da PostgreSQL in tabelle temporanee. Una differenza blocca
+lo stamp, senza adattare o cancellare dati. Il downgrade della baseline è
+disabilitato perché eliminerebbe documenti. Il vecchio `create_tables()` resta
+un'utilità di compatibilità; non è il comando di avvio del container.
+Questo aggiornamento non esegue l'adozione sul database applicativo in uso.
+I comandi e il modello
 dei dati sono descritti nella [documentazione GraphRAG](../docs/GRAPH_RAG_ARCHITECTURE.md).
 
 Da `backend/` con l’ambiente Python attivo.

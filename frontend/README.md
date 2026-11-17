@@ -43,6 +43,38 @@ di sessione HttpOnly e lo invia con le richieste. La chat via `fetch` usa
 [Route](src/app/app.routes.ts) · [Configurazione Angular](src/app/app.config.ts) ·
 [Ambienti](src/environments/) · [Dialog di amministrazione](src/app/shared/components/administration-dialog/)
 
+## Smart Collections
+
+`/shell/collections` elenca le raccolte e mantiene un collegamento ai documenti
+indipendenti in `/shell/documents`. Il dettaglio `/shell/collections/:collection_id`
+contiene documenti, informazioni, ontologia e accesso alla chat. Il nome alla
+creazione è facoltativo: il backend può proporlo dopo il caricamento dei PDF.
+Le modifiche ai metadati inviano solo i campi cambiati, preservando l'origine
+automatica degli altri campi.
+
+L'editor strutturato mostra classi, gerarchie, proprietà, domain/range, sinonimi
+ed evidenze. Le bozze possono essere salvate, approvate o rifiutate; le altre
+versioni sono in sola lettura. Il client aggiorna ogni cinque secondi gli stati
+persistenti dei job attivi. Una nuova ontologia non impedisce il recupero
+vettoriale durante la ricostruzione del grafo.
+
+La chat accetta `collection_id` per una nuova conversazione. Dopo la creazione
+legge l'ambito dalla conversazione persistita e disabilita il cambio raccolta.
+La cronologia usa lo stesso filtro. Le bozze e le code dei messaggi restano
+separate anche passando tra raccolte prima della creazione della conversazione.
+La toolbar permette di passare tra italiano e inglese.
+
+L'upload usa lo stesso trasporto NDJSON, con progressi ed esiti per PDF, su
+`POST /collections/{collection_id}/documents`. I documenti indipendenti
+continuano a usare `POST /documents/bulk`. Le azioni mutanti usano
+`ngx-request-lock` per impedire richieste duplicate.
+
+Per rigenerare il client da uno schema OpenAPI esportato, senza avviare il server:
+
+```sh
+npx openapi-generator-cli generate -i ../backend/openapi.smart-collections.json -g typescript-angular -o src/app/api --additional-properties=supportsES6=true,stringEnums=true
+```
+
 ## Client API e streaming
 
 Il client TypeScript Angular in `src/app/api/` è generato dallo schema

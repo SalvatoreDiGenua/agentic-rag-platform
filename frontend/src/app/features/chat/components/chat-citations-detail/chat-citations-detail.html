@@ -1,36 +1,112 @@
-<section class="citations-dialog" aria-label="Consultazione fonti citate">
+<section class="citations-dialog" aria-label="Fonti e contesto della risposta">
   <header class="dialog-heading">
     <div class="dialog-heading__copy">
-      <h2 class="dialog-title">Documenti citati</h2>
+      <h2 class="dialog-title">Fonti e contesto</h2>
       <p class="dialog-subtitle">
-        {{ files().length }}
-        {{ files().length === 1 ? 'documento' : 'documenti' }} ·
-        {{ citationPages().length }}
-        {{ citationPages().length === 1 ? 'pagina citata' : 'pagine citate' }}
-        nel documento selezionato
+        @if (collectionLabel) {
+          Raccolta: {{ collectionLabel }}
+        } @else if (independentDocuments) {
+          Documenti indipendenti
+        } @else {
+          Raccolta non disponibile per questa conversazione
+        }
       </p>
     </div>
     <button
       mat-icon-button
       type="button"
-      aria-label="Chiudi documenti citati"
+      aria-label="Chiudi fonti e contesto"
       (click)="close()"
     >
       <mat-icon fontIcon="close" aria-hidden="true" />
     </button>
   </header>
 
-  <div class="citations-layout">
-    <aside
-      class="documents-sidebar"
-      aria-label="Documenti ed estratti della risposta"
+  <div class="context-summary">
+    @if (citationCount === 0) {
+      <p class="context-notice" role="status">
+        Questa risposta non contiene citazioni documentali.
+      </p>
+    }
+    <div
+      class="context-tabs"
+      role="group"
+      aria-label="Scegli le fonti da consultare"
     >
+      <button
+        type="button"
+        class="page-button"
+        [class.page-button--selected]="view() === 'citations'"
+        [attr.aria-pressed]="view() === 'citations'"
+        (click)="selectView('citations')"
+      >
+        Citazioni della risposta ({{ citationCount }})
+      </button>
+      <button
+        type="button"
+        class="page-button"
+        [class.page-button--selected]="view() === 'catalog'"
+        [attr.aria-pressed]="view() === 'catalog'"
+        (click)="selectView('catalog')"
+      >
+        {{
+          independentDocuments
+            ? 'Documenti indipendenti'
+            : 'Documenti della raccolta'
+        }}
+      </button>
+    </div>
+    @if (view() === 'catalog') {
+      <p class="dialog-subtitle">
+        {{
+          independentDocuments
+            ? 'Documenti indipendenti attualmente disponibili.'
+            : 'Documenti attualmente disponibili nella raccolta.'
+        }}
+        La disponibilità non indica che siano stati usati o verificati per
+        questa risposta.
+      </p>
+      @if (loadingCatalog()) {
+        <p class="dialog-subtitle" role="status">
+          Caricamento dei documenti disponibili…
+        </p>
+      } @else if (catalogError()) {
+        <div class="catalog-error" role="alert">
+          <p>Non è stato possibile caricare i documenti di questo contesto.</p>
+          <button mat-stroked-button type="button" (click)="loadCatalog()">
+            Riprova
+          </button>
+        </div>
+      } @else if (!hasCatalogScope) {
+        <p class="dialog-subtitle">
+          Il contesto dei documenti non è disponibile.
+        </p>
+      } @else if (catalog().length === 0) {
+        <p class="dialog-subtitle">
+          Nessun documento disponibile in questo contesto.
+        </p>
+      }
+    }
+  </div>
+
+  <div class="citations-layout">
+    <aside class="documents-sidebar" aria-label="Documenti ed estratti">
       <div class="sidebar-section-heading">
-        <h3>Documenti</h3>
+        <h3>
+          {{
+            view() === 'citations'
+              ? 'Documenti citati'
+              : 'Documenti disponibili'
+          }}
+        </h3>
         <span class="sidebar-count">{{ files().length }}</span>
       </div>
 
-      <nav class="document-list" aria-label="Scegli il documento citato">
+      <nav
+        class="document-list"
+        [class.document-list--catalog]="view() === 'catalog'"
+        aria-label="Scegli il documento"
+      >
         @for (file of files(); track file.documentId) {
           <button
             type="button"
@@ -48,8 +124,12 @@
             <span class="file-meta">
               <span class="file-name">{{ file.filename }}</span>
               <span class="file-count">
-                {{ file.citations.length }}
-                {{ file.citations.length === 1 ? 'citazione' : 'citazioni' }}
+                @if (view() === 'citations') {
+                  {{ file.citations.length }}
+                  {{ file.citations.length === 1 ? 'citazione' : 'citazioni' }}
+                } @else {
+                  Disponibile per consultazione
+                }
               </span>
             </span>
             <mat-icon
@@ -59,7 +139,9 @@
             />
           </button>
         } @empty {
-          <p class="empty-documents">Nessun documento citato.</p>
+          @if (view() === 'citations') {
+            <p class="empty-documents">Nessun documento citato.</p>
+          }
         }
       </nav>
 
@@ -70,7 +152,6 @@
               <h3>Estratto dal documento</h3>
               <p>Pagina {{ citation.page_number }}</p>
             </div>
-            <mat-icon fontIcon="format_quote" aria-hidden="true" />
           </div>
 
           @if ((selectedCitationPage()?.citations?.length ?? 0) > 1) {
@@ -192,7 +273,7 @@
           @if (selectedCitation(); as citation) {
             <details>
               <summary>
-                Leggi l'estratto del backend · pagina {{ citation.page_number }}
+                Leggi l'estratto citato · pagina {{ citation.page_number }}
               </summary>
               @if ((selectedCitationPage()?.citations?.length ?? 0) > 1) {
                 <div
@@ -220,6 +301,39 @@
               }
               <p class="quote-text">{{ citation.text_quote }}</p>
             </details>
+            @if (citation.bounding_regions.length === 0) {
+              @if (citationMatch()) {
+                @let percent = matchPercent() ?? 0;
+                <div
+                  class="match-note"
+                  [class.match-note--partial]="percent < 90"
+                  role="status"
+                >
+                  <mat-icon
+                    [fontIcon]="
+                      percent >= 90 ? 'check_circle_outline' : 'info_outline'
+                    "
+                    aria-hidden="true"
+                  />
+                  <span>
+                    @if (percent === 0) {
+                      Nessun passaggio rintracciato nel testo di questa pagina
+                      PDF.
+                    } @else {
+                      {{ percent }}% delle parole dell'estratto rintracciate nel
+                      testo della pagina.
+                      @if (percent < 90) {
+                        Le parti non ritrovate non vengono evidenziate.
+                      }
+                    }
+                  </span>
+                </div>
+              } @else {
+                <p class="match-awaiting">
+                  L'evidenziazione è basata sul testo riconosciuto nel PDF.
+                </p>
+              }
+            }
           }
         </div>
 
@@ -255,7 +369,13 @@
         }
       } @else {
         <div class="workspace-feedback">
-          <p>Nessuna citazione disponibile.</p>
+          <p>
+            {{
+              view() === 'citations'
+                ? 'Nessuna citazione disponibile.'
+                : 'Seleziona un documento disponibile per consultarne il PDF.'
+            }}
+          </p>
         </div>
       }
     </section>

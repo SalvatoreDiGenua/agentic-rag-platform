@@ -1,10 +1,12 @@
 import httpx
-from .llm import LLMService
+from langchain_openai import ChatOpenAI
+from openai import APIStatusError
 from pydantic import SecretStr
+
+from .llm import LLMService
 
 
 class OmnirouteLLMService(LLMService):
-
     def __init__(self, url: str, api_key: SecretStr, model: str):
         self.url = url
         self.api_key = api_key
@@ -20,31 +22,34 @@ class OmnirouteLLMService(LLMService):
         if not self.api_key:
             raise RuntimeError("OMNIROUTE_API_KEY is not configured")
 
-        response = httpx.post(
-            self.url,
-            headers={
-                "Authorization": f"Bearer {self.api_key.get_secret_value()}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": f"{self.model}",
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": system_prompt,
-                    },
-                    {
-                        "role": "user",
-                        "content": user_prompt,
-                    },
-                ],
-                "temperature": temperature,
-            },
-            timeout=120.0,
-        )
+        def route(request: httpx.Request) -> None:
+            # OMNIROUTE_URL is a full endpoint, including custom paths/queries.
+            request.url = httpx.URL(self.url)
 
-        response.raise_for_status()
-
-        data = response.json()
-
-        return data["choices"][0]["message"]["content"]
+        try:
+            with httpx.Client(event_hooks={"request": [route]}) as client:
+                answer = (
+                    ChatOpenAI(
+                        base_url=self.url,
+                        api_key=self.api_key,
+                        model=self.model,
+                        timeout=120,
+                        max_retries=0,
+                        use_responses_api=False,
+                        http_client=client,
+                    )
+                    .invoke(
+                        [("system", system_prompt), ("human", user_prompt)],
+                        temperature=temperature,
+                    )
+                    .text
+                )
+        except APIStatusError as exc:
+            raise APIStatusError(
+                "LLM gateway request failed.", response=exc.response, body=None
+            ) from None
+        except (IndexError, TypeError, ValueError):
+            raise ValueError("LLM gateway returned an invalid completion.") from None
+        if not answer.strip():
+            raise ValueError("LLM gateway returned no answer text.")
+        return answer

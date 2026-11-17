@@ -1,4 +1,5 @@
 from importlib import import_module
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -12,7 +13,10 @@ from app.agents.tools.search_knowledge_base import (
     get_search_config,
     search_knowledge_base,
 )
+from app.models.query_understanding import QueryVariant
+from app.models.retrieval import RetrievalMode
 from app.models.validation import GroundingVerdict, RelevanceGrade
+from app.services.retrieval import RetrievalOutcome
 from app.services.validation import ValidationService
 from tests.helpers import (
     FakeRetrievalService,
@@ -24,8 +28,51 @@ from tests.helpers import (
     summary,
 )
 
-
 # ---------- search_knowledge_base ----------
+
+
+@pytest.mark.parametrize(
+    "mode,effective_mode,graph_status",
+    [
+        (RetrievalMode.GRAPH, RetrievalMode.GRAPH, "no_graph_evidence"),
+        (RetrievalMode.GRAPH, RetrievalMode.GRAPH, "entity_mentions"),
+        (RetrievalMode.HYBRID, RetrievalMode.VECTOR, "graph_unavailable"),
+    ],
+)
+def test_retrieval_event_reports_graph_status_without_source_text(
+    monkeypatch, mode, effective_mode, graph_status
+):
+    module = import_module("app.agents.tools.search_knowledge_base")
+    event_logger = Mock()
+    monkeypatch.setattr(module, "logger", event_logger)
+    query = "private query wording"
+    chunk = make_chunk("private document passage", document_name="private source.pdf")
+    retrieval = Mock()
+    retrieval.retrieve_mode.return_value = RetrievalOutcome(
+        [chunk], effective_mode, graph_status
+    )
+    retrieval.graph_seed_ids.return_value = ()
+    context = make_context(retrieval)
+    context.retrieval_mode = mode
+    context.original_question = "private original question"
+
+    module._retrieve_chunks(query, "normal", context, variant=QueryVariant(query=query))
+
+    event_logger.bind.return_value.info.assert_called_once_with(
+        "query_understanding_retrieval"
+    )
+    fields = event_logger.bind.call_args.kwargs
+    assert fields["mode"] == mode.value
+    assert fields["effective_mode"] == effective_mode.value
+    assert fields["graph_status"] == graph_status
+    assert fields["returned_count"] == 1
+    for private_text in (
+        query,
+        chunk.text,
+        chunk.document_name,
+        context.original_question,
+    ):
+        assert private_text not in str(fields)
 
 
 def test_search_config_rejects_unknown_mode():

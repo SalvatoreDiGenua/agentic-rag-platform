@@ -1,15 +1,22 @@
-from typing import Literal
+from hashlib import sha256
+from time import perf_counter
 
 from langchain.tools import ToolRuntime, tool
+from langchain_core.runnables import RunnableConfig
+from loguru import logger
 from pydantic import BaseModel
 
 from ...models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
+from ...models.query_understanding import (
+    QueryVariant,
+    SearchAttempt,
+    SearchKnowledgeBaseSearchMode,
+)
 from ...models.retrieval import RetrievalMode
 from ...models.types import NonEmptyString
 from ...services.chunk_utils import deduplicate_chunks, looks_truncated
 from ..context import KnowledgeBaseContext
-
-SearchKnowledgeBaseSearchMode = Literal["strict", "normal", "relaxed"]
+from ..search_policy import prepare_search
 
 
 class SearchKnowledgeBase(BaseModel):
@@ -102,7 +109,9 @@ def search_knowledge_base(
     depth_search: SearchKnowledgeBaseSearchMode,
     runtime: ToolRuntime[KnowledgeBaseContext],
 ) -> SearchKnowledgeBaseResponse:
-    return retrieve_chunks(query, depth_search, runtime.context)
+    return retrieve_chunks(
+        query, depth_search, runtime.context, config=getattr(runtime, "config", None)
+    )
 
 
 def retrieve_chunks(
@@ -111,19 +120,65 @@ def retrieve_chunks(
     context: KnowledgeBaseContext,
     *,
     expand_parents: bool = False,
+    config: RunnableConfig | None = None,
+) -> SearchKnowledgeBaseResponse:
+    if context.query_understanding_enabled:
+        with context.grounding_lock:
+            context.search_attempted = True
+            decision = prepare_search(query, depth_search, context, config=config)
+            if decision.variant is None:
+                logger.bind(
+                    conversation=str(context.conversation_id),
+                    agent=context.agent_type,
+                    collection=str(context.collection_id),
+                    mode=context.retrieval_mode.value,
+                    planner_status=context.planner_status,
+                    planner_duration_ms=context.planner_duration_ms,
+                    attempt=context.search_count + 1,
+                    stop_reason=decision.stop_reason,
+                ).info("query_understanding_stop")
+                if decision.stop_reason == "ambiguous":
+                    return (
+                        context.interpretation.clarification_question
+                        or "Serve un chiarimento.",
+                        [],
+                    )
+                return (
+                    f"Ricerca terminata: {decision.stop_reason}. Usa le evidenze già valutate.",
+                    [],
+                )
+            return _retrieve_chunks(
+                decision.variant.query,
+                decision.depth,
+                context,
+                expand_parents=expand_parents,
+                variant=decision.variant,
+            )
+    return _retrieve_chunks(query, depth_search, context, expand_parents=expand_parents)
+
+
+def _retrieve_chunks(
+    query: str,
+    depth_search: SearchKnowledgeBaseSearchMode,
+    context: KnowledgeBaseContext,
+    *,
+    expand_parents: bool = False,
+    variant: QueryVariant | None = None,
 ) -> SearchKnowledgeBaseResponse:
     context.search_attempted = True
     if context.grounding_checks:
         return (
-            "Ricerca terminata: la fase di grounding è già iniziata. "
-            "Non cercare ulteriori passaggi: riduci la bozza eliminando "
-            "le affermazioni contestate e usa il tentativo di verifica rimasto.",
+            (
+                "Ricerca terminata: la fase di grounding è già iniziata. "
+                "Non cercare ulteriori passaggi: riduci la bozza eliminando "
+                "le affermazioni contestate e usa il tentativo di verifica rimasto."
+            ),
             [],
         )
     search_config = get_search_config(depth_search)
     search_key = (query, depth_search)
     with context.search_lock:
-        if search_key in context.search_requests:
+        if variant is None and search_key in context.search_requests:
             return (
                 (
                     "Questa query è già stata richiesta con la stessa profondità. "
@@ -133,14 +188,17 @@ def retrieve_chunks(
             )
         if context.search_count >= context.max_searches:
             return (
-                "Budget di ricerche esaurito. Usa i chunk già disponibili per "
-                "una risposta PARZIALE verificata, senza ripetere query.",
+                (
+                    "Budget di ricerche esaurito. Usa i chunk già disponibili per "
+                    "una risposta PARZIALE verificata, senza ripetere query."
+                ),
                 [],
             )
         context.search_requests.add(search_key)
         context.search_count += 1
 
     try:
+        started = perf_counter()
         options = {
             "score_threshold": search_config.score_threshold,
             "top_k": search_config.top_k,
@@ -148,19 +206,31 @@ def retrieve_chunks(
         }
         mode = context.retrieval_mode
         effective_mode = mode
+        graph_status = None
+        matched_seeds = ()
         trace = ""
         if mode == RetrievalMode.VECTOR:
             retrieved = context.retrieval_service.retrieve(query=query, **options)
         else:
+            extra = (
+                {"entity_ids": variant.entity_ids, "intent": variant.intent}
+                if variant
+                else {}
+            )
             outcome = context.retrieval_service.retrieve_mode(
-                query=query, mode=mode, **options
+                query=query, mode=mode, **options, **extra
             )
             retrieved = outcome.chunks
             effective_mode = outcome.effective_mode
+            graph_status = outcome.graph_status
+            if variant:
+                matched_seeds = context.retrieval_service.graph_seed_ids(
+                    query, variant.entity_ids
+                )
             trace = f"Retrieval: {mode.value} → {outcome.effective_mode.value}"
             if outcome.graph_status:
                 trace += f" ({outcome.graph_status})"
-            trace += "\n\n"
+            trace += "\n" if variant else "\n\n"
         resources = deduplicate_chunks(retrieved)
         matched_ids = {chunk.chunk_id for chunk in resources}
         if (
@@ -174,8 +244,58 @@ def retrieve_chunks(
             context.search_requests.discard(search_key)
         raise
     with context.search_lock:
+        if variant:
+            context.search_attempts.append(
+                SearchAttempt(
+                    query=query,
+                    entity_ids=tuple(matched_seeds),
+                    requested_mode=mode,
+                    effective_mode=effective_mode,
+                    graph_status=graph_status,
+                    chunk_ids=tuple(chunk.chunk_id for chunk in resources),
+                    elapsed_ms=(perf_counter() - started) * 1000,
+                    intent=variant.intent,
+                    depth=depth_search,
+                )
+            )
+            if mode == RetrievalMode.GRAPH and graph_status in {
+                "not_indexed",
+                "graph_incompatible",
+                "graph_unavailable",
+                "corpus_limit",
+            }:
+                context.policy_stop_reason = graph_status
         new_resources, already_seen = context.register(resources)
         context.require_grading(new_resources)
+
+    if variant:
+        labels = []
+        if mode != RetrievalMode.VECTOR and matched_seeds:
+            candidates = context.retrieval_service.graph_candidates(query)
+            labels = [
+                c.labels[0] for c in candidates if c.uri in matched_seeds and c.labels
+            ]
+        detail = f"Query: {query}"
+        if labels:
+            detail += " | Entità: " + ", ".join(labels)
+        trace += detail[:1000] + "\n\n"
+        logger.bind(
+            conversation=str(context.conversation_id),
+            agent=context.agent_type,
+            collection=str(context.collection_id),
+            mode=mode.value,
+            effective_mode=effective_mode.value,
+            graph_status=graph_status,
+            planner_status=context.planner_status,
+            planner_duration_ms=context.planner_duration_ms,
+            attempt=context.search_count,
+            fingerprint=sha256(
+                (query + str(matched_seeds) + variant.intent + depth_search).encode()
+            ).hexdigest(),
+            seed_count=len(matched_seeds),
+            returned_count=len(resources),
+            elapsed_ms=(perf_counter() - started) * 1000,
+        ).info("query_understanding_retrieval")
 
     if not resources:
         content = (

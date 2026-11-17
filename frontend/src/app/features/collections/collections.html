@@ -1,0 +1,351 @@
+<section class="min-h-0 flex flex-1 flex-col overflow-y-auto text-foreground">
+  <header
+    class="gap-4 px-5 py-6 sm:px-8 flex flex-wrap items-center justify-between border-b border-border"
+  >
+    <div class="min-w-0">
+      @if (collection_id()) {
+        <a
+          routerLink="/shell/collections"
+          class="text-sm text-primary underline underline-offset-4"
+        >
+          {{ 'collections.back' | transloco }}
+        </a>
+      }
+      <h1 class="text-2xl font-bold break-words">
+        {{ collection()?.name || ('collections.title' | transloco) }}
+      </h1>
+      <p class="mt-2 text-sm text-muted">
+        {{ 'collections.intro' | transloco }}
+      </p>
+    </div>
+    @if (collection(); as collection) {
+      <a
+        mat-flat-button
+        routerLink="/shell/chat"
+        [queryParams]="{ collection_id: collection.id }"
+      >
+        <mat-icon fontIcon="chat_bubble_outline" />
+        {{ 'collections.openChat' | transloco }}
+      </a>
+    } @else if (!collection_id()) {
+      <button mat-flat-button type="button" (click)="startCreate()">
+        {{ 'collections.create' | transloco }}
+      </button>
+    }
+  </header>
+  @if (pending() || list.isLoading() || detail.isLoading()) {
+    <mat-progress-bar
+      mode="indeterminate"
+      [attr.aria-label]="'collections.loading' | transloco"
+    />
+  }
+  @if (actionError()) {
+    <p role="alert" class="px-6 py-3 break-words text-error">
+      {{ actionError() }}
+    </p>
+  }
+  @if (list.error() || detail.error()) {
+    <div role="alert" class="p-6">
+      <p>{{ 'collections.loadError' | transloco }}</p>
+      <button
+        mat-stroked-button
+        type="button"
+        (click)="collection_id() ? detail.reload() : list.reload()"
+      >
+        {{ 'collections.retry' | transloco }}
+      </button>
+    </div>
+  }
+  @if (creating() || collection()) {
+    @if (collection(); as collection) {
+      <mat-tab-group
+        class="min-h-0"
+        animationDuration="0ms"
+        [preserveContent]="true"
+        (selectedIndexChange)="selectedTab.set($event)"
+      >
+        <mat-tab [label]="'collections.documents' | transloco">
+          <ng-template matTabContent>
+            <app-documents
+              [active]="selectedTab() === 0"
+              [collectionId]="collection.id"
+              [graphRefreshKey]="collection.updated_at"
+              (documentsChanged)="detail.reload()"
+            />
+          </ng-template>
+        </mat-tab>
+        <mat-tab [label]="'collections.information' | transloco">
+          <ng-template matTabContent>
+            <div class="p-5 sm:p-8">
+              <ng-container [ngTemplateOutlet]="metadataForm" />
+              <div class="mt-6 gap-3 flex flex-wrap">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="pending() || busy(collection.metadata_status)"
+                  (click)="regenerate()"
+                >
+                  {{ 'collections.regenerate' | transloco }}
+                </button>
+                <button
+                  mat-button
+                  type="button"
+                  [disabled]="pending()"
+                  (click)="remove(collection)"
+                >
+                  {{ 'collections.delete' | transloco }}
+                </button>
+              </div>
+              <p class="mt-4 text-sm text-muted">
+                {{ 'collections.metadataStatus' | transloco }}:
+                {{ status(collection.metadata_status) }}.
+                {{ 'collections.nameSource' | transloco }}:
+                {{ status(collection.name_source) }}
+              </p>
+              @if (collection.metadata_error) {
+                <p role="alert" class="mt-2 text-error">
+                  {{ collection.metadata_error }}
+                </p>
+              }
+              <p class="mt-2 text-sm text-muted">
+                {{ 'collections.manualName' | transloco }}
+              </p>
+            </div>
+          </ng-template>
+        </mat-tab>
+        <mat-tab [label]="'collections.ontology' | transloco">
+          <ng-template matTabContent>
+            <div class="gap-5 p-5 sm:p-8 grid">
+              <div>
+                <h2 class="text-lg font-semibold">
+                  {{ 'collections.ontology' | transloco }}
+                </h2>
+                <p class="mt-2 text-sm text-muted">
+                  {{
+                    (collection.active_ontology_id
+                      ? 'collections.domainOntology'
+                      : 'collections.genericOntology'
+                    ) | transloco
+                  }}
+                </p>
+              </div>
+              <div class="gap-3 flex flex-wrap">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  (click)="openKnowledgeMap()"
+                  [attr.aria-label]="'knowledgeMap.open' | transloco"
+                >
+                  <mat-icon fontIcon="hub" />
+                  {{ 'knowledgeMap.open' | transloco }}
+                </button>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="
+                    pending() ||
+                    collection.document_count === 0 ||
+                    busy(collection.ontology_status)
+                  "
+                  (click)="propose()"
+                >
+                  {{ 'collections.propose' | transloco }}
+                </button>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="
+                    pending() ||
+                    collection.document_count === 0 ||
+                    busy(collection.reindex_status)
+                  "
+                  (click)="reindex()"
+                >
+                  {{ 'collections.reindex' | transloco }}
+                </button>
+              </div>
+              <p class="text-sm" role="status">
+                {{ 'collections.proposalStatus' | transloco }}:
+                {{ status(collection.ontology_status) }}.
+                {{ 'collections.graphStatus' | transloco }}:
+                {{ status(collection.reindex_status) }}
+              </p>
+              @if (collection.ontology_error || collection.reindex_error) {
+                <p role="alert" class="text-error">
+                  {{ collection.ontology_error || collection.reindex_error }}
+                </p>
+              }
+              <p class="text-sm text-muted">
+                {{ 'collections.graphFallback' | transloco }}
+              </p>
+              @if (ontologies.error()) {
+                <div role="alert">
+                  <p>{{ 'collections.loadError' | transloco }}</p>
+                  <button
+                    mat-button
+                    type="button"
+                    (click)="ontologies.reload()"
+                  >
+                    {{ 'collections.retry' | transloco }}
+                  </button>
+                </div>
+              }
+              @if (ontology(); as proposal) {
+                <mat-form-field appearance="outline">
+                  <mat-label>{{ 'collections.version' | transloco }}</mat-label>
+                  <select
+                    matNativeControl
+                    [value]="proposal.id"
+                    (change)="selectVersion($event)"
+                  >
+                    @for (
+                      version of ontologies.value() ?? [];
+                      track version.id
+                    ) {
+                      <option
+                        [value]="version.id"
+                        [selected]="version.id === proposal.id"
+                      >
+                        {{ version.version }} — {{ status(version.status) }}
+                      </option>
+                    }
+                  </select>
+                </mat-form-field>
+                <app-ontology-editor
+                  [schema]="proposal.schema_json"
+                  [proposalId]="proposal.id"
+                  [editable]="proposal.status === 'draft'"
+                  [pending]="pending()"
+                  (save)="saveOntology($event)"
+                />
+                @if (proposal.status === 'draft') {
+                  <button
+                    mat-button
+                    type="button"
+                    class="justify-self-start"
+                    [disabled]="pending()"
+                    (click)="reject()"
+                  >
+                    {{ 'collections.reject' | transloco }}
+                  </button>
+                }
+              } @else if (!ontologies.isLoading()) {
+                <p class="text-muted">
+                  {{ 'collections.noProposal' | transloco }}
+                </p>
+              }
+            </div>
+          </ng-template>
+        </mat-tab>
+        <mat-tab [label]="'collections.chat' | transloco">
+          <ng-template matTabContent>
+            <div class="p-5 sm:p-8">
+              <h2 class="text-lg font-semibold">
+                {{ 'collections.chat' | transloco }}
+              </h2>
+              <p class="my-4 text-muted">
+                {{ 'collections.scopedChat' | transloco }}
+              </p>
+              <a
+                mat-flat-button
+                routerLink="/shell/chat"
+                [queryParams]="{ collection_id: collection.id }"
+              >
+                {{ 'collections.openChat' | transloco }}
+              </a>
+            </div>
+          </ng-template>
+        </mat-tab>
+      </mat-tab-group>
+    } @else {
+      <div class="p-5 sm:p-8">
+        <ng-container [ngTemplateOutlet]="metadataForm" />
+        <button mat-button type="button" (click)="creating.set(false)">
+          {{ 'collections.cancel' | transloco }}
+        </button>
+      </div>
+    }
+  } @else if (!collection_id() && !list.isLoading() && !list.error()) {
+    <div class="p-5 sm:p-8">
+      <a
+        routerLink="/shell/documents"
+        class="text-primary underline underline-offset-4"
+      >
+        {{ 'collections.independent' | transloco }}
+      </a>
+      @if (!list.value()?.length) {
+        <div class="py-12">
+          <h2 class="text-lg font-semibold">
+            {{ 'collections.empty' | transloco }}
+          </h2>
+          <p class="mt-2 text-muted">
+            {{ 'collections.emptyHint' | transloco }}
+          </p>
+        </div>
+      }
+      <ul class="mt-5 divide-y divide-border">
+        @for (collection of list.value() ?? []; track collection.id) {
+          <li class="gap-3 py-5 flex flex-wrap items-center justify-between">
+            <a
+              [routerLink]="['/shell/collections', collection.id]"
+              class="min-w-0 rounded-lg flex-1 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <h2 class="font-semibold text-lg break-words">
+                {{ collection.name }}
+              </h2>
+              <p class="mt-1 text-sm break-words text-muted">
+                {{ collection.description }}
+              </p>
+              <p class="mt-2 text-sm">
+                {{ collection.document_count }}
+                {{ 'collections.documents' | transloco }}
+              </p>
+            </a>
+            <a
+              mat-icon-button
+              [routerLink]="['/shell/collections', collection.id]"
+              [attr.aria-label]="
+                ('collections.open' | transloco) + ': ' + collection.name
+              "
+            >
+              <mat-icon fontIcon="chevron_right" />
+            </a>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+</section>
+<ng-template #metadataForm>
+  <form
+    [formGroup]="form"
+    (ngSubmit)="saveMetadata()"
+    class="max-w-3xl gap-3 grid"
+  >
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'collections.name' | transloco }}</mat-label>
+      <input matInput formControlName="name" maxlength="200" />
+      @if (creating()) {
+        <mat-hint>{{ 'collections.automaticName' | transloco }}</mat-hint>
+      }
+      <mat-error>{{ 'collections.nameRequired' | transloco }}</mat-error>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'collections.description' | transloco }}</mat-label>
+      <textarea matInput formControlName="description" rows="3"></textarea>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'collections.keywords' | transloco }}</mat-label>
+      <input matInput formControlName="keywords" />
+      <mat-hint>{{ 'collections.commaSeparated' | transloco }}</mat-hint>
+    </mat-form-field>
+    <button
+      mat-flat-button
+      type="submit"
+      class="justify-self-start"
+      [disabled]="pending() || form.invalid"
+    >
+      {{ (creating() ? 'collections.create' : 'collections.save') | transloco }}
+    </button>
+  </form>
+</ng-template>

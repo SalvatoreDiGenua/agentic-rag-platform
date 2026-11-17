@@ -2,16 +2,23 @@ from dataclasses import dataclass, field
 from threading import Lock
 from uuid import UUID
 
+from langchain_core.messages import BaseMessage
+
+from ..models.conversation import VerificationStatus
 from ..models.document import (
     DocumentPageDetails,
     DocumentRetrievedChunk,
     DocumentRetrievedChunks,
 )
+from ..models.query_understanding import QueryInterpretation, SearchAttempt
+from ..models.retrieval import RetrievalMode
+from ..models.validation import SupportedClaim
+from ..services.query_understanding import (
+    QueryUnderstandingService,
+    format_evidence_question,
+)
 from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
-from ..models.conversation import VerificationStatus
-from ..models.validation import SupportedClaim
-from ..models.retrieval import RetrievalMode
 
 
 def _parse_uuid(raw: object) -> UUID | None:
@@ -68,6 +75,32 @@ class KnowledgeBaseContext:
     last_grounding_draft: str | None = None
     fallback_answer: str | None = None
     retrieval_mode: RetrievalMode = RetrievalMode.VECTOR
+    collection_id: UUID | None = None
+    query_understanding_enabled: bool = False
+    planner: QueryUnderstandingService | None = None
+    interpretation: QueryInterpretation | None = None
+    original_question: str = ""
+    prior_messages: list[BaseMessage] = field(default_factory=list)
+    routed_standalone_question: str | None = None
+    search_attempts: list[SearchAttempt] = field(default_factory=list)
+    planner_call_count: int = 0
+    planner_status: str = "not_called"
+    planner_duration_ms: float = 0.0
+    conversation_id: UUID | None = None
+    agent_type: str = "unknown"
+    policy_stop_reason: str | None = None
+
+    def evidence_question(self, supplied_question: str = "") -> str:
+        if not self.query_understanding_enabled:
+            return supplied_question or self.original_question
+        original = self.original_question or supplied_question
+        if self.planner_status == "success" and self.interpretation:
+            substantive = self.interpretation.standalone_question
+        else:
+            substantive = (
+                self.routed_standalone_question or supplied_question or original
+            )
+        return format_evidence_question(original, substantive)
 
     @property
     def has_verified_answer(self) -> bool:

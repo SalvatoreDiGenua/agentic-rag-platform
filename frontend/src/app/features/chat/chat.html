@@ -1,5 +1,17 @@
 <section class="chat min-h-0 flex h-full flex-col" aria-label="Assistente chat">
-  <app-chat-header [sending]="sending()" [queuedCount]="queuedCount()" />
+  <app-chat-header
+    [collections]="collectionOptions()"
+    [collectionId]="collectionId()"
+    [collectionName]="collectionName()"
+    [mode]="scopeMode()"
+    [persistedMode]="persistedMode()"
+    [immutable]="!!chat_id()"
+    [resolving]="!!routing()"
+    [collectionsError]="!!collections.error()"
+    (scopeChange)="selectScope($event)"
+    (newChat)="newChat()"
+    (retryCollections)="collections.reload()"
+  />
   <div
     class="chat__body min-h-0 flex-1 overflow-y-auto bg-background/50"
     aria-live="polite"
@@ -33,6 +45,13 @@
             <p class="mt-2 text-sm leading-6 text-muted">
               {{ loadErrorMessage() }}
             </p>
+            <button
+              mat-stroked-button
+              type="button"
+              (click)="chatResource.reload()"
+            >
+              {{ 'collections.retry' | transloco }}
+            </button>
           </div>
         </div>
       } @else if (messages().length === 0) {
@@ -90,7 +109,86 @@
           </div>
         </div>
       } @else {
-        <app-chat-message-list [messages]="messages()" />
+        <app-chat-message-list
+          [messages]="messages()"
+          [collectionId]="collectionId()"
+          [collectionName]="collectionName()"
+          [independentDocuments]="independentDocuments()"
+        />
+        @if (routing(); as decision) {
+          <section
+            class="mt-5 rounded-xl p-5 border border-border bg-surface"
+            aria-labelledby="routing-heading"
+            role="status"
+          >
+            <h2
+              id="routing-heading"
+              class="text-base font-semibold text-foreground"
+            >
+              {{
+                (decision.status === 'unavailable' && decision.mode === 'manual'
+                  ? 'chatRouting.manualUnavailable'
+                  : 'chatRouting.' + decision.status
+                ) | transloco
+              }}
+            </h2>
+            <p class="mt-2 text-sm leading-6 text-muted">
+              {{ 'chatRouting.chooseHint' | transloco }}
+            </p>
+            @if (decision.reason) {
+              <p class="mt-2 text-sm leading-6 text-muted">
+                {{ decision.reason }}
+              </p>
+            }
+            @if (decision.status === 'unavailable') {
+              <button
+                mat-stroked-button
+                type="button"
+                class="mt-3"
+                [disabled]="sending()"
+                (click)="retryRouting()"
+              >
+                {{ 'chatRouting.retryStart' | transloco }}
+              </button>
+            }
+            <div class="mt-4 gap-2 flex flex-col items-start">
+              @for (
+                candidate of decision.candidates;
+                track candidate.collection_id
+              ) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  (click)="
+                    selectScope({
+                      mode: 'manual',
+                      collectionId: candidate.collection_id ?? undefined,
+                    })
+                  "
+                >
+                  {{
+                    candidate.collection_id
+                      ? candidate.name
+                      : ('collections.independent' | transloco)
+                  }}
+                </button>
+                @if (candidate.description) {
+                  <p class="mb-2 text-xs leading-5 text-muted">
+                    {{ candidate.description }}
+                  </p>
+                }
+              }
+            </div>
+            <button
+              mat-button
+              type="button"
+              class="mt-3"
+              (click)="cancelMessage()"
+            >
+              {{ 'chatRouting.cancelPending' | transloco }}
+            </button>
+          </section>
+        }
       }
     </div>
   </div>

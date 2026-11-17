@@ -21,6 +21,9 @@ import { ChatToolActivity } from '../chat-tool-activity/chat-tool-activity';
 })
 export class ChatMessage {
   readonly message = input.required<ChatMessageModel>();
+  readonly collectionId = input<string | undefined>();
+  readonly collectionName = input<string | undefined>();
+  readonly independentDocuments = input(false);
   protected readonly agentLabels = AGENT_LABELS;
 
   readonly isUser = computed(() => this.message().role === 'user');

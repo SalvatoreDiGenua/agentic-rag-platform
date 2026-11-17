@@ -21,7 +21,7 @@
       />
     </a>
     <a
-      [routerLink]="['documents']"
+      [routerLink]="['collections']"
       [relativeTo]="route"
       routerLinkActive="!border-border !bg-background !text-foreground"
       [routerLinkActiveOptions]="{ exact: true }"
@@ -32,7 +32,7 @@
         class="!text-[21px]"
         aria-hidden="true"
       />
-      <span class="flex-1">Documenti</span>
+      <span class="flex-1">{{ 'collections.title' | transloco }}</span>
       <mat-icon
         fontIcon="chevron_right"
         class="!text-[18px] opacity-50"

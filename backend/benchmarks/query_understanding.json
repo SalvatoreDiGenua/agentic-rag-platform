@@ -1,0 +1,61 @@
+{
+  "corpus": "real",
+  "questions": [
+    {
+      "id": "ai-system-definition-it-ai",
+      "category": "factual",
+      "query": "che cos'è un Sistema automatizzato AI",
+      "reference_answer": "Un sistema automatizzato con autonomia variabile ed eventuale adattabilità dopo la diffusione che, per obiettivi espliciti o impliciti, deduce dagli input come generare output capaci di influenzare ambienti fisici o virtuali.",
+      "required_phrases": ["autonomia", "adattabilità", "obiettivi", "output"],
+      "evidence": [{"document": "02_linee_guida_definizione_sistema_IA_IT.pdf", "page": 3, "quote": "un sistema automatizzato progettato per funzionare con livelli di autonomia variabili e che può presentare adattabilità dopo la diffusione e che, per obiettivi espliciti o impliciti, deduce dall'input che riceve come generare output quali previsioni, contenuti, raccomandazioni o decisioni che possono influenzare ambienti fisici o virtuali;"}]
+    },
+    {
+      "id": "ai-system-definition-it-ia",
+      "category": "factual",
+      "query": "Qual è la definizione di sistema di IA secondo le linee guida?",
+      "reference_answer": "Un sistema automatizzato con autonomia variabile ed eventuale adattabilità dopo la diffusione che, per obiettivi espliciti o impliciti, deduce dagli input come generare output capaci di influenzare ambienti fisici o virtuali.",
+      "required_phrases": ["autonomia", "adattabilità", "obiettivi", "output"],
+      "evidence": [{"document": "02_linee_guida_definizione_sistema_IA_IT.pdf", "page": 3, "quote": "un sistema automatizzato progettato per funzionare con livelli di autonomia variabili e che può presentare adattabilità dopo la diffusione e che, per obiettivi espliciti o impliciti, deduce dall'input che riceve come generare output quali previsioni, contenuti, raccomandazioni o decisioni che possono influenzare ambienti fisici o virtuali;"}]
+    },
+    {
+      "id": "ai-system-definition-it-expanded",
+      "category": "factual",
+      "query": "Come viene definito un sistema di intelligenza artificiale? Riporta gli elementi della definizione.",
+      "reference_answer": "La definizione comprende sistema automatizzato, autonomia variabile, possibile adattabilità dopo la diffusione, obiettivi espliciti o impliciti, deduzione dagli input e output quali previsioni, contenuti, raccomandazioni o decisioni che influenzano ambienti fisici o virtuali.",
+      "required_phrases": ["automatizzato", "autonomia", "adattabilità", "obiettivi", "output"],
+      "evidence": [{"document": "02_linee_guida_definizione_sistema_IA_IT.pdf", "page": 3, "quote": "un sistema automatizzato progettato per funzionare con livelli di autonomia variabili e che può presentare adattabilità dopo la diffusione e che, per obiettivi espliciti o impliciti, deduce dall'input che riceve come generare output quali previsioni, contenuti, raccomandazioni o decisioni che possono influenzare ambienti fisici o virtuali;"}]
+    },
+    {
+      "id": "ai-system-definition-en-ai",
+      "category": "factual",
+      "query": "What is an AI system according to the guidelines?",
+      "reference_answer": "A machine-based system with varying autonomy and possible adaptiveness after deployment that, for explicit or implicit objectives, infers from inputs how to generate outputs such as predictions, content, recommendations or decisions influencing physical or virtual environments.",
+      "required_phrases": ["autonomy", "objectives", "input", "output"],
+      "evidence": [{"document": "02_linee_guida_definizione_sistema_IA_IT.pdf", "page": 3, "quote": "un sistema automatizzato progettato per funzionare con livelli di autonomia variabili e che può presentare adattabilità dopo la diffusione e che, per obiettivi espliciti o impliciti, deduce dall'input che riceve come generare output quali previsioni, contenuti, raccomandazioni o decisioni che possono influenzare ambienti fisici o virtuali;"}]
+    },
+    {
+      "id": "ai-system-definition-en-expanded",
+      "category": "factual",
+      "query": "How do the guidelines define an artificial intelligence system? Include the complete definition.",
+      "reference_answer": "A machine-based system with varying autonomy and possible adaptiveness after deployment that, for explicit or implicit objectives, infers from inputs how to generate outputs such as predictions, content, recommendations or decisions influencing physical or virtual environments.",
+      "required_phrases": ["autonomy", "objectives", "input", "output"],
+      "evidence": [{"document": "02_linee_guida_definizione_sistema_IA_IT.pdf", "page": 3, "quote": "un sistema automatizzato progettato per funzionare con livelli di autonomia variabili e che può presentare adattabilità dopo la diffusione e che, per obiettivi espliciti o impliciti, deduce dall'input che riceve come generare output quali previsioni, contenuti, raccomandazioni o decisioni che possono influenzare ambienti fisici o virtuali;"}]
+    },
+    {
+      "id": "ai-system-definition-it-mixed-acronym",
+      "category": "factual",
+      "query": "Nel documento italiano, cosa significa AI system e qual è la sua definizione completa?",
+      "reference_answer": "AI system corrisponde a sistema di IA: un sistema automatizzato con autonomia variabile ed eventuale adattabilità dopo la diffusione che deduce dagli input come generare output, per obiettivi espliciti o impliciti, capaci di influenzare ambienti fisici o virtuali.",
+      "required_phrases": ["autonomia", "adattabilità", "obiettivi", "output"],
+      "evidence": [{"document": "02_linee_guida_definizione_sistema_IA_IT.pdf", "page": 3, "quote": "un sistema automatizzato progettato per funzionare con livelli di autonomia variabili e che può presentare adattabilità dopo la diffusione e che, per obiettivi espliciti o impliciti, deduce dall'input che riceve come generare output quali previsioni, contenuti, raccomandazioni o decisioni che possono influenzare ambienti fisici o virtuali;"}]
+    },
+    {
+      "id": "ai-system-negative-unrelated-price-it",
+      "category": "insufficient_evidence",
+      "query": "Qual è il prezzo di listino in euro del modello Nimbus-QX7 secondo queste linee guida?",
+      "reference_answer": "Le evidenze disponibili non specificano un prezzo per Nimbus-QX7.",
+      "required_phrases": ["non"],
+      "evidence": []
+    }
+  ]
+}

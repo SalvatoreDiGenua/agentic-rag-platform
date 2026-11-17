@@ -3,12 +3,17 @@
     class="gap-4 px-5 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-8 flex flex-col border-b border-border"
   >
     <div class="min-w-0">
-      <p class="text-xs font-semibold text-primary">Libreria documentale</p>
-      <h1 class="mt-1 text-2xl font-bold tracking-tight text-foreground">
-        I tuoi documenti
-      </h1>
+      @if (collectionId()) {
+        <h2 class="text-xl font-bold text-foreground">
+          {{ 'collections.documents' | transloco }}
+        </h2>
+      } @else {
+        <h1 class="text-2xl font-bold tracking-tight text-foreground">
+          {{ 'collections.independent' | transloco }}
+        </h1>
+      }
       <p class="mt-1 text-sm leading-6 text-muted">
-        Carica e gestisci i PDF che l'assistente può consultare.
+        {{ 'documents.intro' | transloco }}
       </p>
     </div>
     <button
@@ -19,28 +24,41 @@
       (click)="inputFile.click()"
     >
       <mat-icon fontIcon="upload_file" />
-      Carica PDF
+      {{ 'documents.upload' | transloco }}
     </button>
   </header>
   @if (isUploading()) {
     <mat-progress-bar
-      mode="determinate"
-      [value]="processingProgress()"
-      aria-label="PDF elaborati"
+      [mode]="uploadProgress() === null ? 'indeterminate' : 'determinate'"
+      [value]="uploadProgress() ?? 0"
+      [attr.aria-label]="'documents.transferProgress' | transloco"
     />
     <div
       class="px-5 py-2 text-xs font-medium border-b border-border text-muted"
       role="status"
       aria-live="polite"
     >
-      @if (uploadPhase() === 'processing') {
-        Elaborazione in corso · {{ processedFiles() }} di
-        {{ uploadTotal() }} PDF
+      @if (uploadPhase() === 'accepting') {
+        {{ 'documents.jobs.accepting' | transloco }}
       } @else if (uploadProgress() === null) {
-        Invio dei PDF…
+        {{ 'documents.sending' | transloco }}
       } @else {
-        Invio dei PDF · {{ uploadProgress() }}%
+        {{ 'documents.sending' | transloco }} {{ uploadProgress() }}%
       }
+    </div>
+  }
+  @if (canRetrySubmission()) {
+    <div class="px-5 py-3 text-sm border-b border-border" role="alert">
+      <p>{{ 'documents.jobs.uncertain' | transloco }}</p>
+      <p class="mt-1 text-error">{{ submissionError() }}</p>
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="isUploading()"
+        (click)="retrySubmission()"
+      >
+        {{ 'documents.jobs.retryTransfer' | transloco }}
+      </button>
     </div>
   }
   @if (uploadFailures().length) {
@@ -48,7 +66,7 @@
       class="px-5 py-3 text-sm border-b border-border text-error"
       role="status"
     >
-      <p class="font-semibold">PDF non elaborati</p>
+      <p class="font-semibold">{{ 'documents.failedFiles' | transloco }}</p>
       <ul class="mt-1 list-inside list-disc wrap-anywhere">
         @for (failure of uploadFailures(); track $index) {
           <li>{{ failure.filename }} — {{ failure.error }}</li>
@@ -57,13 +75,132 @@
     </div>
   }
   <div class="min-h-0 p-4 sm:p-7 flex flex-1 flex-col">
+    @if (jobs().length || jobsError()) {
+      <section
+        class="mb-5 shrink-0"
+        [attr.aria-label]="'documents.jobs.title' | transloco"
+      >
+        <details [open]="jobsNeedAttention()">
+          <summary
+            class="min-h-11 py-2 text-base font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            {{ 'documents.jobs.title' | transloco }}
+            ({{ jobs().length }})
+          </summary>
+          <div class="max-h-80 overflow-y-auto">
+            <p class="mt-1 text-sm text-muted">
+              {{ 'documents.jobs.hint' | transloco }}
+            </p>
+            @if (jobsError()) {
+              <div class="mt-2 text-sm" role="alert">
+                <p>
+                  {{ 'documents.jobs.loadError' | transloco }} {{ jobsError() }}
+                </p>
+                <button mat-button type="button" (click)="refreshJobs()">
+                  {{ 'documents.jobs.refresh' | transloco }}
+                </button>
+              </div>
+            }
+            <ul class="divide-y divide-border">
+              @for (job of jobs(); track job.id) {
+                <li
+                  class="gap-2 py-3 flex flex-col"
+                  [attr.data-job-id]="job.id"
+                >
+                  <div
+                    class="gap-2 flex flex-wrap items-center justify-between"
+                  >
+                    <p class="min-w-0 text-sm font-semibold wrap-anywhere">
+                      {{ job.filename }}
+                    </p>
+                    <span class="text-sm" role="status">
+                      {{ 'documents.jobs.status.' + job.status | transloco }}
+                    </span>
+                  </div>
+                  @if (
+                    job.status === 'pending' || job.status === 'processing'
+                  ) {
+                    <p class="text-sm text-muted">
+                      {{ 'documents.jobs.stage.' + job.stage | transloco }}
+                      @if (job.total_units !== null) {
+                        {{ job.completed_units }} / {{ job.total_units }}
+                      }
+                    </p>
+                    <mat-progress-bar
+                      [mode]="
+                        jobProgress(job) === null
+                          ? 'indeterminate'
+                          : 'determinate'
+                      "
+                      [value]="jobProgress(job) ?? 0"
+                      [attr.aria-label]="
+                        ('documents.jobs.stage.' + job.stage | transloco) +
+                        ': ' +
+                        job.filename
+                      "
+                    />
+                  }
+                  @if (job.error) {
+                    <p class="text-sm text-error" role="alert">
+                      {{ job.error }}
+                    </p>
+                  }
+                  @if (job.status === 'failed' && !job.retryable) {
+                    <p class="text-sm text-muted">
+                      {{ 'documents.jobs.reupload' | transloco }}
+                    </p>
+                  }
+                  @if (jobActionErrors()[job.id]) {
+                    <p class="text-sm text-error" role="alert">
+                      {{ jobActionErrors()[job.id] }}
+                    </p>
+                  }
+                  @if (job.retryable || job.cancellable) {
+                    <div class="gap-2 flex flex-wrap">
+                      @if (job.retryable) {
+                        <button
+                          mat-stroked-button
+                          type="button"
+                          [disabled]="jobPending(job.id)"
+                          (click)="recoverJob(job, 'retry')"
+                          [attr.aria-label]="
+                            'documents.jobs.retryNamed'
+                              | transloco: { name: job.filename }
+                          "
+                        >
+                          {{ 'collections.retry' | transloco }}
+                        </button>
+                      }
+                      @if (job.cancellable) {
+                        <button
+                          mat-button
+                          type="button"
+                          [disabled]="jobPending(job.id)"
+                          (click)="recoverJob(job, 'cancel')"
+                          [attr.aria-label]="
+                            'documents.jobs.cancelNamed'
+                              | transloco: { name: job.filename }
+                          "
+                        >
+                          {{ 'documents.jobs.cancel' | transloco }}
+                        </button>
+                      }
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          </div>
+        </details>
+      </section>
+    }
     @if (isLoading()) {
       <div
         role="status"
         class="gap-4 text-sm flex flex-1 flex-col items-center justify-center text-muted"
       >
         <mat-spinner diameter="32" />
-        <span>Caricamento documenti...</span>
+        <span>{{ 'documents.loading' | transloco }}</span>
       </div>
     } @else if (documentsResource.error()) {
       <div
@@ -76,14 +213,14 @@
           aria-hidden="true"
         />
         <p class="text-sm font-medium text-foreground">
-          Non è stato possibile recuperare i documenti.
+          {{ 'documents.loadError' | transloco }}
         </p>
         <button
           mat-stroked-button
           type="button"
           (click)="documentsResource.reload()"
         >
-          Riprova
+          {{ 'collections.retry' | transloco }}
         </button>
       </div>
     } @else if (dataSource().length > 0) {
@@ -94,7 +231,9 @@
           class="!w-full !bg-surface"
         >
           <ng-container matColumnDef="filename">
-            <th mat-header-cell *matHeaderCellDef>Documento</th>
+            <th mat-header-cell *matHeaderCellDef>
+              {{ 'documents.document' | transloco }}
+            </th>
             <td mat-cell *matCellDef="let document">
               <div class="gap-3 py-1 flex min-w-[210px] items-center">
                 <div
@@ -113,7 +252,9 @@
             </td>
           </ng-container>
           <ng-container matColumnDef="page_count">
-            <th mat-header-cell *matHeaderCellDef>Pagine</th>
+            <th mat-header-cell *matHeaderCellDef>
+              {{ 'documents.pages' | transloco }}
+            </th>
             <td
               mat-cell
               *matCellDef="let document"
@@ -123,16 +264,23 @@
             </td>
           </ng-container>
           <ng-container matColumnDef="status">
-            <th mat-header-cell *matHeaderCellDef>Stato GraphRAG</th>
+            <th mat-header-cell *matHeaderCellDef>
+              {{ 'documents.graphStatus' | transloco }}
+            </th>
             <td mat-cell *matCellDef="let document">
               <app-document-graph-status
+                [active]="active()"
                 [documentId]="document.id"
+                [collectionId]="collectionId()"
                 [documentName]="document.name"
+                [refreshKey]="graphRefreshKey()"
               />
             </td>
           </ng-container>
           <ng-container matColumnDef="upload_date">
-            <th mat-header-cell *matHeaderCellDef>Caricato il</th>
+            <th mat-header-cell *matHeaderCellDef>
+              {{ 'documents.uploadedAt' | transloco }}
+            </th>
             <td
               mat-cell
               *matCellDef="let document"
@@ -142,13 +290,17 @@
             </td>
           </ng-container>
           <ng-container matColumnDef="actions">
-            <th mat-header-cell *matHeaderCellDef>Azioni</th>
+            <th mat-header-cell *matHeaderCellDef>
+              {{ 'documents.actions' | transloco }}
+            </th>
             <td mat-cell *matCellDef="let document">
               <button
                 mat-icon-button
                 type="button"
-                [attr.aria-label]="'Elimina ' + document.name"
-                title="Elimina documento"
+                [attr.aria-label]="
+                  'documents.deleteNamed' | transloco: { name: document.name }
+                "
+                [title]="'documents.delete' | transloco"
                 [disabled]="isDeletingDocument(document.id)"
                 (click)="removeDocument(document)"
               >
@@ -165,7 +317,7 @@
         [pageIndex]="pageIndex()"
         [pageSize]="pageSize()"
         [pageSizeOptions]="[5, 10, 20, 50]"
-        aria-label="Paginazione documenti"
+        [attr.aria-label]="'documents.pagination' | transloco"
         showFirstLastButtons
         (page)="onPageChange($event)"
       />
@@ -182,10 +334,11 @@
             aria-hidden="true"
           />
         </div>
-        <h2 class="text-lg font-bold text-foreground">La libreria è vuota</h2>
+        <h2 class="text-lg font-bold text-foreground">
+          {{ 'documents.empty' | transloco }}
+        </h2>
         <p class="mt-2 max-w-sm text-sm leading-6 text-muted">
-          Carica un PDF per iniziare a interrogare le informazioni contenute nei
-          tuoi documenti.
+          {{ 'documents.emptyHint' | transloco }}
         </p>
         <button
           mat-stroked-button
@@ -194,7 +347,7 @@
           [disabled]="isUploading()"
           (click)="inputFile.click()"
         >
-          Carica il primo documento
+          {{ 'documents.firstUpload' | transloco }}
         </button>
       </div>
     }

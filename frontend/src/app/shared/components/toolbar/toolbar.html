@@ -23,6 +23,14 @@
   </div>
 
   <div class="gap-3 flex items-center">
+    <button
+      mat-button
+      type="button"
+      (click)="language.toggle()"
+      [attr.aria-label]="language.language() === 'it' ? 'English' : 'Italiano'"
+    >
+      {{ language.language() === 'it' ? 'English' : 'Italiano' }}
+    </button>
     <!-- Il trigger e l'avatar hanno superfici separate: l'hover non copre l'iniziale. -->
     <button
       type="button"

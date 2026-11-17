@@ -4,3 +4,11 @@ class InvalidDocumentError(ValueError):
 
 class DocumentTooLargeError(InvalidDocumentError):
     """Uploaded document is larger than the configured limit."""
+
+
+class DocumentCapacityError(InvalidDocumentError):
+    """The complete document exceeds a parser/indexing capacity limit."""
+
+
+class NoIndexableTextError(InvalidDocumentError):
+    """The extracted text contains no searchable vector leaves."""

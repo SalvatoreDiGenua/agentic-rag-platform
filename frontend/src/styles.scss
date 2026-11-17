@@ -1,5 +1,6 @@
 @use 'tailwindcss';
 @use './material-theme.scss';
+@import 'ng-diagram/styles.css';
 @config '../tailwind.config.js';
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -64,4 +65,28 @@ body {
 button,
 a {
   -webkit-tap-highlight-color: transparent;
+}
+
+.knowledge-map-dialog-panel .mat-mdc-dialog-surface {
+  overflow: clip;
+}
+
+.knowledge-map-dialog-panel ng-diagram.overview-nodes ng-diagram-node,
+.knowledge-map-dialog-panel ng-diagram.overview-nodes ng-diagram-node *,
+.knowledge-map-dialog-panel ng-diagram.overview-edges ng-diagram-edge,
+.knowledge-map-dialog-panel ng-diagram.overview-edges ng-diagram-edge * {
+  pointer-events: none;
+}
+
+.knowledge-map-dialog-panel app-knowledge-map-canvas {
+  --ngd-shadow: transparent;
+  --ngd-diagram-background-color: var(--sys-background);
+  --ngd-txt-primary-default: var(--sys-on-surface);
+  --ngd-ui-bg-primary-default: var(--sys-surface);
+  --ngd-ui-bg-tertiary-default: var(--sys-surface-muted);
+  --ngd-ui-border-color: var(--sys-outline-strong);
+  --ngd-minimap-bg-primary-default: var(--sys-surface);
+  --ngd-minimap-stroke-primary-default: var(--sys-outline-strong);
+  --ngd-pt-stroke-primary-default: var(--sys-on-surface-muted);
+  --ngd-focus-ring-node-active: transparent;
 }

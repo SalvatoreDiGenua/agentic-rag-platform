@@ -5,17 +5,18 @@ from fastapi import Depends
 from langchain.agents import create_agent
 from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_core.language_models import BaseChatModel
-from sqlalchemy.orm import Session
+from loguru import logger
 
 from ..config import Settings
+from ..dependencies.agent_settings import get_current_agent_settings
 from ..dependencies.config import get_settings
-from ..dependencies.database import get_session
 from ..dependencies.open_ai_model import get_open_ai_model
+from ..dependencies.query_understanding import get_query_understanding_service
 from ..dependencies.retrieval import get_retrieval_service
 from ..dependencies.validation import get_validation_service
 from ..models.agent_runtime import AgentRuntime
-from ..models.agent_settings import AgentType
-from ..repositories.agent_settings import get_agent_settings
+from ..models.agent_settings import AgentSettings, AgentType
+from ..services.query_understanding import QueryUnderstandingService
 from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
 from .context import KnowledgeBaseContext
@@ -59,12 +60,20 @@ def get_langchain_conversation_agent():
 
 
 def get_conversation_agent_runtime(
+    agent_settings: Annotated[AgentSettings, Depends(get_current_agent_settings)],
     settings: Annotated[Settings, Depends(get_settings)],
     retrieval_service: Annotated[RetrievalService, Depends(get_retrieval_service)],
     validation_service: Annotated[ValidationService, Depends(get_validation_service)],
-    session: Annotated[Session, Depends(get_session)],
+    planner: Annotated[
+        QueryUnderstandingService | None, Depends(get_query_understanding_service)
+    ] = None,
 ) -> AgentRuntime[KnowledgeBaseContext]:
-    agent_settings = get_agent_settings(session)
+    logger.info(
+        "Conversation turn configuration agent={} retrieval_mode={} collection={}",
+        agent_settings.active_agent.value,
+        agent_settings.retrieval_mode.value,
+        retrieval_service.collection_id,
+    )
     agent_type = agent_settings.active_agent
     agent = (
         get_langgraph_conversation_agent()
@@ -76,6 +85,12 @@ def get_conversation_agent_runtime(
         validation_service=validation_service,
         grounding_timeout_seconds=settings.grounding_timeout_seconds,
         retrieval_mode=agent_settings.retrieval_mode,
+        collection_id=retrieval_service.collection_id,
+        query_understanding_enabled=getattr(
+            settings, "query_understanding_enabled", False
+        ),
+        planner=planner,
+        agent_type=agent_type.value,
     )
     return AgentRuntime[KnowledgeBaseContext](
         agent=agent, context=context, agent_type=agent_type

@@ -1,18 +1,152 @@
 """Test del flusso completo con il VERO grafo dell'agent (create_agent + middleware
 + tool), ma con un modello finto che recita una sequenza di tool call."""
 
+from unittest.mock import Mock
+
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agents.langchaing_rag import build_langchain_conversation_agent
-from app.models.validation import RelevanceGrade
+from app.agents.langgraph_rag import _DRAFT_PROMPT, build_langgraph_conversation_agent
+from app.agents.prompts import CONVERSATION_SYSTEM_PROMPT
+from app.models.document import DocumentSourceSpan
+from app.models.query_understanding import QueryInterpretation, QueryVariant
+from app.models.retrieval import RetrievalMode
+from app.models.validation import GroundingVerdict, RelevanceGrade, SupportedClaim
+from app.services.query_understanding import QueryUnderstandingService
 from tests.helpers import (
     FakeRetrievalService,
+    QueryAwareRetrievalService,
     ScriptedChatModel,
     make_chunk,
     make_context,
     make_validation_service,
+    question_route_message,
     tool_call_message,
 )
+
+
+@pytest.mark.parametrize("agent_type", ["langchain", "langgraph"])
+@pytest.mark.parametrize("mode", list(RetrievalMode))
+@pytest.mark.parametrize(
+    "question", ["che cos'è un Sistema automatizzato AI", "What is an AI system?"]
+)
+def test_planned_query_uses_defining_source_across_agents_and_modes(
+    agent_type, mode, question
+):
+    query = "AI system definition"
+    intro = make_chunk("AI systems are addressed in this regulation.")
+    definition = make_chunk(
+        "An AI system is a machine-based system designed to operate with varying levels of autonomy."
+    )
+    answer = (
+        "Un sistema di IA è automatizzato e opera con diversi livelli di autonomia."
+        if question.startswith("che ")
+        else "An AI system is machine-based and operates with varying levels of autonomy."
+    )
+    for chunk, number in [(intro, 1), (definition, 7)]:
+        chunk.source_spans = [
+            DocumentSourceSpan(
+                page_id=chunk.page_id,
+                page_number=number,
+                start_offset=0,
+                end_offset=len(chunk.text),
+                text=chunk.text,
+            )
+        ]
+    retrieval = QueryAwareRetrievalService({(mode, query): [intro, definition]})
+    validation = make_validation_service(
+        grade=RelevanceGrade(relevant_chunk_numbers=[2], covers_question=True),
+        verdict=GroundingVerdict(
+            grounded=True,
+            supported_claims=[SupportedClaim(claim=answer, evidence_numbers=[1])],
+        ),
+    )
+    context = make_context(retrieval, validation)
+    context.query_understanding_enabled = True
+    context.original_question = question
+    context.retrieval_mode = mode
+    interpretation = QueryInterpretation(
+        standalone_question=question, primary=QueryVariant(query=query)
+    )
+    interpretation._planner_status = "success"
+    context.planner = Mock()
+    context.planner.interpret.return_value = interpretation
+    if agent_type == "langgraph":
+        model = ScriptedChatModel(
+            responses=[question_route_message(), AIMessage(answer)]
+        )
+        agent = build_langgraph_conversation_agent(model)
+    else:
+        model = ScriptedChatModel(
+            responses=[
+                tool_call_message(
+                    "search_knowledge_base",
+                    {"query": question, "depth_search": "normal"},
+                    "s",
+                ),
+                tool_call_message(
+                    "grade_retrieved_chunks", {"question": question}, "g"
+                ),
+                tool_call_message(
+                    "check_answer_grounding", {"draft_answer": answer}, "v"
+                ),
+                AIMessage(answer),
+            ]
+        )
+        agent = build_langchain_conversation_agent(model)
+    result = agent.invoke({"messages": [HumanMessage(question)]}, context=context)
+    assert result["messages"][-1].text == answer
+    assert context.verified_retrieved_chunks() == [definition]
+    assert definition.source_spans[0].page_number == 7
+    assert retrieval.calls[0][1] == query
+
+
+@pytest.mark.parametrize("prompt", [_DRAFT_PROMPT, CONVERSATION_SYSTEM_PROMPT])
+def test_draft_prompts_preserve_source_logic_and_hide_markers(prompt):
+    assert "quantificatori" in prompt
+    assert "opzionalità" in prompt
+    assert "esempi o esclusioni" in prompt
+    assert "indicatori interni" in prompt
+
+
+@pytest.mark.parametrize("agent_type", ["langchain", "langgraph"])
+@pytest.mark.parametrize("intent", ["direct", "catalog"])
+def test_direct_and_catalog_do_not_initialize_planner(agent_type, intent):
+    factory = Mock(side_effect=AssertionError("planner should remain lazy"))
+    context = make_context(FakeRetrievalService())
+    context.query_understanding_enabled = True
+    context.planner = QueryUnderstandingService(factory)
+    if agent_type == "langgraph":
+        route = question_route_message(
+            intent, direct_reason="social" if intent == "direct" else None
+        )
+        responses = [route] + ([AIMessage("Ciao!")] if intent == "direct" else [])
+        agent = build_langgraph_conversation_agent(
+            ScriptedChatModel(responses=responses)
+        )
+    else:
+        responses = (
+            [AIMessage("Ciao!")]
+            if intent == "direct"
+            else [
+                tool_call_message("list_documents", {}, "catalog"),
+                AIMessage("Nessun documento."),
+            ]
+        )
+        agent = build_langchain_conversation_agent(
+            ScriptedChatModel(responses=responses)
+        )
+    agent.invoke(
+        {
+            "messages": [
+                HumanMessage("Ciao" if intent == "direct" else "Elenca i documenti")
+            ]
+        },
+        context=context,
+    )
+    factory.assert_not_called()
+    assert context.planner_call_count == 0
 
 
 def _run(script, context, question="Qual è il preavviso?"):
@@ -166,8 +300,9 @@ def test_same_compiled_agent_keeps_requests_isolated():
 def test_failed_grounding_is_revised_into_supported_partial_answer():
     """A broad draft with unsupported claims can be salvaged and verified."""
     from langchain_core.runnables import RunnableLambda
-    from app.services.validation import ValidationService
+
     from app.models.validation import GroundingVerdict
+    from app.services.validation import ValidationService
 
     chunk = make_chunk("UNIX is an interactive multi-user operating system.", 0.9)
     draft = "Unix e multiutente e il kernel usa una tecnologia non documentata."
@@ -233,8 +368,9 @@ def test_unix_filesystem_log_auto_recovers_supported_partial_answer():
     assertion, but a shorter answer is independently verified and returned.
     """
     from langchain_core.runnables import RunnableLambda
-    from app.services.validation import ValidationService
+
     from app.models.validation import GroundingVerdict, SupportedClaim
+    from app.services.validation import ValidationService
 
     chunks = [
         make_chunk(
@@ -339,8 +475,9 @@ def test_unix_filesystem_log_auto_recovers_supported_partial_answer():
 
 
 def test_after_failed_check_search_is_blocked_and_final_attempt_remains():
-    from app.models.validation import GroundingVerdict
     from langchain_core.runnables import RunnableLambda
+
+    from app.models.validation import GroundingVerdict
     from app.services.validation import ValidationService
 
     chunk = make_chunk("Il filesystem ha una directory radice.", 0.9)
@@ -535,8 +672,9 @@ def test_last_negative_draft_supported_answer_uses_reserved_third_verification()
     supported_answer. The server must check it before abandoning the turn.
     """
     from langchain_core.runnables import RunnableLambda
-    from app.services.validation import ValidationService
+
     from app.models.validation import GroundingVerdict, SupportedClaim
+    from app.services.validation import ValidationService
 
     page_id = make_chunk(
         "Unix directory contains file names and i-numbers.", 0.91
@@ -633,8 +771,9 @@ def test_last_negative_draft_supported_answer_uses_reserved_third_verification()
 
 def test_negative_reserved_third_verification_cannot_return_proposed_answer():
     from langchain_core.runnables import RunnableLambda
-    from app.services.validation import ValidationService
+
     from app.models.validation import GroundingVerdict
+    from app.services.validation import ValidationService
 
     proposed = "Risposta ancora non verificata."
     judge_calls = []

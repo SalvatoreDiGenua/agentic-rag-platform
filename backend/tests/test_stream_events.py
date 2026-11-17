@@ -4,6 +4,7 @@ import json
 from unittest.mock import Mock
 from uuid import uuid4
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
@@ -16,18 +17,95 @@ from app.models.agent_runtime import AgentRuntime
 from app.models.agent_settings import AgentType
 from app.models.conversation import ConversationMessage
 from app.models.document import DocumentSourceSpan
+from app.models.query_understanding import QueryInterpretation, QueryVariant
 from app.models.retrieval import RetrievalMode
+from app.models.validation import GroundingVerdict, RelevanceGrade, SupportedClaim
 from app.services.conversation import ConversationService
 from app.services.retrieval import RetrievalOutcome
 from tests.helpers import (
     FakeRetrievalService,
+    QueryAwareRetrievalService,
     ScriptedChatModel,
     make_chunk,
     make_context,
+    make_validation_service,
     question_route_message,
     tool_call_message,
 )
 from tests.test_conversation_service import FakeConversationRepository
+
+
+@pytest.mark.parametrize("grounded", [True, False])
+def test_enabled_planner_stream_and_reload_only_verified_page_spans(grounded):
+    query, question = "definition query", "Qual è la definizione?"
+    quote1, quote2 = "I sistemi militari", "sono esclusi."
+    spans = [
+        DocumentSourceSpan(
+            page_id=uuid4(), page_number=n, start_offset=0, end_offset=len(q), text=q
+        )
+        for n, q in [(4, quote1), (5, quote2)]
+    ]
+    defining = make_chunk(f"{quote1} {quote2}", page_id=spans[0].page_id).model_copy(
+        update={"source_spans": spans, "page_number": 4}
+    )
+    intro = make_chunk("Introduzione generica.")
+    retrieval = QueryAwareRetrievalService(
+        {(RetrievalMode.VECTOR, query): [intro, defining]}
+    )
+    verdict = (
+        GroundingVerdict(
+            grounded=True,
+            supported_claims=[
+                SupportedClaim(claim=defining.text, evidence_numbers=[1])
+            ],
+        )
+        if grounded
+        else RuntimeError("judge unavailable")
+    )
+    validation = make_validation_service(
+        grade=RelevanceGrade(relevant_chunk_numbers=[2], covers_question=True),
+        verdict=verdict,
+    )
+    context = make_context(retrieval, validation)
+    context.query_understanding_enabled = True
+    interpretation = QueryInterpretation(
+        standalone_question=question, primary=QueryVariant(query=query)
+    )
+    interpretation._planner_status = "success"
+    context.planner = Mock()
+    context.planner.interpret.return_value = interpretation
+    model = ScriptedChatModel(
+        responses=[question_route_message(), AIMessage(defining.text)]
+    )
+    repository = FakeConversationRepository()
+    repository.exists = Mock(return_value=True)
+    service = ConversationService(
+        repository,
+        AgentRuntime(
+            build_langgraph_conversation_agent(model), context, AgentType.LANGGRAPH
+        ),
+    )
+    api = FastAPI()
+    api.include_router(conversations.router, prefix="/conversations")
+    api.dependency_overrides[get_conversation_service] = lambda: service
+    conversation_id = uuid4()
+    response = TestClient(api).post(
+        f"/conversations/{conversation_id}/messages/stream", json={"query": question}
+    )
+    assert response.status_code == 200
+    events = [json.loads(line) for line in response.text.splitlines()]
+    refs = next(event["references"] for event in events if event["type"] == "citations")
+    saved = repository.get_messages(conversation_id)[-1]
+    assert events[-1]["verification_status"] == (
+        "verified" if grounded else "unavailable"
+    )
+    assert [(r["page_number"], r["text_quote"]) for r in refs] == (
+        [(4, quote1), (5, quote2)] if grounded else []
+    )
+    assert [r.chunk_id for r in saved.resources] == (
+        [defining.chunk_id] if grounded else []
+    )
+    assert intro.chunk_id in context.rejected_chunk_ids
 
 
 def test_ndjson_stream_contains_tool_activity_before_the_final_answer_and_verdict():

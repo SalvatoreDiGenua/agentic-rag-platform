@@ -8,6 +8,7 @@ from .types import NonEmptyString
 
 
 class Document(BaseModel):
+    collection_id: UUID | None = None
     id: UUID = Field(default_factory=uuid4)
     name: NonEmptyString
     content: bytes
@@ -67,6 +68,7 @@ class DocumentBulkUploadResult(BaseModel):
 
 
 class DocumentGetResponse(BaseModel):
+    collection_id: UUID | None = None
     id: UUID
     filename: NonEmptyString
     uploaded_at: datetime | None
@@ -99,6 +101,7 @@ type DocumentVectors = list[DocumentVector]
 
 
 class DocumentSummary(BaseModel):
+    collection_id: UUID | None = None
     id: UUID
     name: NonEmptyString
     uploaded_at: datetime | None

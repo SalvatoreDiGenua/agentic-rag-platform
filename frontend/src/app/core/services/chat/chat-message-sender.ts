@@ -1,7 +1,14 @@
 import { inject, Service, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { AgentToolStep, ConversationsService } from '../../../api';
+import {
+  AgentToolStep,
+  ConversationsService,
+  StartConversationResult,
+  StartConversationRequestModeEnum,
+  StartConversationResultModeEnum,
+  StartConversationResultStatusEnum,
+} from '../../../api';
 import { ChatCitation, ChatMessage, ChatStreamEvent } from '../../models/chat';
 import { ChatStreamService } from './chat-stream';
 import { ChatHistoryStore } from '../../../shared/services/chat-history-store';
@@ -9,6 +16,7 @@ import { getApiErrorMessage } from '../api-error/api-error-message';
 import { SnackbarService } from '../../../shared/services/snackbar';
 
 const NEW_CONVERSATION_KEY = '@new';
+export type ChatScopeMode = 'automatic' | 'manual';
 
 interface QueuedTurn {
   content: string;
@@ -20,6 +28,9 @@ interface QueuedTurn {
 interface ConversationWorker {
   key: string;
   conversationId: string | undefined;
+  collectionId: string | undefined;
+  mode: ChatScopeMode;
+  routing: StartConversationResult | null;
   messages: ChatMessage[];
   queue: QueuedTurn[];
   processing: boolean;
@@ -31,6 +42,7 @@ interface ConversationSnapshot {
   messages: ChatMessage[];
   processing: boolean;
   queuedCount: number;
+  routing: StartConversationResult | null;
 }
 
 @Service()
@@ -46,42 +58,120 @@ export class ChatMessageSender {
   private readonly workers = new Map<string, ConversationWorker>();
   private readonly snapshots = signal<Record<string, ConversationSnapshot>>({});
 
-  messagesFor(chatId: string | undefined): ChatMessage[] {
-    return this.snapshots()[this.keyFor(chatId)]?.messages ?? [];
+  messagesFor(
+    chatId: string | undefined,
+    collectionId?: string,
+    mode: ChatScopeMode = collectionId ? 'manual' : 'automatic',
+  ): ChatMessage[] {
+    return (
+      this.snapshots()[this.keyFor(chatId, collectionId, mode)]?.messages ?? []
+    );
   }
 
-  isSending(chatId: string | undefined): boolean {
-    return this.snapshots()[this.keyFor(chatId)]?.processing ?? false;
+  isSending(
+    chatId: string | undefined,
+    collectionId?: string,
+    mode: ChatScopeMode = collectionId ? 'manual' : 'automatic',
+  ): boolean {
+    return (
+      this.snapshots()[this.keyFor(chatId, collectionId, mode)]?.processing ??
+      false
+    );
   }
 
-  queuedCountFor(chatId: string | undefined): number {
-    return this.snapshots()[this.keyFor(chatId)]?.queuedCount ?? 0;
+  queuedCountFor(
+    chatId: string | undefined,
+    collectionId?: string,
+    mode: ChatScopeMode = collectionId ? 'manual' : 'automatic',
+  ): number {
+    return (
+      this.snapshots()[this.keyFor(chatId, collectionId, mode)]?.queuedCount ??
+      0
+    );
   }
 
   /** Interrompe solo la conversazione richiesta, non quelle in background. */
-  cancel(chatId: string | undefined): void {
-    const worker = this.workers.get(this.keyFor(chatId));
-    if (!worker?.processing) return;
+  cancel(
+    chatId: string | undefined,
+    collectionId?: string,
+    mode: ChatScopeMode = collectionId ? 'manual' : 'automatic',
+  ): void {
+    const worker = this.workers.get(this.keyFor(chatId, collectionId, mode));
+    if (!worker) return;
 
     worker.cancelled = true;
     worker.controller?.abort();
+    worker.routing = null;
+    if (!worker.conversationId) worker.processing = false;
     this.failQueue(worker, 'Invio annullato.');
+    // A cancelled startup may finish later; a new question gets a fresh scope.
+    if (!worker.conversationId) this.workers.delete(worker.key);
+  }
+
+  routingFor(
+    chatId: string | undefined,
+    collectionId?: string,
+    mode: ChatScopeMode = collectionId ? 'manual' : 'automatic',
+  ): StartConversationResult | null {
+    return (
+      this.snapshots()[this.keyFor(chatId, collectionId, mode)]?.routing ?? null
+    );
+  }
+
+  resolveRouting(
+    collectionId: string | undefined,
+    originalCollectionId?: string,
+    mode: ChatScopeMode = originalCollectionId ? 'manual' : 'automatic',
+  ): void {
+    const worker = this.workers.get(
+      this.keyFor(undefined, originalCollectionId, mode),
+    );
+    if (!worker?.routing || worker.processing || !worker.queue.length) return;
+    worker.collectionId = collectionId;
+    worker.mode = 'manual';
+    worker.routing = null;
+    void this.drainQueue(worker);
+  }
+
+  retryRouting(
+    originalCollectionId?: string,
+    mode: ChatScopeMode = originalCollectionId ? 'manual' : 'automatic',
+  ): void {
+    const worker = this.workers.get(
+      this.keyFor(undefined, originalCollectionId, mode),
+    );
+    if (
+      worker?.routing?.status !== 'unavailable' ||
+      worker.processing ||
+      !worker.queue.length
+    )
+      return;
+    worker.routing = null;
+    void this.drainQueue(worker);
   }
 
   /**
    * Le chat sono indipendenti; i turni della stessa chat sono serializzati
    * per preservare l'ordine della cronologia usata dal grounding RAG.
    */
-  send(content: string, chatId: string | undefined): Promise<void> {
+  send(
+    content: string,
+    chatId: string | undefined,
+    collectionId?: string,
+    mode: ChatScopeMode = collectionId ? 'manual' : 'automatic',
+  ): Promise<void> {
     const text = content.trim();
     if (!text) return Promise.resolve();
 
-    const key = this.keyFor(chatId);
+    const key = this.keyFor(chatId, collectionId, mode);
     let worker = this.workers.get(key);
     if (!worker) {
       worker = {
         key,
         conversationId: chatId,
+        collectionId,
+        mode,
+        routing: null,
         messages: [],
         queue: [],
         processing: false,
@@ -103,19 +193,28 @@ export class ChatMessageSender {
         resolve,
       });
       this.publish(worker);
-      if (!worker.processing) void this.drainQueue(worker);
+      if (!worker.processing && !worker.routing) void this.drainQueue(worker);
     });
   }
 
-  private keyFor(chatId: string | undefined): string {
-    return chatId ?? NEW_CONVERSATION_KEY;
+  private keyFor(
+    chatId: string | undefined,
+    collectionId?: string,
+    mode: ChatScopeMode = collectionId ? 'manual' : 'automatic',
+  ): string {
+    return (
+      chatId ??
+      `${NEW_CONVERSATION_KEY}:${mode}:${collectionId ?? 'independent'}`
+    );
   }
 
   private publish(worker: ConversationWorker): void {
+    if (this.workers.get(worker.key) !== worker) return;
     const snapshot: ConversationSnapshot = {
       messages: [...worker.messages],
       processing: worker.processing,
       queuedCount: worker.queue.length,
+      routing: worker.routing,
     };
     this.snapshots.update((current) => ({
       ...current,
@@ -137,6 +236,7 @@ export class ChatMessageSender {
         messages: [...worker.messages],
         processing: worker.processing,
         queuedCount: worker.queue.length,
+        routing: worker.routing,
       };
       return next;
     });
@@ -153,10 +253,26 @@ export class ChatMessageSender {
 
       if (!id) {
         try {
-          const conversation = await firstValueFrom(
-            this.conversations.createConversationConversationsPost(),
+          const result = await firstValueFrom(
+            this.conversations.startConversationConversationsStartPost({
+              query: worker.queue[0].content,
+              mode:
+                worker.mode === 'manual'
+                  ? StartConversationRequestModeEnum.Manual
+                  : StartConversationRequestModeEnum.Automatic,
+              collection_id:
+                worker.mode === 'manual' ? (worker.collectionId ?? null) : null,
+            }),
           );
+          if (worker.cancelled) return;
+          if (result.status !== 'selected' || !result.conversation) {
+            worker.routing = result;
+            return;
+          }
+          const conversation = result.conversation;
+          worker.collectionId = conversation.collection_id ?? undefined;
           id = conversation.id;
+          const draftKey = worker.key;
           this.attachId(worker, id);
 
           if (worker.cancelled) return;
@@ -166,18 +282,38 @@ export class ChatMessageSender {
           const currentUrl = this.router.parseUrl(this.router.url);
           if (
             this.router.url.split('?')[0] === '/shell/chat' &&
-            !currentUrl.queryParams['chat_id']
+            !currentUrl.queryParams['chat_id'] &&
+            this.keyFor(
+              undefined,
+              currentUrl.queryParams['collection_id'] ?? undefined,
+              currentUrl.queryParams['collection_id'] ||
+                currentUrl.queryParams['scope'] === 'independent'
+                ? 'manual'
+                : 'automatic',
+            ) === draftKey
           ) {
             await this.router.navigate(['/shell/chat'], {
-              queryParams: { chat_id: id },
+              queryParams: {
+                chat_id: id,
+              },
             });
           }
           this.history.refresh();
         } catch (error: unknown) {
           if (!worker.cancelled) {
             const message = getApiErrorMessage(error);
-            this.failQueue(worker, message);
-            this.snackbar.error(message, 'Creazione conversazione fallita');
+            worker.routing = {
+              status: StartConversationResultStatusEnum.Unavailable,
+              conversation: null,
+              candidates: [],
+              reason: message,
+              mode:
+                worker.mode === 'manual'
+                  ? StartConversationResultModeEnum.Manual
+                  : StartConversationResultModeEnum.Automatic,
+              model: null,
+              elapsed_ms: 0,
+            };
           }
           return;
         }
@@ -257,7 +393,8 @@ export class ChatMessageSender {
         }
       }
     } finally {
-      if (worker.queue.length) this.failQueue(worker, 'Invio annullato.');
+      if (worker.queue.length && !worker.routing)
+        this.failQueue(worker, 'Invio annullato.');
       worker.processing = false;
       worker.cancelled = false;
       this.publish(worker);

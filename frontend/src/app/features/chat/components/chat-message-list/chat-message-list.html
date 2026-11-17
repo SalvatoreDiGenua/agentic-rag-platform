@@ -1,5 +1,10 @@
 <div class="gap-6 flex flex-col">
   @for (message of messages(); track message.id) {
-    <app-chat-message [message]="message" />
+    <app-chat-message
+      [message]="message"
+      [collectionId]="collectionId()"
+      [collectionName]="collectionName()"
+      [independentDocuments]="independentDocuments()"
+    />
   }
 </div>

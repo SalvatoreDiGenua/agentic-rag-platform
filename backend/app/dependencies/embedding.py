@@ -1,9 +1,15 @@
 from functools import lru_cache
-from ..services.embedding import EmbeddingService
+
 from fastembed import TextEmbedding
+
 from ..config import Settings
 from ..constants import VECTOR_DIMENSIONS
+from ..services.embedding import EmbeddingService, load_embedding_tokenizer
 from .config import get_settings
+
+
+def get_embedding_tokenizer():
+    return load_embedding_tokenizer(get_settings().embedding_model)
 
 
 @lru_cache

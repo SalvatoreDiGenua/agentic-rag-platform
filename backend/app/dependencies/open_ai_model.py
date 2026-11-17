@@ -1,5 +1,7 @@
 from functools import lru_cache
+
 from langchain_openai import ChatOpenAI
+
 from ..config import Settings
 from .config import get_settings
 
@@ -10,6 +12,7 @@ def build_open_ai_model(
     model: str | None = None,
     timeout: float = 120,
     max_retries: int = 2,
+    max_tokens: int | None = None,
 ) -> ChatOpenAI:
     extra = (
         {"reasoning_effort": settings.llm_reasoning_effort}
@@ -22,6 +25,7 @@ def build_open_ai_model(
         api_key=settings.omniroute_api_key,
         timeout=timeout,
         max_retries=max_retries,
+        **({"max_tokens": max_tokens} if max_tokens is not None else {}),
         **extra,
     )
 

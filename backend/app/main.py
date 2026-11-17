@@ -1,24 +1,35 @@
 import os
+from contextlib import asynccontextmanager
+
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, Depends
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .api import (
     agent_settings,
     auth,
+    chat,
+    collections,
     conversations,
     documents,
     health,
+    ingestion,
     knowledge_graph,
     retrieval,
-    chat,
 )
 from .dependencies.auth import require_user
 from .errors import DocumentTooLargeError, InvalidDocumentError
 
 load_dotenv()
-app = FastAPI()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -45,6 +56,10 @@ async def invalid_document_handler(request: Request, exc: InvalidDocumentError):
 
 
 app.include_router(health.router, prefix="/health")
+app.include_router(ingestion.router, dependencies=[Depends(require_user)])
+app.include_router(
+    collections.router, prefix="/collections", dependencies=[Depends(require_user)]
+)
 app.include_router(auth.router, prefix="/auth")
 app.include_router(agent_settings.router, prefix="/agent-settings")
 app.include_router(

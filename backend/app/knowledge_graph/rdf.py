@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal as LiteralType
+from typing import TYPE_CHECKING
 from unicodedata import normalize
 from uuid import UUID
 
@@ -14,6 +14,9 @@ from owlrl import DeductiveClosure, OWLRL_Semantics
 from rdflib import RDF, RDFS, Graph, Literal, Namespace, URIRef
 
 from ..models.document import DocumentSourceSpan
+
+if TYPE_CHECKING:
+    from .domain_ontology import DomainVocabulary
 
 KG = Namespace("https://salvatoredigenua.github.io/agentic-rag-platform/kg/")
 ONTOLOGY_VERSION = "1"
@@ -40,22 +43,32 @@ def _stable_uri(kind: str, *parts: str) -> URIRef:
 @dataclass(frozen=True, slots=True)
 class Entity:
     name: str
-    kind: LiteralType["Entity", "Concept"] = "Entity"
+    kind: str = "Entity"
     scope: UUID | None = None
     description: str | None = None
     aliases: tuple[str, ...] = ()
+    collection_id: UUID | None = None
+    identity: str | None = None
 
     @property
     def uri(self) -> URIRef:
         return _stable_uri(
-            "entity", self.kind, str(self.scope or ""), normalize_name(self.name)
+            "entity",
+            self.kind,
+            str(self.scope or ""),
+            normalize_name(self.name),
+            *(
+                [str(self.collection_id), self.identity or ""]
+                if self.collection_id
+                else []
+            ),
         )
 
 
 @dataclass(frozen=True, slots=True)
 class Fact:
     subject: Entity
-    predicate: Predicate
+    predicate: Predicate | str
     object: Entity
 
     @property
@@ -105,6 +118,7 @@ def build_document_graph(
     statements: Iterable[tuple[Fact, Evidence]],
     *,
     mentions: Iterable[tuple[Entity, Evidence]] = (),
+    vocabulary: "DomainVocabulary | None" = None,
 ) -> Graph:
     graph = Graph()
     graph.bind("kg", KG)
@@ -112,15 +126,25 @@ def build_document_graph(
     graph.add((document, RDF.type, KG.Document))
 
     for entity, evidence in mentions:
-        _add_entity(graph, entity)
+        _add_entity(graph, entity, vocabulary)
         _add_evidence(graph, document_id, entity.uri, evidence)
 
     for fact, evidence in statements:
+        if vocabulary:
+            vocabulary.validate_relation(
+                fact.subject.kind, str(fact.predicate), fact.object.kind
+            )
+        elif fact.predicate not in Predicate:
+            raise ValueError("Predicate is outside the generic ontology.")
+        elif fact.predicate == Predicate.HAS_CONCEPT and fact.object.kind != "Concept":
+            raise ValueError("hasConcept requires a Concept object.")
         for entity in (fact.subject, fact.object):
-            _add_entity(graph, entity)
+            _add_entity(graph, entity, vocabulary)
         subject, predicate, object_ = (
             fact.subject.uri,
-            KG[fact.predicate],
+            vocabulary.predicate_uri(str(fact.predicate))
+            if vocabulary
+            else KG[fact.predicate],
             fact.object.uri,
         )
         statement = fact.uri
@@ -136,8 +160,18 @@ def build_document_graph(
     return graph
 
 
-def _add_entity(graph: Graph, entity: Entity) -> None:
-    graph.add((entity.uri, RDF.type, KG[entity.kind]))
+def _add_entity(
+    graph: Graph, entity: Entity, vocabulary: "DomainVocabulary | None"
+) -> None:
+    if vocabulary:
+        if entity.collection_id != vocabulary.collection_id:
+            raise ValueError("Entity belongs to a different collection.")
+        kind = vocabulary.class_uri(entity.kind)
+    else:
+        if entity.kind not in ("Entity", "Concept"):
+            raise ValueError("Class is outside the generic ontology.")
+        kind = KG[entity.kind]
+    graph.add((entity.uri, RDF.type, kind))
     graph.add((entity.uri, RDFS.label, Literal(entity.name)))
     for alias in entity.aliases:
         graph.add((entity.uri, RDFS.label, Literal(alias)))
@@ -170,9 +204,9 @@ def _add_evidence(
         graph.add(triple)
 
 
-def infer(asserted: Graph) -> Graph:
+def infer(asserted: Graph, *, ontology: Graph | None = None) -> Graph:
     """Return the OWL-RL delta, without modifying assertions or their sources."""
-    ontology = load_ontology()
+    ontology = load_ontology() + (ontology if ontology is not None else Graph())
     closure = ontology + asserted
     DeductiveClosure(OWLRL_Semantics).expand(closure)
     return closure - ontology - asserted

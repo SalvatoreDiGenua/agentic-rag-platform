@@ -9,13 +9,44 @@ import {
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { requestLockInterceptor } from 'ngx-request-lock';
-import { provideApi } from '../../api';
+import { IngestionJob, provideApi } from '../../api';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { Documents } from './documents';
+import { DocumentGraphStatus } from './document-graph-status';
+import { TranslocoTestingModule } from '@jsverse/transloco';
+import italianTranslations from '../../../../public/i18n/it.json';
 
-describe('Documents request locks', () => {
-  beforeEach(() => {
+const job = (id: string, overrides: Partial<IngestionJob> = {}): IngestionJob =>
+  ({
+    id,
+    filename: `${id}.pdf`,
+    collection_id: null,
+    document_id: null,
+    status: 'pending',
+    stage: 'queued',
+    completed_units: 0,
+    total_units: null,
+    attempts: 0,
+    revision: `${id}-revision-1`,
+    error_code: null,
+    error: null,
+    retryable: false,
+    cancellable: true,
+    created_at: '2026-11-12T10:00:00Z',
+    updated_at: '2026-11-12T10:00:00Z',
+    ...overrides,
+  }) as IngestionJob;
+
+describe('Durable document ingestion', () => {
+  beforeEach(() =>
     TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { it: italianTranslations },
+          translocoConfig: { defaultLang: 'it', availableLangs: ['it'] },
+          preloadLangs: true,
+        }),
+      ],
       providers: [
         provideHttpClient(withInterceptors([requestLockInterceptor])),
         provideHttpClientTesting(),
@@ -25,229 +56,608 @@ describe('Documents request locks', () => {
           useValue: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
         },
       ],
-    });
-  });
+    }),
+  );
 
-  it('locks both upload buttons through transfer and PDF processing', async () => {
+  const listUrl = (scope?: string) =>
+    `/api/ingestion/jobs${scope ? '?collection_id=' + scope : ''}`;
+  async function create(scope?: string, initial: IngestionJob[] = []) {
     const fixture = TestBed.createComponent(Documents);
+    fixture.componentRef.setInput('collectionId', scope);
     const component = fixture.componentInstance;
     const http = TestBed.inject(HttpTestingController);
-    const view: HTMLElement = fixture.nativeElement;
-    const uploadButtons = () =>
-      Array.from(view.querySelectorAll('button')).filter((button) =>
-        button.textContent?.trim().startsWith('Carica'),
+    fixture.detectChanges();
+    http
+      .expectOne(
+        scope ? `/api/collections/${scope}/documents` : '/api/documents',
+      )
+      .flush([]);
+    await vi.waitFor(() => http.expectOne(listUrl(scope)).flush(initial));
+    await fixture.whenStable();
+    return {
+      fixture,
+      component,
+      http,
+      view: fixture.nativeElement as HTMLElement,
+    };
+  }
+
+  it('pauses polling in hidden views and browser tabs, retaining jobs and refreshing on return', async () => {
+    const { fixture, component, http } = await create(undefined, [
+      job('retained'),
+    ]);
+    component.refreshJobs();
+    const pending = http.expectOne(listUrl());
+    fixture.componentRef.setInput('active', false);
+    fixture.detectChanges();
+    expect(pending.cancelled).toBe(true);
+    component.refreshJobs();
+    http.expectNone(listUrl());
+    expect(component.jobs()[0].id).toBe('retained');
+    fixture.componentRef.setInput('active', true);
+    fixture.detectChanges();
+    await vi.waitFor(() => http.expectOne(listUrl()).flush([job('retained')]));
+
+    const original = Object.getOwnPropertyDescriptor(
+      document,
+      'visibilityState',
+    );
+    try {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      fixture.detectChanges();
+      component.refreshJobs();
+      http.expectNone(listUrl());
+      expect(component.jobs()[0].id).toBe('retained');
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'visible',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      fixture.detectChanges();
+      await vi.waitFor(() =>
+        http.expectOne(listUrl()).flush([job('retained')]),
       );
+    } finally {
+      if (original)
+        Object.defineProperty(document, 'visibilityState', original);
+      else Reflect.deleteProperty(document, 'visibilityState');
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    fixture.destroy();
+  });
+
+  it('collapses completed job history, preserves native toggles and opens jobs needing attention', async () => {
+    const cancelled = job('terminal', {
+      status: 'cancelled' as IngestionJob['status'],
+      cancellable: false,
+    });
+    const { fixture, component, http, view } = await create(undefined, [
+      cancelled,
+    ]);
+    const details = view.querySelector('details')!;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+    expect(details.querySelector('summary')?.textContent).toContain('1');
+    details.open = true;
+    component.refreshJobs();
+    http.expectOne(listUrl()).flush([cancelled]);
+    fixture.detectChanges();
+    expect(details.open).toBe(true);
+    component.refreshJobs();
+    http.expectOne(listUrl()).flush([
+      job('terminal', {
+        status: 'ready' as IngestionJob['status'],
+        cancellable: false,
+        document_id: 'terminal',
+      }),
+    ]);
     fixture.detectChanges();
     http.expectOne('/api/documents').flush([]);
     await fixture.whenStable();
-    fixture.detectChanges();
-    expect(uploadButtons().map((button) => button.disabled)).toEqual([
-      false,
-      false,
+    // The attention state stays false, so the user may keep terminal history open.
+    expect(details.open).toBe(true);
+    details.open = false;
+    component.refreshJobs();
+    http.expectOne(listUrl()).flush([
+      job('terminal', {
+        status: 'failed' as IngestionJob['status'],
+        cancellable: false,
+      }),
     ]);
+    fixture.detectChanges();
+    expect(details.open).toBe(true);
+    component.refreshJobs();
+    http.expectOne(listUrl()).flush([job('terminal')]);
+    fixture.detectChanges();
+    expect(details.open).toBe(true);
+    component.refreshJobs();
+    http.expectOne(listUrl()).flush([
+      job('terminal', {
+        status: 'ready' as IngestionJob['status'],
+        document_id: 'terminal',
+        cancellable: false,
+      }),
+    ]);
+    fixture.detectChanges();
+    http.expectOne('/api/documents').flush([]);
+    await fixture.whenStable();
+    expect(details.open).toBe(false);
+    component.refreshJobs();
+    http.expectOne(listUrl()).flush([cancelled]);
+    fixture.detectChanges();
+    expect(details.open).toBe(false);
+    component.refreshJobs();
+    http
+      .expectOne(listUrl())
+      .flush({}, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(details.open).toBe(true);
+    fixture.destroy();
+    http.verify();
+  });
 
+  it('reports actual byte transfer and unlocks browsing after 202 while the large first PDF remains queued', async () => {
+    const { fixture, component, http, view } = await create();
     const pending = component.uploadFiles([
-      new File(['first'], 'first.pdf'),
+      new File(['large'], 'first.pdf'),
       new File(['second'], 'second.pdf'),
     ]);
     const request = http.expectOne({
       method: 'POST',
-      url: '/api/documents/bulk',
+      url: '/api/ingestion/jobs',
     });
-    expect(request.request.reportUploadProgress).toBe(true);
-    expect(request.request.reportDownloadProgress).toBe(true);
-    expect(request.request.headers.get('Accept')).toBe('application/x-ndjson');
     expect(request.request.withCredentials).toBe(true);
     expect(
       request.request.body.getAll('files').map((file: File) => file.name),
     ).toEqual(['first.pdf', 'second.pdf']);
-
+    expect(request.request.body.getAll('idempotency_keys')).toHaveLength(2);
     request.event({
       type: HttpEventType.UploadProgress,
       loaded: 25,
       total: 100,
     });
-    expect(component.uploadProgress()).toBe(25);
-    expect(component.uploadPhase()).toBe('uploading');
+    fixture.detectChanges();
+    expect(
+      view.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'),
+    ).toBe('25');
+    request.event({ type: HttpEventType.UploadProgress, loaded: 30 });
+    fixture.detectChanges();
+    expect(
+      view.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'),
+    ).toBeNull();
     request.event({
       type: HttpEventType.UploadProgress,
       loaded: 100,
       total: 100,
     });
-    expect(component.uploadPhase()).toBe('processing');
     fixture.detectChanges();
-    expect(uploadButtons().map((button) => button.disabled)).toEqual([
-      true,
-      true,
-    ]);
-    const progress = view.querySelector('[role="progressbar"]');
-    expect(progress?.getAttribute('aria-valuenow')).toBe('0');
-    expect(view.textContent).toContain('0 di 2 PDF');
-
-    const first =
-      JSON.stringify({
-        filename: 'first.pdf',
-        document: { document_name: 'first.pdf' },
-      }) + '\n';
-    const second =
-      JSON.stringify({
-        filename: 'second.pdf',
-        error: 'Invalid PDF file signature.',
-      }) + '\n';
-    request.event({
-      type: HttpEventType.DownloadProgress,
-      loaded: first.length + 5,
-      partialText: first + second.slice(0, 5),
-    });
-    fixture.detectChanges();
-    expect(progress?.getAttribute('aria-valuenow')).toBe('50');
-    expect(view.textContent).toContain('1 di 2 PDF');
-    expect(component.isUploading()).toBe(true);
-
-    request.flush(first + second);
+    expect(
+      view.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'),
+    ).toBe('100');
+    expect(component.uploadPhase()).toBe('accepting');
+    expect(component.jobs()).toEqual([]);
+    request.flush(
+      {
+        items: [
+          { filename: 'first.pdf', job: job('first') },
+          { filename: 'second.pdf', job: job('second') },
+        ],
+      },
+      { status: 202, statusText: 'Accepted' },
+    );
     await pending;
-
+    http.expectOne(listUrl()).flush([job('first'), job('second')]);
+    fixture.detectChanges();
     expect(component.isUploading()).toBe(false);
-    expect(component.uploadFailures()).toEqual([
-      { filename: 'second.pdf', error: 'Invalid PDF file signature.' },
+    expect(view.querySelectorAll('[data-job-id]')).toHaveLength(2);
+    expect(
+      view
+        .querySelector('[data-job-id="first"] [role="progressbar"]')
+        ?.getAttribute('aria-valuenow'),
+    ).toBeNull();
+    expect(
+      view.querySelector<HTMLButtonElement>('header button')?.disabled,
+    ).toBe(false);
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('keeps valid accepted files when another PDF is rejected and validates the per-file 20 MiB bound', async () => {
+    const { fixture, component, http } = await create();
+    const huge = new File(['x'], 'too-big.pdf');
+    Object.defineProperty(huge, 'size', { value: 20 * 1024 * 1024 + 1 });
+    await component.uploadFiles([huge]);
+    http.expectNone({ method: 'POST' });
+    expect(TestBed.inject(SnackbarService).warning).toHaveBeenCalled();
+    const pending = component.uploadFiles([
+      new File(['%PDF'], 'valid.pdf'),
+      new File(['broken'], 'invalid.pdf'),
     ]);
+    http.expectOne({ method: 'POST' }).flush({
+      items: [
+        { filename: 'valid.pdf', job: job('valid') },
+        {
+          filename: 'invalid.pdf',
+          job: null,
+          error_code: 'invalid_pdf',
+          error: 'Invalid PDF signature',
+        },
+      ],
+    });
+    await pending;
+    http.expectOne(listUrl()).flush([job('valid')]);
+    expect(component.jobs().map((value) => value.id)).toEqual(['valid']);
+    expect(component.uploadFailures()).toEqual([
+      { filename: 'invalid.pdf', error: 'Invalid PDF signature' },
+    ]);
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('retains keys after an uncertain response and scopes a reused File to a different key', async () => {
+    const { fixture, component, http } = await create();
+    const file = new File(['pdf'], 'same.pdf');
+    const first = component.uploadFiles([file]);
+    const request = http.expectOne({ method: 'POST' });
+    const keys = request.request.body.getAll('idempotency_keys');
+    request.flush({}, { status: 503, statusText: 'Unavailable' });
+    await first;
+    http.expectOne(listUrl()).flush([job('accepted-before-loss')]);
+    expect(component.canRetrySubmission()).toBe(true);
+    component.retrySubmission();
+    component.retrySubmission();
+    const retry = http.expectOne({ method: 'POST' });
+    expect(retry.request.body.getAll('idempotency_keys')).toEqual(keys);
+    retry.flush({
+      items: [{ filename: 'same.pdf', job: job('accepted-before-loss') }],
+    });
+    await fixture.whenStable();
+    http.expectOne(listUrl()).flush([job('accepted-before-loss')]);
+    fixture.componentRef.setInput('collectionId', 'collection-A');
+    fixture.detectChanges();
+    http.expectOne('/api/collections/collection-A/documents').flush([]);
+    await vi.waitFor(() => http.expectOne(listUrl('collection-A')).flush([]));
+    const secondScope = component.uploadFiles([file]);
+    const scoped = http.expectOne({
+      method: 'POST',
+      url: listUrl('collection-A'),
+    });
+    expect(scoped.request.body.getAll('idempotency_keys')).not.toEqual(keys);
+    scoped.flush({
+      items: [
+        {
+          filename: 'same.pdf',
+          job: job('scoped', { collection_id: 'collection-A' }),
+        },
+      ],
+    });
+    await secondScope;
+    http
+      .expectOne(listUrl('collection-A'))
+      .flush([job('scoped', { collection_id: 'collection-A' })]);
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('discovers persisted jobs on reload and cancels obsolete scope polling', async () => {
+    const { fixture, component, http } = await create('collection-A', [
+      job('A', { collection_id: 'collection-A' }),
+    ]);
+    expect(component.jobs()[0].id).toBe('A');
+    component.refreshJobs();
+    const obsolete = http.expectOne(listUrl('collection-A'));
+    fixture.componentRef.setInput('collectionId', undefined);
+    fixture.detectChanges();
+    expect(obsolete.cancelled).toBe(true);
+    http.expectOne('/api/documents').flush([]);
+    await vi.waitFor(() =>
+      http.expectOne(listUrl()).flush([job('independent')]),
+    );
+    expect(component.jobs().map((value) => value.id)).toEqual(['independent']);
+    fixture.destroy();
+    http.verify({ ignoreCancelled: true });
+  });
+
+  it('keeps a completed document available while a sibling still processes and retains rows through a status error', async () => {
+    const { fixture, component, http } = await create(undefined, [
+      job('first'),
+      job('second'),
+    ]);
+    const ready = job('second', {
+      status: 'ready' as IngestionJob['status'],
+      stage: 'complete' as IngestionJob['stage'],
+      document_id: 'second',
+      cancellable: false,
+    });
+    component.refreshJobs();
+    http.expectOne(listUrl()).flush([
+      job('first', {
+        stage: 'embedding' as IngestionJob['stage'],
+        completed_units: 8,
+        total_units: 16,
+      }),
+      ready,
+    ]);
+    fixture.detectChanges();
+    http
+      .expectOne('/api/documents')
+      .flush([{ id: 'second', name: 'second.pdf', page_count: 1 }]);
+    await fixture.whenStable();
+    http.expectOne('/api/knowledge-graph/documents/second').flush({
+      document_id: 'second',
+      status: 'not_indexed',
+      snapshot_available: false,
+      ontology_version: 'generic',
+      can_reindex: false,
+    });
+    expect(component.filteredDocuments()[0].id).toBe('second');
+    expect(component.jobProgress(component.jobs()[0])).toBe(50);
+    component.refreshJobs();
+    http
+      .expectOne(listUrl())
+      .flush({}, { status: 503, statusText: 'Unavailable' });
+    expect(component.jobs()).toHaveLength(2);
+    expect(component.jobsError()).toBeTruthy();
+    component.refreshJobs();
+    http.expectOne(listUrl()).flush([job('first'), ready]);
+    expect(component.jobsError()).toBe('');
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('retries one failed revision once and cancels only its sibling, including a ready cancellation race', async () => {
+    const failed = job('failed', {
+      status: 'failed' as IngestionJob['status'],
+      retryable: true,
+      cancellable: false,
+    });
+    const sibling = job('sibling');
+    const { fixture, component, http } = await create(undefined, [
+      failed,
+      sibling,
+    ]);
+    const retry = component.recoverJob(failed, 'retry');
+    await component.recoverJob(failed, 'retry');
+    const request = http.expectOne({
+      method: 'POST',
+      url: '/api/ingestion/jobs/failed/retry',
+    });
+    request.flush(job('failed', { revision: 'revision-2' }));
+    await retry;
+    expect(
+      component.jobs().find((value) => value.id === 'failed')?.revision,
+    ).toBe('revision-2');
+    http
+      .expectOne(listUrl())
+      .flush([job('failed', { revision: 'revision-2' }), sibling]);
+    const cancel = component.recoverJob(sibling, 'cancel');
+    http
+      .expectOne({ method: 'POST', url: '/api/ingestion/jobs/sibling/cancel' })
+      .flush(
+        job('sibling', {
+          status: 'ready' as IngestionJob['status'],
+          document_id: 'sibling',
+          cancellable: false,
+        }),
+      );
+    await cancel;
+    expect(TestBed.inject(SnackbarService).success).toHaveBeenCalled();
     fixture.detectChanges();
     http.expectOne('/api/documents').flush([]);
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(uploadButtons().map((button) => button.disabled)).toEqual([
-      false,
-      false,
+    http.expectOne(listUrl()).flush([
+      job('failed', { revision: 'revision-2' }),
+      job('sibling', {
+        status: 'ready' as IngestionJob['status'],
+        cancellable: false,
+      }),
     ]);
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('rejects stale list results after an action and retains other successful rows after retry failure', async () => {
+    const failed = job('failed', {
+      status: 'failed' as IngestionJob['status'],
+      retryable: true,
+    });
+    const { fixture, component, http } = await create(undefined, [failed]);
+    component.refreshJobs();
+    const old = http.expectOne(listUrl());
+    const retry = component.recoverJob(failed, 'retry');
+    http
+      .expectOne({ method: 'POST' })
+      .flush(job('failed', { revision: 'new-revision' }));
+    await retry;
+    old.flush([failed]);
+    expect(component.jobs()[0].revision).toBe('new-revision');
+    component.refreshJobs();
+    http.expectOne(listUrl()).flush([failed]);
+    const rejection = component.recoverJob(failed, 'retry');
+    http
+      .expectOne({ method: 'POST' })
+      .flush({}, { status: 429, statusText: 'Capacity full' });
+    await rejection;
+    http.expectOne(listUrl()).flush([failed]);
+    expect(component.jobActionErrors()['failed']).toBeTruthy();
+    expect(component.jobs()[0].id).toBe('failed');
+    fixture.destroy();
     http.verify();
   });
 
   it('locks only the document being deleted and releases the lock on error', async () => {
-    const fixture = TestBed.createComponent(Documents);
-    const component = fixture.componentInstance;
-    const http = TestBed.inject(HttpTestingController);
+    const { fixture, component, http } = await create();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const document = {
+    const pending = component.removeDocument({
       id: 'doc-1',
       name: 'first.pdf',
       page_count: 1,
       uploaded_at: null,
-    };
-
-    try {
-      const pending = component.removeDocument(document);
-      const request = http.expectOne({
-        method: 'DELETE',
-        url: '/api/documents/doc-1',
-      });
-      expect(component.isDeletingDocument('doc-1')).toBe(true);
-      expect(component.isDeletingDocument('doc-2')).toBe(false);
-      await component.removeDocument(document);
-      http.expectNone({ method: 'DELETE' });
-
-      request.flush(null, { status: 500, statusText: 'Server Error' });
-      await pending;
-      expect(component.isDeletingDocument('doc-1')).toBe(false);
-      http.verify();
-    } finally {
-      confirm.mockRestore();
-    }
-  });
-
-  it('shows GraphRAG status and retries only the failed document', async () => {
-    const fixture = TestBed.createComponent(Documents);
-    const http = TestBed.inject(HttpTestingController);
-    const view: HTMLElement = fixture.nativeElement;
-    const document = {
-      id: 'doc-1',
-      name: 'first.pdf',
-      page_count: 1,
-      uploaded_at: null,
-    };
-    const failedStatus = {
-      document_id: document.id,
-      status: 'failed',
-      snapshot_available: false,
-      ontology_version: '1',
-    };
-
-    fixture.detectChanges();
-    http
-      .expectOne('/api/documents')
-      .flush([document, { ...document, id: 'doc-2', name: 'second.pdf' }]);
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(view.querySelectorAll('app-document-graph-status')).toHaveLength(
-        2,
-      );
     });
-    fixture.detectChanges();
-    http.expectOne('/api/knowledge-graph/documents/doc-1').flush(failedStatus);
-    http.expectOne('/api/knowledge-graph/documents/doc-2').flush({
-      ...failedStatus,
-      document_id: 'doc-2',
-      status: 'ready',
-      snapshot_available: true,
-    });
-    await fixture.whenStable();
-
-    const rows = view.querySelectorAll('tbody tr');
-    expect(rows[0].textContent).toContain('Indicizzazione fallita');
-    expect(rows[1].textContent).toContain('Indicizzato');
-    expect(rows[1].querySelector('[aria-label^="Riprova"]')).toBeNull();
-    const retry = rows[0].querySelector<HTMLButtonElement>(
-      '[aria-label^="Riprova"]',
-    )!;
-    retry.click();
-    retry.click();
     const request = http.expectOne({
-      method: 'POST',
-      url: '/api/knowledge-graph/documents/doc-1/reindex',
+      method: 'DELETE',
+      url: '/api/documents/doc-1',
+    });
+    expect(component.isDeletingDocument('doc-1')).toBe(true);
+    expect(component.isDeletingDocument('doc-2')).toBe(false);
+    await component.removeDocument({
+      id: 'doc-1',
+      name: 'first.pdf',
+      page_count: 1,
+      uploaded_at: null,
     });
     request.flush(null, { status: 500, statusText: 'Server Error' });
-    await fixture.whenStable();
+    await pending;
+    expect(component.isDeletingDocument('doc-1')).toBe(false);
+    confirm.mockRestore();
+    fixture.destroy();
+    http.verify();
+  });
 
-    expect(retry.disabled).toBe(false);
-    expect(TestBed.inject(SnackbarService).error).toHaveBeenCalled();
+  async function graph(scope?: string) {
+    const fixture = TestBed.createComponent(DocumentGraphStatus);
+    fixture.componentRef.setInput('documentId', 'doc-1');
+    fixture.componentRef.setInput('documentName', 'first.pdf');
+    fixture.componentRef.setInput('collectionId', scope);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    return {
+      fixture,
+      http,
+      view: fixture.nativeElement as HTMLElement,
+      url:
+        '/api/knowledge-graph/documents/doc-1' +
+        (scope ? '?collection_id=' + scope : ''),
+    };
+  }
 
-    vi.useFakeTimers({
-      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+  it('offers no processing retry for independent documents and separates status refresh', async () => {
+    const { fixture, http, view, url } = await graph();
+    http.expectOne(url).flush({
+      document_id: 'doc-1',
+      status: 'failed',
+      snapshot_available: false,
+      ontology_version: 'generic',
+      can_reindex: false,
     });
+    fixture.detectChanges();
+    expect(view.querySelector('[aria-label^="Riprova"]')).toBeNull();
+    view.querySelector<HTMLButtonElement>('button')!.click();
+    http.expectOne(url).flush({
+      document_id: 'doc-1',
+      status: 'ready',
+      snapshot_available: true,
+      ontology_version: 'generic',
+    });
+    fixture.detectChanges();
+    expect(view.textContent).toContain('Indicizzato');
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('automatically resumes graph polling after an error and refreshes when the collection revision changes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { fixture, http, view, url } = await graph('collection-A');
     try {
-      retry.click();
-      http
-        .expectOne({
-          method: 'POST',
-          url: '/api/knowledge-graph/documents/doc-1/reindex',
-        })
-        .flush(null, { status: 202, statusText: 'Accepted' });
-      await Promise.resolve();
-      fixture.detectChanges();
-      expect(rows[0].textContent).toContain('Avvio indicizzazione');
-
-      await vi.advanceTimersByTimeAsync(5_000);
-      http.expectOne('/api/knowledge-graph/documents/doc-1').flush({
-        ...failedStatus,
+      const active = {
+        document_id: 'doc-1',
         status: 'indexing',
-      });
-      await Promise.resolve();
+        attempt_id: 'first',
+        snapshot_available: false,
+        ontology_version: '1',
+        completed_chunks: 2,
+        total_chunks: 10,
+      };
+      http.expectOne(url).flush(active);
       fixture.detectChanges();
-      expect(rows[0].textContent).toContain('Indicizzazione in corso');
-
-      await vi.advanceTimersByTimeAsync(5_000);
-      http.expectOne('/api/knowledge-graph/documents/doc-1').flush({
-        ...failedStatus,
-        status: 'ready',
-        snapshot_available: true,
-      });
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(5000);
+      http.expectOne(url).flush({}, { status: 503, statusText: 'Unavailable' });
       fixture.detectChanges();
-      expect(rows[0].textContent).toContain('Indicizzato');
-      expect(rows[0].querySelector('[aria-label^="Riprova"]')).toBeNull();
+      expect(view.textContent).toContain('Indicizzazione in corso');
+      expect(view.textContent).toContain('2 / 10');
+      await vi.advanceTimersByTimeAsync(5000);
+      http
+        .expectOne(url)
+        .flush({ ...active, status: 'ready', snapshot_available: true });
+      fixture.detectChanges();
+      expect(view.textContent).toContain('Indicizzato');
+      fixture.componentRef.setInput('refreshKey', 'new-collection-revision');
+      fixture.detectChanges();
+      http.expectOne(url).flush({
+        ...active,
+        status: 'queued',
+        ontology_version: '2',
+        attempt_id: 'second',
+        completed_chunks: 0,
+      });
+      fixture.detectChanges();
+      expect(view.textContent).toContain('In coda');
+      fixture.destroy();
+      await vi.advanceTimersByTimeAsync(30000);
+      http.expectNone(url);
       http.verify();
     } finally {
       fixture.destroy();
       vi.useRealTimers();
     }
+  });
+
+  it('retains graph status through an error, acknowledges the new attempt and labels collection-wide recovery honestly', async () => {
+    const { fixture, http, view, url } = await graph('collection-A');
+    const failed = {
+      document_id: 'doc-1',
+      status: 'failed',
+      attempt_id: 'old',
+      snapshot_available: true,
+      ontology_version: '1',
+      can_reindex: true,
+      reindex_scope: 'collection',
+    };
+    http.expectOne(url).flush(failed);
+    fixture.detectChanges();
+    const retry = view.querySelector<HTMLButtonElement>(
+      '[aria-label^="Riprova"]',
+    )!;
+    expect(retry.textContent).toContain('raccolta');
+    retry.click();
+    retry.click();
+    const post = http.expectOne(
+      (request) =>
+        request.method === 'POST' && request.url.endsWith('/reindex'),
+    );
+    expect(post.request.params.get('collection_id')).toBe('collection-A');
+    expect(post.request.params.get('force')).toBe('false');
+    post.flush(null, { status: 202, statusText: 'Accepted' });
+    await Promise.resolve();
+    http.expectOne(url).flush(failed);
+    fixture.detectChanges();
+    expect(view.textContent).toContain('Avvio indicizzazione');
+    view.querySelector<HTMLButtonElement>('[aria-label^="Aggiorna"]')!.click();
+    http.expectOne(url).flush({
+      ...failed,
+      status: 'queued',
+      attempt_id: 'new',
+      completed_chunks: 10,
+      total_chunks: 10,
+    });
+    fixture.detectChanges();
+    expect(view.textContent).toContain('In coda');
+    expect(view.textContent).toContain('10 / 10');
+    expect(view.textContent).toContain('pubblicazione');
+    view.querySelector<HTMLButtonElement>('[aria-label^="Aggiorna"]')!.click();
+    http.expectOne(url).flush({}, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(view.textContent).toContain('In coda');
+    view.querySelector<HTMLButtonElement>('[aria-label^="Aggiorna"]')!.click();
+    http
+      .expectOne(url)
+      .flush({ ...failed, status: 'ready', attempt_id: 'new' });
+    fixture.detectChanges();
+    expect(view.textContent).toContain('Indicizzato');
+    fixture.destroy();
+    http.verify();
   });
 });

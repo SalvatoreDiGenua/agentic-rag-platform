@@ -3,13 +3,16 @@
 There is deliberately no anonymous user-id login: this module requires an
 operator-configured PBKDF2 password hash and a distinct session signing key.
 """
-import base64
+
 import hashlib
 import hmac
 import json
 import secrets
 import time
 from getpass import getpass
+
+from itsdangerous import BadData, Signer
+from itsdangerous.encoding import base64_decode, base64_encode
 
 COOKIE_NAME = "rag_session"
 SESSION_LIFETIME_SECONDS = 8 * 60 * 60
@@ -38,39 +41,42 @@ def check_password(password: str, encoded_hash: str) -> bool:
         return False
 
 
-def _b64(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-def _unb64(data: str) -> bytes:
-    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+def _session_signer(secret: str) -> Signer:
+    return Signer(secret, key_derivation="none", digest_method=hashlib.sha256)
 
 
 def create_session(username: str, secret: str, now: int | None = None) -> str:
     if len(secret) < 32:
         raise ValueError("AUTH_SESSION_SECRET must contain at least 32 characters")
-    payload = {"sub": username, "exp": (now if now is not None else int(time.time())) + SESSION_LIFETIME_SECONDS}
-    encoded = _b64(json.dumps(payload, separators=(",", ":")).encode())
-    signature = _b64(hmac.new(secret.encode(), encoded.encode(), hashlib.sha256).digest())
-    return f"{encoded}.{signature}"
+    payload = {
+        "sub": username,
+        "exp": (now if now is not None else int(time.time()))
+        + SESSION_LIFETIME_SECONDS,
+    }
+    encoded = base64_encode(json.dumps(payload, separators=(",", ":")).encode())
+    return _session_signer(secret).sign(encoded).decode()
 
 
-def verify_session(token: str | None, secret: str, username: str, now: int | None = None) -> bool:
+def verify_session(
+    token: str | None, secret: str, username: str, now: int | None = None
+) -> bool:
     if not token or len(secret) < 32:
         return False
     try:
-        encoded, signature = token.split(".")
-        expected = _b64(hmac.new(secret.encode(), encoded.encode(), hashlib.sha256).digest())
-        if not hmac.compare_digest(signature, expected):
+        if token.count(".") != 1:
             return False
-        data = json.loads(_unb64(encoded))
+        signer = _session_signer(secret)
+        encoded = signer.unsign(token)
+        if signer.sign(encoded).decode() != token:
+            return False
+        data = json.loads(base64_decode(encoded.decode("ascii")))
         return (
             isinstance(data, dict)
             and data.get("sub") == username
             and type(data.get("exp")) is int
             and data["exp"] > (now if now is not None else int(time.time()))
         )
-    except (ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError):
+    except (BadData, ValueError, TypeError):
         return False
 
 

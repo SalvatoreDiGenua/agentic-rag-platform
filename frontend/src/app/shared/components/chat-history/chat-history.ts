@@ -81,7 +81,10 @@ export class ChatHistory {
         currentUrl.queryParams['chat_id'] === chatId
       ) {
         this.redirecting.set(true);
-        await this.router.navigate(['/shell/chat'], { replaceUrl: true });
+        await this.router.navigate(['/shell/chat'], {
+          replaceUrl: true,
+          queryParams: { collection_id: this.store.collectionId() },
+        });
       }
 
       this.store.refresh();

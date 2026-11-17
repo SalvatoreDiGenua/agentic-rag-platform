@@ -26,6 +26,7 @@ RUN useradd --create-home --uid 10001 appuser \
     && chown -R appuser:appuser /home/appuser/.cache
 
 COPY --chown=appuser:appuser app/ ./app/
+COPY --chown=appuser:appuser migrations/ ./migrations/
 
 USER appuser
 
@@ -34,4 +35,6 @@ EXPOSE 8000
 # Runs the idempotent check on EVERY container start; DDL executes only
 # when the pgvector extension or ORM tables are missing.
 # docker-compose.yml waits for PostgreSQL to be healthy first.
-CMD ["sh", "-c", "python -m app.database.initialize_db && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# Existing unversioned installations must explicitly adopt the baseline first;
+# see backend/README.md. Startup never stamps an existing database implicitly.
+CMD ["sh", "-c", "python -m app.database.migrations && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

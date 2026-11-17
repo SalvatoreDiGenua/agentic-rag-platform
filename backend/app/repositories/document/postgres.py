@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import func, literal, select
+from sqlalchemy import func, literal, select, text
 from sqlalchemy.orm import Session
 
 from ...database.document import (
@@ -26,11 +26,30 @@ from .repository import DocumentRepository
 
 
 class PostgresDocumentRepository(DocumentRepository):
-    def __init__(self, session: Session):
+    def __init__(
+        self,
+        session: Session,
+        *,
+        collection_id: UUID | None = None,
+        scoped: bool = False,
+        auto_graph_index: bool = False,
+    ):
         self.session = session
+        self.collection_id = collection_id
+        self.scoped = scoped
+        self.auto_graph_index = auto_graph_index
+
+    def _scope(self, query):
+        return (
+            query.where(DocumentModel.collection_id == self.collection_id)
+            if self.scoped
+            else query
+        )
 
     def get(self, document_id: UUID) -> Document | None:
-        query = select(DocumentModel).where(DocumentModel.id == document_id)
+        query = self._scope(
+            select(DocumentModel).where(DocumentModel.id == document_id)
+        )
 
         document_model = self.session.scalar(query)
         if document_model is None:
@@ -43,15 +62,29 @@ class PostgresDocumentRepository(DocumentRepository):
         document: Document,
         document_pages: DocumentPages,
         document_chunks: DocumentChunks,
+        *,
+        commit: bool = True,
     ) -> Document:
         document_model = DocumentModel(
             id=document.id,
             name=document.name,
             content=document.content,
             uploaded_at=document.uploaded_at,
+            collection_id=document.collection_id,
         )
 
         try:
+            if self.scoped and document.collection_id != self.collection_id:
+                raise ValueError("Document must belong to the selected collection")
+            if document.collection_id is not None:
+                from ...repositories.collection import CollectionRepository
+                from ...services.collection import CollectionService
+
+                # Lock and enqueue before flushing the document: FK locks must
+                # follow the collection lock used by approval and deletion.
+                CollectionService(CollectionRepository(self.session)).stage_upload(
+                    document.collection_id, auto_graph_index=self.auto_graph_index
+                )
             pages = {
                 page.id: page
                 for page in document_pages
@@ -96,9 +129,11 @@ class PostgresDocumentRepository(DocumentRepository):
             self.session.flush()
             self.session.refresh(document_model)
             saved_document = self._to_domain_document(document_model)
-            self.session.commit()
+            if commit:
+                self.session.commit()
         except Exception:
-            self.session.rollback()
+            if commit:
+                self.session.rollback()
             raise
 
         return saved_document
@@ -134,9 +169,8 @@ class PostgresDocumentRepository(DocumentRepository):
         )
 
     def delete(self, document_id: UUID) -> bool:
-        document_model = self.session.get(
-            entity=DocumentModel,
-            ident=document_id,
+        document_model = self.session.scalar(
+            self._scope(select(DocumentModel).where(DocumentModel.id == document_id))
         )
         if document_model is None:
             return False
@@ -166,7 +200,7 @@ class PostgresDocumentRepository(DocumentRepository):
             )
         )
 
-        rows = self.session.execute(query).mappings().all()
+        rows = self.session.execute(self._scope(query)).mappings().all()
         return [
             DocumentVector(
                 document_id=row["document_id"],
@@ -183,15 +217,26 @@ class PostgresDocumentRepository(DocumentRepository):
     ) -> DocumentRetrievedChunks:
         distance = DocumentChunkModel.embedding.cosine_distance(embedding)
         score = (1 - distance).label("score")
+        if self.scoped:
+            # Iterative HNSW scans replenish candidates rejected by the SQL scope.
+            self.session.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
+            self.session.execute(text("SET LOCAL hnsw.ef_search = 100"))
         hits = (
-            select(DocumentChunkModel.id.label("chunk_id"), score)
+            self._scope(
+                select(DocumentChunkModel.id.label("chunk_id"), score)
+                .join(
+                    DocumentPageModel,
+                    DocumentChunkModel.page_id == DocumentPageModel.id,
+                )
+                .join(DocumentModel, DocumentPageModel.document_id == DocumentModel.id)
+            )
             .where(DocumentChunkModel.embedding.is_not(None), score >= score_threshold)
             .order_by(distance.asc())
             .limit(top_k)
             .subquery()
         )
         query = (
-            self._retrieved_chunks_query(hits.c.score)
+            self._scope(self._retrieved_chunks_query(hits.c.score))
             .join(hits, hits.c.chunk_id == DocumentChunkModel.id)
             .order_by(hits.c.score.desc())
         )
@@ -205,7 +250,9 @@ class PostgresDocumentRepository(DocumentRepository):
     ) -> dict[UUID, DocumentRetrievedChunk]:
         if not parent_ids:
             return {}
-        query = self._retrieved_chunks_query(literal(0.0).label("score")).where(
+        query = self._scope(
+            self._retrieved_chunks_query(literal(0.0).label("score"))
+        ).where(
             DocumentChunkModel.id.in_(parent_ids),
             DocumentChunkModel.embedding.is_(None),
         )
@@ -219,9 +266,9 @@ class PostgresDocumentRepository(DocumentRepository):
     ) -> dict[UUID, DocumentRetrievedChunk]:
         if not chunk_ids:
             return {}
-        query = self._retrieved_chunks_query(literal(0.0).label("score")).where(
-            DocumentChunkModel.id.in_(chunk_ids)
-        )
+        query = self._scope(
+            self._retrieved_chunks_query(literal(0.0).label("score"))
+        ).where(DocumentChunkModel.id.in_(chunk_ids))
         return {
             row["chunk_id"]: DocumentRetrievedChunk(**row)
             for row in self.session.execute(query).mappings()
@@ -258,6 +305,7 @@ class PostgresDocumentRepository(DocumentRepository):
                 DocumentModel.id,
                 DocumentModel.name,
                 DocumentModel.uploaded_at,
+                DocumentModel.collection_id,
                 func.count(DocumentPageModel.id).label("page_count"),
             )
             .select_from(DocumentModel)
@@ -265,17 +313,23 @@ class PostgresDocumentRepository(DocumentRepository):
                 DocumentPageModel,
                 DocumentPageModel.document_id == DocumentModel.id,
             )
-            .group_by(DocumentModel.id, DocumentModel.name, DocumentModel.uploaded_at)
+            .group_by(
+                DocumentModel.id,
+                DocumentModel.name,
+                DocumentModel.uploaded_at,
+                DocumentModel.collection_id,
+            )
             .order_by(DocumentModel.uploaded_at.desc())
         )
 
-        rows = self.session.execute(query).mappings().all()
+        rows = self.session.execute(self._scope(query)).mappings().all()
         return [
             DocumentSummary(
                 id=row["id"],
                 name=row["name"],
                 uploaded_at=row["uploaded_at"],
                 page_count=row["page_count"],
+                collection_id=row["collection_id"],
             )
             for row in rows
         ]
@@ -294,7 +348,7 @@ class PostgresDocumentRepository(DocumentRepository):
             .where(DocumentPageModel.id == page_id)
         )
 
-        row = self.session.execute(query).mappings().one_or_none()
+        row = self.session.execute(self._scope(query)).mappings().one_or_none()
         if row is None:
             return None
 
@@ -307,7 +361,11 @@ class PostgresDocumentRepository(DocumentRepository):
         )
 
     def get_document_page(self, page_id: UUID) -> DocumentPage | None:
-        query = select(DocumentPageModel).where(DocumentPageModel.id == page_id)
+        query = self._scope(
+            select(DocumentPageModel)
+            .join(DocumentModel)
+            .where(DocumentPageModel.id == page_id)
+        )
 
         document_page_model = self.session.scalar(query)
         if document_page_model is None:
@@ -316,7 +374,12 @@ class PostgresDocumentRepository(DocumentRepository):
         return self._to_domain_document_page(document_page_model)
 
     def get_document_chunk(self, chunk_id: UUID) -> DocumentChunk | None:
-        query = select(DocumentChunkModel).where(DocumentChunkModel.id == chunk_id)
+        query = self._scope(
+            select(DocumentChunkModel)
+            .join(DocumentPageModel)
+            .join(DocumentModel)
+            .where(DocumentChunkModel.id == chunk_id)
+        )
 
         document_chunk_model = self.session.scalar(query)
         if document_chunk_model is None:
@@ -330,6 +393,7 @@ class PostgresDocumentRepository(DocumentRepository):
             name=document_model.name,
             content=document_model.content,
             uploaded_at=document_model.uploaded_at,
+            collection_id=document_model.collection_id,
         )
 
     def _to_domain_document_page(
