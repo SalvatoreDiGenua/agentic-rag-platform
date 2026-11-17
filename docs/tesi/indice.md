@@ -4,9 +4,7 @@ Proposta basata sul codice e sui PDF esaminati il 17 novembre 2026. Le voci sper
 
 ## Titolo proposto
 
-**Progettazione, implementazione e valutazione sperimentale di una piattaforma Agentic RAG con retrieval vettoriale, a grafo e ibrido**
-
-Il titolo originale può essere mantenuto. L'aggiunta di "valutazione sperimentale" rende esplicito l'obiettivo; il sottotitolo può richiamare ontologie di dominio e tracciabilità delle evidenze.
+**Progettazione e implementazione di un sistema conversazionale agentico basato su un’architettura Retrieval-Augmented Generation (RAG)**
 
 ## Introduzione
 
@@ -166,15 +164,3 @@ Il titolo originale può essere mantenuto. L'aggiunta di "valutazione sperimenta
 - D. Protocollo di annotazione, domande del benchmark e rubriche di valutazione.
 - E. Istruzioni di riproduzione, versioni, hash dei corpus e tabelle complete dei risultati.
 - F. Flussi applicativi e schermate delle funzionalità secondarie.
-
-## Variante con modifiche minime all'indice a cinque capitoli
-
-Se si preferisce conservare la struttura originale:
-
-1. Ampliare il capitolo 1 e rinominarlo "Fondamenti del RAG e rappresentazione della conoscenza", iniziando da applicazioni e pipeline RAG.
-2. Rinominare il capitolo 2 "GraphRAG e Agentic RAG", aggiungendo comprensione della domanda, strategie correttive e verifica.
-3. Rinominare il capitolo 3 "Progettazione e implementazione del prototipo", includendo raccolte, ciclo di vita ontologico, ingestione asincrona e interfaccia di ispezione.
-4. Dedicare il capitolo 4 esclusivamente alla valutazione sperimentale, aggiungendo confronto ontologico, ablazioni, errori e minacce alla validità.
-5. Mantenere le conclusioni, anticipando nell'introduzione le domande di ricerca cui rispondere.
-
-La versione a sei capitoli rende più leggibile la progressione dai fondamenti al contributo sperimentale. La versione a cinque è praticabile se l'elaborato deve essere breve; la lunghezza e il livello di dettaglio vanno concordati con il relatore.
