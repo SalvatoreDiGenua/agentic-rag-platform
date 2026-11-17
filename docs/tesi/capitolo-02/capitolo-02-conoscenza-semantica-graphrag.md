@@ -1,6 +1,6 @@
 # Capitolo 2 - Rappresentazione semantica della conoscenza e GraphRAG
 
-Il recupero vettoriale descritto nel capitolo precedente seleziona i passaggi in base alla loro vicinanza alla domanda nello spazio degli embedding. Per alcune domande bisogna collegare informazioni distribuite, per esempio identificare un oggetto e risalire dalla sua categoria alla condizione che la riguarda. Per sostenere questo percorso, un sistema può affiancare ai testi una rappresentazione esplicita delle entità e delle relazioni.
+Il recupero vettoriale descritto nel capitolo precedente seleziona i passaggi in base alla loro vicinanza alla domanda nello spazio degli embedding. Una domanda può richiedere di collegare una procedura alla sua categoria e la categoria a un requisito citato in un altro passaggio. Per sostenere questo percorso, un sistema può affiancare ai testi una rappresentazione esplicita delle entità e delle relazioni.
 
 Chi progetta il grafo deve stabilire come identificare le entità, quali relazioni includere e come interpretarle mantenendo il riferimento alle fonti. Il capitolo presenta RDF, RDFS e OWL per chiarire queste scelte, poi distingue inferenza, interrogazione e recupero a grafo. Il termine GraphRAG indica di volta in volta il meccanismo impiegato: l'esplorazione locale di entità e relazioni oppure la consultazione di sintesi di comunità. La fusione con il recupero vettoriale prepara la discussione sull'orchestrazione agentica.
 
@@ -51,13 +51,13 @@ Il file esprime che Aurora è un'istanza di Procedura e che appartiene a una ris
 
 ## 2.3 RDFS e OWL: classi, proprietà, gerarchie e semantica
 
-RDF Schema (RDFS) fornisce un vocabolario per descrivere classi e proprietà. `rdf:type` associa una risorsa a una classe; `rdfs:subClassOf` afferma che le istanze di una classe appartengono anche a un'altra. Si distingue così «Aurora è una procedura critica» da «Procedura critica è una sottoclasse di Procedura» [3]. Usando A e B per le classi e x per un individuo, la conseguenza può essere espressa come:
+RDF Schema (RDFS) fornisce un vocabolario per descrivere classi e proprietà. `rdf:type` associa una risorsa a una classe; `rdfs:subClassOf` afferma che le istanze di una classe appartengono anche a un'altra. Per illustrare l'inferenza, consideriamo un modello distinto da quello del listato 2.1. Qui ProceduraCritica è una classe. «Aurora è un'istanza di ProceduraCritica» assegna un tipo a un individuo, mentre «ProceduraCritica è una sottoclasse di Procedura» mette in relazione due classi [3]. Usando A e B per le classi e x per un individuo, la conseguenza può essere espressa come:
 
 \[
 A\subseteq B,\qquad x\in A\quad\Longrightarrow\quad x\in B.
 \]
 
-La formula illustra il significato dell'inclusione fra classi, senza identificare una classe con una sua istanza. Nell'esempio precedente, `ex:categoriaCritica` è invece una risorsa della classe Categoria. Una categoria modellata come individuo e una classe di procedure sono scelte differenti: non si deve passare dall'una all'altra implicitamente durante l'estrazione o la ricerca.
+La formula illustra il significato dell'inclusione fra classi, senza identificare una classe con una sua istanza. Nel listato 2.1, `ex:categoriaCritica` è invece una risorsa della classe Categoria. Una categoria modellata come individuo e una classe di procedure sono scelte differenti: non si deve passare dall'una all'altra implicitamente durante l'estrazione o la ricerca.
 
 RDFS consente anche di dichiarare dominio e codominio delle proprietà. Se il dominio di `ex:appartieneA` è Procedura, l'uso della proprietà permette di inferire l'appartenenza del soggetto a tale classe. Non è, da solo, un controllo che respinge un soggetto privo del tipo dichiarato [3]. Questa distinzione cambia il comportamento atteso: un errore di estrazione potrebbe produrre una classificazione aggiuntiva, anziché una segnalazione applicativa.
 
@@ -91,7 +91,7 @@ PROV-O offre un modello di provenienza basato su entità, attività e agenti, co
 
 ## 2.5 Ontologie generiche e di dominio; schema, istanze e versionamento
 
-Un'ontologia definisce il vocabolario e gli assiomi con cui si descrivono le conoscenze. Nel caso qui considerato, lo schema contiene classi e proprietà ammesse; le istanze rappresentano gli oggetti e le relazioni ricavati dai documenti. RDF può esprimere entrambi i livelli. Un aggiornamento del documento può cambiare le istanze, lasciando intatto il significato delle proprietà. Se cambia il significato di una proprietà, alcune istanze già estratte possono diventare inadeguate.
+Un'ontologia definisce il vocabolario e gli assiomi con cui si descrivono le conoscenze. Nel caso qui considerato, lo schema definisce le classi e le proprietà previste per l'estrazione. Le istanze rappresentano gli oggetti e le relazioni ricavati dai documenti. RDF può esprimere entrambi i livelli. Un aggiornamento del documento può cambiare le istanze, lasciando intatto il significato delle proprietà. Se cambia il significato di una proprietà, alcune istanze già estratte possono diventare inadeguate.
 
 Uno schema generico può prevedere categorie ampie, come Entità, Documento e Concetto, e relazioni quali «parte di» o «richiede». Lo stesso schema si può usare con raccolte diverse. Una proprietà generica può però riunire significati che per il compito vanno tenuti distinti. Nel nostro esempio, «richiede» potrebbe indicare una prescrizione associata a una categoria, un prerequisito tecnico o una raccomandazione: trattarli allo stesso modo renderebbe ambigua la risposta.
 
@@ -112,7 +112,7 @@ Per riprodurre una prova occorre registrare le versioni dello schema, del corpus
 
 ## 2.6 Fatti asseriti, inferenza OWL-RL e limiti della validazione
 
-Un fatto asserito è una relazione inserita esplicitamente nel grafo. Nel sistema documentale può provenire da un'estrazione, ma il termine «asserito» non ne certifica la verità. Un fatto inferito è invece ottenuto applicando regole alle conoscenze disponibili. Se Aurora appartiene alla classe ProceduraCritica e questa è sottoclasse di Procedura, il tipo Procedura è una conseguenza delle premesse secondo la regola illustrata nella sezione 2.3.
+Un fatto asserito è una relazione inserita esplicitamente nel grafo. Nel sistema documentale può provenire da un'estrazione, ma il termine «asserito» non ne certifica la verità. Un fatto inferito è invece ottenuto applicando regole alle conoscenze disponibili. Riprendendo il modello a classi della sezione 2.3, se Aurora è un'istanza di ProceduraCritica e ProceduraCritica è una sottoclasse di Procedura, dalle due premesse si inferisce che Aurora è un'istanza di Procedura.
 
 OWL 2 RL è un profilo progettato per consentire ragionamento basato su regole limitando l'espressività rispetto all'intero linguaggio. Le garanzie dipendono dalle restrizioni del profilo e dal regime effettivamente implementato; applicare alcune regole a un grafo arbitrario non equivale a disporre di ogni inferenza esprimibile in OWL [8]. Una schematizzazione della materializzazione è:
 
@@ -126,7 +126,7 @@ Un tipo attribuito in modo errato può condurre a una conclusione formalmente va
 
 La validazione controlla se il grafo rispetta i vincoli applicativi. SHACL esprime condizioni mediante un grafo di shape e produce risultati di validazione sul grafo dei dati. Fra i vincoli disponibili vi sono conteggi minimi o massimi e controlli sui valori [9]. Si potrebbe richiedere, per esempio, che ogni attestazione possieda almeno un riferimento alla fonte. Il superamento del vincolo dimostra la presenza strutturale del riferimento, non la correttezza del contenuto citato.
 
-Ragionamento, validazione e verifica semantica della fonte vanno quindi documentati separatamente. SHACL è qui introdotto come termine di confronto concettuale: il capitolo non afferma che un validatore SHACL sia implementato nel prototipo. Questa separazione consente di valutare ciò che ciascun controllo può effettivamente stabilire.
+L'inferenza ricava conseguenze dalle premesse. La validazione SHACL controlla i vincoli sul grafo. Il riscontro sulle fonti verifica se i passaggi sostengono i fatti. In questo capitolo SHACL è un riferimento concettuale per la validazione. L'analisi non presuppone che il prototipo implementi un validatore SHACL.
 
 ## 2.7 GraphRAG basato su entity-relation retrieval e attraversamento multi-hop
 
@@ -191,13 +191,13 @@ Il parametro c non è il numero di risultati top-k. Nell'esempio originale della
 
 **Tabella 2.3.** Esempio numerico di fusione. B riceve contributi da entrambi i canali e precede A e C; i punteggi non esprimono probabilità di correttezza.
 
-La fusione fa salire un candidato presente in entrambe le liste, anche se il passaggio è errato. Per correggere una relazione estratta male o recuperare un'evidenza assente da tutte le liste serve intervenire a monte. La verifica del supporto documentale va quindi svolta sui passaggi selezionati, indipendentemente dalla loro posizione.
+La RRF somma i contributi delle liste in cui compare un candidato. La sua posizione finale dipende anche dai punteggi degli altri candidati. Un passaggio può ottenere un punteggio alto anche quando contiene un errore. Per correggere una relazione estratta male o trovare un'evidenza assente da tutte le liste occorre intervenire sulle fasi precedenti alla fusione. Il supporto documentale va verificato sui passaggi selezionati, indipendentemente dalla loro posizione.
 
 Nel prototipo, la funzione `_fuse` deduplica i chunk per identificatore all'interno dei canali, applica contributi con denominatore 60 più la posizione e conserva i canali che hanno proposto ciascun risultato. Il codice distingue anche la modalità richiesta da quella effettiva quando uno dei percorsi non fornisce evidenze. Sono proprietà dell'implementazione letta, non un'attestazione dell'esito di nuove prove. La valutazione dovrà registrarle per evitare di attribuire a un confronto ibrido risultati prodotti dal solo canale vettoriale o dal solo grafo.
 
 ## 2.10 Benefici attesi, costi, limiti e condizioni di applicabilità
 
-La rappresentazione a grafo rende espliciti collegamenti che un ranking di segmenti non descrive direttamente. Il beneficio atteso è poter cercare evidenze attraverso identità e relazioni, mantenendo visibile il percorso che ha portato a selezionarle. L'esempio di Aurora mostra la condizione essenziale: gli archi devono rappresentare correttamente le premesse e rimandare a testi sufficienti a interpretarle. Un cammino formalmente disponibile può restare inadeguato se la fonte contiene una limitazione omessa.
+La rappresentazione a grafo rende espliciti collegamenti che un ranking di segmenti non descrive direttamente. Il beneficio atteso è poter cercare evidenze attraverso identità e relazioni e ricostruire il percorso seguito per selezionarle. Nell'esempio di Aurora, il percorso è utile quando gli archi riportano correttamente le relazioni estratte e conducono ai passaggi che le sostengono. Se il grafo omette una limitazione presente nella fonte, il percorso può comunque fornire un contesto insufficiente.
 
 I costi iniziano prima della domanda: occorre definire lo schema, estrarre le informazioni, risolvere le identità e costruire i collegamenti alle fonti. Aggiornamenti del corpus o dell'ontologia possono richiedere nuove elaborazioni. Durante il recupero, espansione, filtri e risoluzione dei riferimenti aggiungono operazioni al percorso vettoriale. Il costo relativo dei due approcci si determina misurando queste operazioni.
 

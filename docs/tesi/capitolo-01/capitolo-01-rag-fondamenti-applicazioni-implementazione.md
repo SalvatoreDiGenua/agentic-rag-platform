@@ -1,8 +1,8 @@
 # Capitolo 1 - Retrieval-Augmented Generation: fondamenti, applicazioni e implementazione
 
-La consultazione di una raccolta documentale comprende almeno due attività: individuare le informazioni utili e ricomporle in una risposta alla domanda posta. La prima richiede un meccanismo di ricerca; la seconda può comportare la sintesi di passaggi, il confronto fra fonti e il riconoscimento di condizioni che limitano la validità di un'affermazione. L'interfaccia conversazionale riunisce queste attività, mentre restano distinti i problemi da risolvere e i criteri di valutazione.
+Chi consulta una raccolta documentale deve prima trovare i passaggi pertinenti e poi usarli per rispondere alla domanda. A seconda del quesito, la risposta può richiedere di sintetizzare più passaggi, confrontare le fonti o verificare quando vale un'affermazione. L'interfaccia conversazionale riunisce ricerca e sintesi, che richiedono criteri di valutazione distinti.
 
-Questo capitolo introduce la Retrieval-Augmented Generation (RAG) nella quale un modello generativo riceve informazioni recuperate da una base esterna. Dopo i principi e gli ambiti di applicazione, il capitolo esamina le operazioni necessarie per realizzare una pipeline documentale: estrazione, suddivisione del testo, rappresentazione vettoriale, ricerca, riordinamento dei risultati e costruzione del contesto. La discussione si concentra sul recupero vettoriale come punto di partenza per comprendere le successive estensioni a grafo e agentiche.
+La Retrieval-Augmented Generation (RAG) fornisce a un modello generativo informazioni recuperate da una fonte esterna. Il capitolo ne descrive i principi e le applicazioni, poi esamina le fasi di una pipeline documentale. L'indicizzazione comprende estrazione, suddivisione del testo e rappresentazione vettoriale. Al momento della domanda il sistema cerca i passaggi pertinenti, li riordina e costruisce il contesto. Il recupero vettoriale serve da punto di partenza per le estensioni a grafo e agentiche.
 
 ## 1.1 Large Language Model, conoscenza parametrica e limiti nella consultazione documentale
 
@@ -23,7 +23,7 @@ Le informazioni apprese dal modello e i documenti che l'utente vuole consultare 
 
 ## 1.2 Il paradigma RAG: recupero delle evidenze e generazione condizionata
 
-La Retrieval-Augmented Generation combina un meccanismo di recupero delle informazioni con un modello generativo. Lewis et al. hanno formalizzato un'architettura nella quale una memoria parametrica, costituita dal generatore, interagisce con una memoria non parametrica, rappresentata da un indice documentale esterno [3]. Nel loro lavoro il retriever e il generatore sono inseriti in un modello probabilistico addestrato congiuntamente. Le applicazioni indicate oggi come sistemi RAG comprendono anche pipeline modulari che usano modelli già addestrati e inseriscono nel prompt i passaggi recuperati, senza riprodurre quel processo di addestramento.
+Lewis et al. hanno formalizzato un'architettura nella quale una memoria parametrica, costituita dal generatore, interagisce con una memoria non parametrica, rappresentata da un indice documentale esterno [3]. Nel loro lavoro il retriever e il generatore sono inseriti in un modello probabilistico addestrato congiuntamente. Le applicazioni indicate oggi come sistemi RAG comprendono anche pipeline modulari che usano modelli già addestrati e inseriscono nel prompt i passaggi recuperati, senza riprodurre quel processo di addestramento.
 
 Per descrivere una pipeline applicativa, si consideri una raccolta di documenti \(\mathcal{D}\), suddivisa in segmenti testuali \(\mathcal{Z}=\{z_1,\ldots,z_N\}\). Ricevuta una domanda \(q\), il componente di recupero seleziona un insieme ordinato di candidati. Questi vengono eventualmente filtrati, riordinati ed espansi, formando il contesto \(\mathcal{C}(q)\) fornito al generatore. Il funzionamento può essere rappresentato schematicamente come:
 
@@ -70,7 +70,7 @@ Nei manuali tecnici, il contenuto utile può trovarsi in elementi strutturalment
 
 Un corpus specialistico, come quello relativo al regolamento europeo sull'intelligenza artificiale comunemente chiamato AI Act, permette di formulare domande che coinvolgono definizioni, ruoli, condizioni e collegamenti fra fonti. Nel presente lavoro la raccolta comprende testi normativi, orientamenti e capitoli del codice di buone pratiche sui modelli di IA per finalità generali; la sua composizione sarà descritta nel capitolo sperimentale. Il dominio viene qui richiamato come caso di consultazione documentale. Una domanda che chiede di confrontare il contenuto di due documenti richiede di identificarli e mantenere distinti i rispettivi riferimenti, senza trattare qualsiasi testo della raccolta come equivalente per natura, data o funzione.
 
-Nel protocollo sperimentale vanno previste due verifiche. La prima riguarda la tracciabilità: l'utente riesce a identificare la raccolta interrogata e a ritrovare il passaggio citato nella fonte corretta? La seconda riguarda la copertura: il sistema segnala le richieste a cui i documenti non permettono di rispondere? La fluidità della risposta, da sola, non consente di valutare questi aspetti.
+Il protocollo sperimentale deve verificare se l'utente riesce a identificare la raccolta interrogata e a ritrovare il passaggio citato nella fonte corretta. Deve anche controllare se il sistema segnala quando i documenti disponibili non bastano a rispondere. La fluidità della risposta, da sola, non consente di valutare né la tracciabilità né il riconoscimento dell'insufficienza documentale.
 
 ## 1.4 RAG, ricerca tradizionale, fine-tuning e contesto lungo: obiettivi e differenze
 
@@ -101,7 +101,7 @@ L'indicizzazione trasforma i documenti originali in una rappresentazione interro
 
 Ricomporre una parola spezzata a fine riga può aiutare la ricerca. Numeri, segni e struttura richiedono più attenzione perché rimuoverli può alterare formule, elenchi e riferimenti. Le regole di normalizzazione dipendono quindi dal tipo di documento e vanno controllate su casi rappresentativi.
 
-Un esempio chiarisce il rapporto fra normalizzazione e provenienza. Il testo usato per calcolare una rappresentazione vettoriale, o _embedding_, può contenere spazi ricomposti, mentre il passaggio da mostrare all'utente deve rimanere riconducibile alla pagina originale. Se le posizioni dei caratteri, dette _offset_, vengono calcolate sul testo normalizzato e poi applicate senza conversione al testo originario, possono identificare intervalli diversi. La rappresentazione destinata alla ricerca e quella usata per verificare una citazione devono quindi essere collegate esplicitamente. La sezione 1.6 descriverà come si costruiscono e si confrontano gli embedding.
+La ricomposizione modifica il testo usato per calcolare la rappresentazione vettoriale, o _embedding_, del passaggio. Le posizioni dei caratteri, dette _offset_, possono allora differire tra il testo normalizzato e quello estratto dalla pagina originale. Per mostrare e verificare la citazione, l'applicazione deve poter ricondurre gli intervalli del testo indicizzato alla pagina di origine. La sezione 1.6 descriverà come si costruiscono e si confrontano gli embedding.
 
 Per ogni unità indicizzata è utile conservare l'identificativo del documento, la pagina, la posizione del passaggio, la raccolta e la versione della fonte. Questi metadati permettono di filtrare i risultati, mostrare i riferimenti e verificare quali passaggi siano stati usati. In una sperimentazione, gli identificativi e gli hash dei documenti aiutano a distinguere una modifica dell'algoritmo da una variazione del corpus interrogato.
 
@@ -174,7 +174,7 @@ I confini del padre devono inoltre riflettere una porzione interpretabile del do
 
 Le gerarchie non si limitano al contenimento del testo originale. RAPTOR costruisce un albero attraverso operazioni ricorsive di rappresentazione vettoriale, raggruppamento e sintesi dei segmenti, rendendo recuperabili contenuti a livelli diversi di astrazione [12]. In una gerarchia basata su sintesi, il padre è un testo generato; in una gerarchia di contenimento, il padre è una porzione della fonte. Quando il padre è una sintesi generata, la valutazione deve controllarne anche la fedeltà alla fonte.
 
-Con l'espansione, il segmento recuperato e il contesto fornito al generatore possono avere estensioni diverse. Il retriever può selezionare una foglia pertinente, mentre il segmento padre contiene l'evidenza completa. Il protocollo deve registrare separatamente i segmenti recuperati e il contesto effettivamente fornito. Il numero di chunk, da solo, non indica quanto testo sia stato passato al generatore né quali informazioni copra.
+Con l'espansione, il segmento recuperato e il contesto fornito al generatore possono avere estensioni diverse. Il retriever può selezionare una foglia pertinente e il segmento padre può aggiungere il contesto che manca alla foglia. Il protocollo deve registrare separatamente i segmenti recuperati e il contesto effettivamente fornito. Il numero di chunk, da solo, non indica quanto testo sia stato passato al generatore né quali informazioni copra.
 
 ## 1.9 Limiti: evidenze incomplete, risposte prive di supporto e domande relazionali
 
@@ -192,7 +192,7 @@ Resta inoltre il problema dei collegamenti necessari a rispondere che la similar
 
 Un'altra direzione riguarda l'organizzazione delle informazioni in strutture che rendano espliciti collegamenti fra entità. Il termine GraphRAG comprende approcci differenti; Edge et al. studiano, in particolare, un'architettura che costruisce un grafo di entità e sintesi di comunità per rispondere a domande globali sul corpus [15]. Il capitolo successivo distinguerà queste famiglie dal recupero locale attraverso entità e relazioni, chiarendo il ruolo di RDF, ontologie e provenienza documentale.
 
-Il confronto sperimentale usa il RAG vettoriale come riferimento e ne documenta componenti e parametri. Il confronto con recupero a grafo e orchestrazione agentica dovrà misurare quali errori cambiano, per quali domande e con quali costi. La presenza di una componente aggiuntiva, da sola, non stabilisce un miglioramento: sono le evidenze sperimentali a delimitare il beneficio e le condizioni in cui si manifesta.
+Il RAG vettoriale serve da riferimento sperimentale. Il protocollo ne documenta componenti e parametri. Per il recupero a grafo e l'orchestrazione agentica, la valutazione dovrà misurare quali errori cambiano, per quali tipi di domanda e a quale costo. Queste misure serviranno a valutare se le componenti aggiuntive portino benefici e in quali condizioni.
 
 ## Riferimenti bibliografici del capitolo
 
