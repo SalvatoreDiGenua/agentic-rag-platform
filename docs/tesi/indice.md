@@ -20,19 +20,21 @@ Proposta basata sul codice e sui PDF esaminati il 17 novembre 2026. Le voci sper
 
 1.2 Il paradigma RAG: recupero delle evidenze e generazione condizionata.
 
-1.3 Applicazioni: question answering documentale, assistenti aziendali, manuali tecnici e consultazione di corpus specialistici.
+1.3 Architettura logica di un sistema RAG documentale.
 
-1.4 RAG, ricerca tradizionale, fine-tuning e contesto lungo: obiettivi e differenze.
+1.4 Applicazioni: question answering documentale, assistenti aziendali, manuali tecnici e consultazione di corpus specialistici.
 
-1.5 La pipeline di indicizzazione: estrazione, normalizzazione, metadati e chunking.
+1.5 RAG, ricerca tradizionale, fine-tuning e contesto lungo: obiettivi e differenze.
 
-1.6 Embedding, similarità semantica, vector store e ricerca approssimata.
+1.6 La pipeline di indicizzazione: estrazione, normalizzazione, metadati e chunking.
 
-1.7 Recupero top-k, soglie, reranking e costruzione del contesto.
+1.7 Embedding, similarità semantica, vector store e ricerca approssimata.
 
-1.8 Chunking gerarchico e recupero del contesto padre.
+1.8 Recupero top-k, soglie, reranking e costruzione del contesto.
 
-1.9 Limiti: evidenze incomplete, risposte prive di supporto e difficoltà delle domande relazionali.
+1.9 Chunking gerarchico e recupero del contesto padre.
+
+1.10 Limiti: evidenze incomplete, risposte prive di supporto e difficoltà delle domande relazionali.
 
 **Obiettivo del capitolo:** il lettore comprende che cos'è un RAG, dove si applica e quali passaggi servono a implementarlo. Il progetto concreto verrà introdotto dopo queste basi.
 
@@ -56,7 +58,9 @@ Proposta basata sul codice e sui PDF esaminati il 17 novembre 2026. Le voci sper
 
 2.9 Hybrid GraphRAG e fusione dei ranking mediante RRF.
 
-2.10 Benefici attesi, costi, limiti e condizioni di applicabilità.
+2.10 Architetture logiche dei sistemi GraphRAG.
+
+2.11 Benefici attesi, costi, limiti e condizioni di applicabilità.
 
 **Delimitazione:** il prototipo implementa recupero su entità/relazioni e fusione ibrida. La sezione sulle comunità descrive un'altra famiglia di architetture, non una funzionalità sviluppata.
 

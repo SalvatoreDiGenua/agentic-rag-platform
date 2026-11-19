@@ -39,28 +39,21 @@ In questa notazione \(R\) è la procedura di recupero, \(G_\theta\) il generator
 
 Per implementare la pipeline conviene separare la preparazione della raccolta dall'elaborazione della domanda. Durante l'indicizzazione il sistema estrae i contenuti, li organizza in unità recuperabili e costruisce gli indici. Durante l'interrogazione seleziona il materiale pertinente e prepara l'input per il modello. Il sistema riusa gli indici per le domande successive e li aggiorna quando cambia la raccolta.
 
-```mermaid
-flowchart LR
-    subgraph I[Indicizzazione]
-        D[Documenti] --> E[Estrazione e normalizzazione]
-        E --> S[Segmenti e metadati]
-        S --> V[Embedding e indice vettoriale]
-    end
-    subgraph Q[Interrogazione]
-        U[Domanda] --> R[Recupero dei candidati]
-        R --> C[Selezione e costruzione del contesto]
-        C --> G[Generazione della risposta]
-        G --> A[Risposta e riferimenti alle fonti]
-    end
-    V --> R
-    U --> G
-```
-
-_Figura 1.1. Schema concettuale originale di una pipeline RAG vettoriale. Il recupero comprende la rappresentazione della domanda nello spazio di ricerca. Il collegamento fra risposta e fonti deve essere implementato e controllato: non discende automaticamente dalla presenza dell'indice._
-
 Se l'utente chiede a quali condizioni può eseguire un intervento, la ricerca nelle procedure tecniche deve trovare anche i prerequisiti. Il generatore deve conservarli mentre spiega l'operazione. Con la sola descrizione dell'intervento, anche una risposta scorrevole può omettere una condizione necessaria.
 
-## 1.3 Applicazioni: question answering documentale, assistenti aziendali, manuali tecnici e consultazione di corpus specialistici
+## 1.3 Architettura logica di un sistema RAG documentale
+
+La Figura 1.1 mostra un'architettura modulare con due flussi che condividono una base documentale indicizzata. Nel primo, il servizio di ingestione legge i documenti, ne estrae il testo e lo suddivide in segmenti. A ciascun segmento associa un identificatore e i metadati utili a risalire alla fonte, come il documento e la pagina. Nel RAG vettoriale, un modello di embedding trasforma i segmenti in vettori e l'indice li rende ricercabili. L'archivio dei segmenti e l'indice svolgono funzioni distinte e possono essere ospitati dallo stesso servizio [16].
+
+![Architettura logica RAG con i flussi di indicizzazione e interrogazione](assets/figura-01-01-architettura-rag.png)
+
+_Figura 1.1. Architettura logica di un RAG documentale vettoriale. L'indicizzazione rende ricercabili i segmenti e associa a ciascuno i riferimenti alla fonte. All'interrogazione, il servizio di risposta usa l'indice per costruire il contesto fornito al generatore. Elaborazione originale._
+
+Nel secondo flusso, il servizio di risposta riceve la domanda e invoca il componente di recupero, che la rappresenta nello spazio dell'indice vettoriale. Il componente di recupero restituisce passaggi candidati e riferimenti di origine. Il servizio può filtrare o riordinare i passaggi prima di preparare il contesto per il modello linguistico. L'applicazione usa i riferimenti conservati durante il recupero per rendere consultabili le fonti dalla risposta. Stabilire se le fonti sostengano le singole affermazioni richiede una verifica ulteriore [4].
+
+Una realizzazione commerciale può usare **Azure AI Search** per mantenere l'indice con testo, vettori e metadati e **Azure OpenAI** per calcolare gli embedding e generare la risposta. In questa configurazione il servizio applicativo coordina le chiamate: invia la domanda al servizio di ricerca, costruisce il contesto dai risultati e lo passa al modello. Azure AI Search permette anche di combinare ricerca testuale e vettoriale nella stessa interrogazione. In questo caso il termine _ibrido_ riguarda i due segnali usati per selezionare i passaggi [16].
+
+## 1.4 Applicazioni: question answering documentale, assistenti aziendali, manuali tecnici e consultazione di corpus specialistici
 
 Una prima applicazione del RAG è il question answering documentale: l'utente formula una domanda e riceve una risposta costruita su uno o più passaggi della raccolta. Rispetto alla semplice restituzione di documenti, l'interfaccia conversazionale richiede al sistema di selezionare le informazioni pertinenti e presentarle nel formato richiesto. Nei compiti che prevedono citazioni è necessario valutare anche se i riferimenti sostengano le affermazioni e se coprano il contenuto della risposta; il lavoro di Gao et al. su ALCE considera esplicitamente queste dimensioni [4].
 
@@ -72,7 +65,7 @@ Un corpus specialistico, come quello relativo al regolamento europeo sull'intell
 
 Il protocollo sperimentale deve verificare se l'utente riesce a identificare la raccolta interrogata e a ritrovare il passaggio citato nella fonte corretta. Deve anche controllare se il sistema segnala quando i documenti disponibili non bastano a rispondere. La fluidità della risposta, da sola, non consente di valutare né la tracciabilità né il riconoscimento dell'insufficienza documentale.
 
-## 1.4 RAG, ricerca tradizionale, fine-tuning e contesto lungo: obiettivi e differenze
+## 1.5 RAG, ricerca tradizionale, fine-tuning e contesto lungo: obiettivi e differenze
 
 Il RAG riunisce funzioni che possono essere realizzate anche separatamente. Un sistema di ricerca restituisce documenti o passaggi ordinati secondo una misura di pertinenza; un modello generativo produce testo; l'adattamento mediante fine-tuning modifica i parametri di un modello sulla base di dati e obiettivi aggiuntivi. La scelta dipende da quale funzione debba essere migliorata e da quali informazioni debbano rimanere esplicitamente consultabili.
 
@@ -95,13 +88,13 @@ _Tabella 1.1. Confronto funzionale degli approcci. Le righe descrivono operazion
 
 Il confronto sperimentale richiede un obiettivo comune. Localizzare una pagina e sintetizzare più passaggi con citazioni, per esempio, richiedono criteri di valutazione diversi.
 
-## 1.5 La pipeline di indicizzazione: estrazione, normalizzazione, metadati e chunking
+## 1.6 La pipeline di indicizzazione: estrazione, normalizzazione, metadati e chunking
 
 L'indicizzazione trasforma i documenti originali in una rappresentazione interrogabile. Nell'estrazione del testo dai PDF occorre controllare l'ordine di lettura. Colonne, intestazioni, tabelle e note possono alterare la sequenza dei passaggi estratti. Un PDF acquisito come immagine richiede inoltre un passaggio di riconoscimento ottico dei caratteri, o OCR, quando non contiene uno strato testuale utilizzabile.
 
 Ricomporre una parola spezzata a fine riga può aiutare la ricerca. Numeri, segni e struttura richiedono più attenzione perché rimuoverli può alterare formule, elenchi e riferimenti. Le regole di normalizzazione dipendono quindi dal tipo di documento e vanno controllate su casi rappresentativi.
 
-La ricomposizione modifica il testo usato per calcolare la rappresentazione vettoriale, o _embedding_, del passaggio. Le posizioni dei caratteri, dette _offset_, possono allora differire tra il testo normalizzato e quello estratto dalla pagina originale. Per mostrare e verificare la citazione, l'applicazione deve poter ricondurre gli intervalli del testo indicizzato alla pagina di origine. La sezione 1.6 descriverà come si costruiscono e si confrontano gli embedding.
+La ricomposizione modifica il testo usato per calcolare la rappresentazione vettoriale, o _embedding_, del passaggio. Le posizioni dei caratteri, dette _offset_, possono allora differire tra il testo normalizzato e quello estratto dalla pagina originale. Per mostrare e verificare la citazione, l'applicazione deve poter ricondurre gli intervalli del testo indicizzato alla pagina di origine. La sezione 1.7 descriverà come si costruiscono e si confrontano gli embedding.
 
 Per ogni unità indicizzata è utile conservare l'identificativo del documento, la pagina, la posizione del passaggio, la raccolta e la versione della fonte. Questi metadati permettono di filtrare i risultati, mostrare i riferimenti e verificare quali passaggi siano stati usati. In una sperimentazione, gli identificativi e gli hash dei documenti aiutano a distinguere una modifica dell'algoritmo da una variazione del corpus interrogato.
 
@@ -113,7 +106,7 @@ L'eventuale sovrapposizione fra chunk, o _overlap_, conserva porzioni comuni ai 
 
 L'aggiornamento della raccolta completa il ciclo di indicizzazione. Quando un documento cambia, il sistema deve stabilire quali segmenti e vettori siano ancora validi e quali debbano essere ricostruiti. La stessa attenzione riguarda le modifiche al modello di embedding o alla procedura di segmentazione. Un indice sperimentale è riproducibile soltanto se si conoscono le fonti e le trasformazioni che lo hanno prodotto.
 
-## 1.6 Embedding, similarità semantica, vector store e ricerca approssimata
+## 1.7 Embedding, similarità semantica, vector store e ricerca approssimata
 
 Un embedding rappresenta un contenuto attraverso un vettore numerico. Per il recupero testuale si cerca una rappresentazione nella quale la vicinanza fra vettori sia informativa rispetto alla pertinenza di domanda e passaggio. Sentence-BERT, proposto da Reimers e Gurevych, costituisce un riferimento per la produzione di rappresentazioni di frasi confrontabili mediante similarità coseno [9]. Questo risultato non implica che qualsiasi vettore prodotto da un modello linguistico sia adatto alla ricerca documentale.
 
@@ -137,7 +130,7 @@ HNSW, Hierarchical Navigable Small World, organizza i vettori attraverso una ger
 
 Per valutare l'indice si confrontano i vicini approssimati con quelli di una ricerca esaustiva condotta con la stessa metrica. Separatamente, si verifica se i passaggi recuperati contengono le evidenze necessarie per rispondere. Un indice può riprodurre bene l'ordinamento vettoriale anche quando l'encoder non assegna una posizione favorevole al passaggio che risponde alla domanda.
 
-## 1.7 Recupero top-k, soglie, reranking e costruzione del contesto
+## 1.8 Recupero top-k, soglie, reranking e costruzione del contesto
 
 Il recupero top-k seleziona fino a \(k\) candidati secondo l'ordinamento del retriever. Con una ricerca approssimata, i risultati possono differire da quelli della ricerca esaustiva. Il parametro \(k\) esprime una quantità di risultati da considerare, non il numero di evidenze necessario a rispondere. Se nessun segmento contiene la risposta, un ordinamento può comunque restituire dei candidati. Se la risposta richiede più fonti, un valore troppo piccolo può escludere un passaggio necessario anche quando l'indice lo contiene.
 
@@ -160,7 +153,7 @@ dove \(I\) rappresenta le istruzioni, \(H\) la cronologia eventualmente inclusa 
 
 Il generatore deve poter distinguere domanda, istruzioni, fonti e riferimenti. Per esempio, una richiesta può prescrivere di usare soltanto i passaggi forniti e indicare gli aspetti non documentati. La verifica deve accertare se il modello ha seguito l'istruzione. Aggiungere testo senza verificare il suo ruolo non equivale ad aumentare le evidenze utili: nei compiti analizzati da Liu et al., anche la posizione delle informazioni nel contesto influenza il risultato [7].
 
-## 1.8 Chunking gerarchico e recupero del contesto padre
+## 1.9 Chunking gerarchico e recupero del contesto padre
 
 Una strategia per costruire il contesto consiste nel recuperare segmenti brevi ed espanderli attraverso la struttura del documento. La stessa porzione di testo può infatti avere una dimensione adatta alla ricerca e una dimensione diversa adatta alla lettura. Un segmento breve può essere specifico rispetto alla domanda, ma omettere il titolo, il soggetto o le condizioni espresse nel paragrafo precedente. Un segmento molto ampio può contenere queste informazioni insieme a materiale non necessario. Il chunking gerarchico consente di organizzare esplicitamente più livelli di contesto.
 
@@ -176,7 +169,7 @@ Le gerarchie non si limitano al contenimento del testo originale. RAPTOR costrui
 
 Per valutare l'espansione, il protocollo deve registrare separatamente i segmenti recuperati e il contesto fornito al generatore. Il numero di chunk, da solo, non indica quanto testo sia stato passato al generatore né quali informazioni copra.
 
-## 1.9 Limiti: evidenze incomplete, risposte prive di supporto e difficoltà delle domande relazionali
+## 1.10 Limiti: evidenze incomplete, risposte prive di supporto e difficoltà delle domande relazionali
 
 Un errore nella risposta può insorgere prima della generazione. Il documento potrebbe mancare dalla raccolta, oppure il testo pertinente potrebbe essere stato estratto male. Il chunking può separare una condizione dalla regola e il recupero può escludere un passaggio. Anche con le informazioni nel contesto, il modello può interpretarle erroneamente. Considerare tutti questi casi come problemi di generazione rende più difficile individuare la componente da correggere.
 
@@ -227,3 +220,5 @@ I riferimenti seguenti identificano le opere consultate. Gli anni seguono la pri
 [14] Asai, A., Wu, Z., Wang, Y., Sil, A., e Hajishirzi, H. (2023). _Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection_. [arXiv:2310.11511](https://arxiv.org/abs/2310.11511).
 
 [15] Edge, D., et al. (2024, versione 2 del 2025). _From Local to Global: A Graph RAG Approach to Query-Focused Summarization_. [arXiv:2404.16130v2](https://arxiv.org/abs/2404.16130v2).
+
+[16] Microsoft. _Retrieval-augmented generation (RAG) in Foundry IQ (Azure AI Search)_. Microsoft Learn, consultata il 19 novembre 2026. [Documentazione](https://learn.microsoft.com/en-us/azure/search/retrieval-augmented-generation-overview).

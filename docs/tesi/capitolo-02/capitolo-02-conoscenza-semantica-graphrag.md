@@ -195,7 +195,29 @@ Un candidato assente da entrambe le liste resta fuori dalla fusione. Per trovare
 
 Nel prototipo, la funzione `_fuse` deduplica i chunk per identificatore all'interno dei canali, applica contributi con denominatore 60 più la posizione e conserva i canali che hanno proposto ciascun risultato. La fusione si applica quando entrambi i canali restituiscono candidati. Se contribuisce un solo canale, il servizio restituisce i suoi candidati e indica come effettiva la modalità corrispondente. Se entrambi sono vuoti, restituisce un elenco vuoto con modalità effettiva Vector. La valutazione deve registrare il numero di candidati insieme alle modalità richiesta ed effettiva.
 
-## 2.10 Benefici attesi, costi, limiti e condizioni di applicabilità
+## 2.10 Architetture logiche dei sistemi GraphRAG
+
+Nelle architetture considerate in questo capitolo il grafo affianca l'archivio dei segmenti introdotto nella Figura 1.1. Durante l'indicizzazione, la pipeline estrae le entità e le relazioni, risolve le identità e registra il collegamento fra i fatti estratti e i passaggi di origine. Tale collegamento permette di tornare al testo da un risultato del grafo (§2.4). La variante a comunità prepara anche le sintesi a partire dalla struttura del grafo [10]. La scelta degli artefatti da costruire dipende dal percorso disponibile quando arriva la domanda.
+
+![Architetture logiche GraphRAG con indicizzazione e tre percorsi di interrogazione](assets/figura-02-02-architetture-graphrag.png)
+
+**Figura 2.2.** Architetture logiche GraphRAG. I tre percorsi di interrogazione rappresentano configurazioni alternative. Le sintesi di comunità si costruiscono per il percorso globale e l'indice vettoriale serve il ramo vettoriale del percorso ibrido. Elaborazione originale sulla base dei §§2.7–2.9.
+
+Nel **recupero locale**, il servizio di risposta collega la domanda alle entità iniziali, esplora le relazioni entro un budget e recupera i passaggi associati agli archi selezionati (§2.7). Per la procedura Aurora, il generatore può così ricevere sia il passaggio che associa la procedura alla categoria sia quello relativo al requisito. Nel **recupero ibrido vettore–grafo**, il servizio interroga anche l'indice vettoriale e riconduce le evidenze del grafo agli identificatori dei segmenti prima di fondere le due graduatorie (§2.9). Nell'**architettura a comunità**, una domanda sui temi dell'intero corpus viene elaborata usando le sintesi preparate in fase di indicizzazione. Nel metodo di Edge et al. le sintesi alimentano risposte parziali poi aggregate dal generatore [10].
+
+Nel §1.3 il termine _ibrido_ designa la combinazione di ricerca testuale e vettoriale. Nella Figura 2.2 designa la fusione fra il recupero vettoriale e quello a grafo. La Tabella 2.4 mostra come tre offerte commerciali coprono ruoli diversi, dall'archivio interrogabile con SPARQL o Cypher alla gestione della costruzione del grafo [12–14].
+
+| Tecnologia commerciale | Ruolo nell'architettura logica |
+| --- | --- |
+| Neo4j Aura con Neo4j GraphRAG per Python [12] | Il database ospita il grafo con proprietà. Il componente di recupero può selezionare nodi per similarità vettoriale e proseguire con una query Cypher sulle relazioni. Il risultato del primo stadio alimenta il secondo. |
+| Amazon Bedrock Knowledge Bases con Neptune Analytics [13] | Bedrock gestisce la costruzione e l'aggiornamento del grafo dai documenti in Amazon S3. Neptune Analytics conserva il grafo e i vettori usati per il recupero. |
+| Ontotext GraphDB [14] | Fornisce l'archivio RDF e l'interrogazione SPARQL. Il servizio applicativo può usare i risultati delle query per selezionare evidenze e costruire il contesto per il modello. |
+
+**Tabella 2.4.** Esempi di tecnologie commerciali per componenti e servizi GraphRAG.
+
+Il progetto open source **Microsoft GraphRAG** accompagna il lavoro di Edge et al. e offre un riferimento per l'indicizzazione con comunità e la ricerca globale [10, 15]. La sintesi a comunità è qui un'alternativa di letteratura. Il capitolo 4 riprende i percorsi locale e ibrido per descriverne la realizzazione nel prototipo.
+
+## 2.11 Benefici attesi, costi, limiti e condizioni di applicabilità
 
 La rappresentazione a grafo rende espliciti collegamenti che un ranking di segmenti non descrive direttamente. Il beneficio atteso è poter cercare evidenze attraverso identità e relazioni e ricostruire il percorso seguito per selezionarle. Nell'esempio di Aurora, il percorso è utile quando gli archi riportano correttamente le relazioni estratte e conducono ai passaggi che le sostengono. Se il grafo omette una limitazione presente nella fonte, il percorso può comunque fornire un contesto insufficiente.
 
@@ -234,3 +256,11 @@ I riferimenti sono numerati localmente al capitolo. Per gli standard si indica l
 [10] Edge, D., et al. (2024, versione 2 del 2025). _From Local to Global: A Graph RAG Approach to Query-Focused Summarization_. [arXiv:2404.16130v2](https://arxiv.org/abs/2404.16130v2).
 
 [11] Cormack, G. V., Clarke, C. L. A., e Büttcher, S. (2009). _Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods_. Proceedings of SIGIR '09, pp. 758–759. [DOI: 10.1145/1571941.1572114](https://doi.org/10.1145/1571941.1572114).
+
+[12] Neo4j. _GraphRAG for Python_, guida utente e compatibilità con Neo4j Aura, consultata il 19 novembre 2026. [Guida RAG](https://neo4j.com/docs/neo4j-graphrag-python/current/user_guide_rag.html#retriever-configuration) · [Versioni supportate](https://neo4j.com/docs/neo4j-graphrag-python/current/index.html).
+
+[13] Amazon Web Services. _Create an Amazon Bedrock knowledge base with Amazon Neptune Analytics graphs_, consultata il 19 novembre 2026. [Documentazione](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs-build.html).
+
+[14] Ontotext. _GraphDB 11.3 documentation: SPARQL queries_, consultata il 19 novembre 2026. [Documentazione](https://graphdb.ontotext.com/documentation/11.3/sparql-queries.html).
+
+[15] Microsoft. _GraphRAG_, documentazione del progetto open source, consultata il 19 novembre 2026. [Documentazione](https://microsoft.github.io/graphrag/) · [Repository](https://github.com/microsoft/graphrag).

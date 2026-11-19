@@ -94,3 +94,15 @@ Stato: bozza completa disponibile in Markdown e DOCX per la revisione dell'autor
 ## Revisione li-human del 17 novembre 2026
 
 Revisione editoriale applicata ai file Markdown e DOCX; report corrente in `audit/li-human-2026-11-17/revision-summary.json` e riepilogo comune in `../revisione-li-human-capitoli-01-02.md`. Hash, confronti prima/dopo, originali, controlli del contenitore e rendering sono registrati per la nuova versione. I report precedenti con hash diversi sono storici. Il pannello locale conserva il verdetto FLAGGED, senza qualificarlo come prova di paternità. Equazioni, dati, riferimenti e significato tecnico preservati; nessuna nuova verifica integrale della letteratura.
+
+## Integrazione sull’architettura applicativa del 19 novembre 2026
+
+**Perimetro.** Nuovo §2.10 con Figura 2.2 e Tabella 2.4. I percorsi locale, ibrido vettore–grafo e globale a comunità riprendono §§2.7–2.9 e il riferimento [10]. La tabella usa la documentazione Neo4j sul retriever VectorCypher [12], la guida Bedrock alla costruzione del grafo con Neptune Analytics [13] e la guida di GraphDB a SPARQL [14]. Il progetto Microsoft GraphRAG [15] documenta l’implementazione open source a comunità. I limiti passano dal precedente §2.10 al §2.11.
+
+**Revisione.** Workflow 2.0 in modalità `revised_existing` per il capitolo e `writing_and_revision` per il nuovo §2.10. Lettura per paragrafi e per sezione con `academic-writing-skills` e `scientific-writing`, poi verifica scientifica con `paper-review` e confronto mirato con `revisione-prosa-tecnica`. Schemi originali composti localmente. Verificati i rimandi nell’indice e la continuità con i capitoli 3 e 4. I rimandi nelle note storiche si riferiscono alle versioni indicate nelle stesse note.
+
+**Controlli.** Confronto dei passaggi aggiunti fra Markdown e Word e controllo strutturale degli elementi preesistenti. Rendering Microsoft Word e ispezione delle 14 pagine, con maggiore ingrandimento per le aree modificate. Hash del candidato in `../stato-redazione.json`. [Diff dei Markdown](C:/Users/Salvatore%20Di%20Genua/.codex/visualizations/2026/11/19/01a1f5ce-a142-7ea3-ad55-082125c0ddd0/qa-tesi-architetture/diff-architetture-tesi.patch). I controlli precedenti di `li-human`, `humanizer` e `remove-ai-marks` si riferiscono agli hash registrati all’epoca. I controlli di marcatura e l’audit globale S15 restano fuori dal perimetro di questa revisione.
+
+## Allineamento della numerazione del 19 novembre 2026
+
+Il rimando del §2.10 all’architettura RAG ora indica il §1.3 del capitolo 1. Controllati il diff, la struttura dei DOCX e l’impaginazione in Microsoft Word. I numeri nelle note storiche identificano le sezioni delle versioni cui si riferiscono.

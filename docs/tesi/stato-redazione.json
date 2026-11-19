@@ -1,14 +1,117 @@
 {
   "schema_version": "1.0",
   "chapters": {
+    "03": {
+      "chapter_id": "03",
+      "status": "completed",
+      "review_maturity": "draft_ready_for_author_review",
+      "author_approved": false,
+      "current_step": "S14",
+      "source_sha256": "b7810d38ec2c466cb5c79d5b765a1867c6d5227b28d69f818bf4b5086ffe608a",
+      "docx_sha256": "586eb46984134a11779a94097291265cd26cb98eb826583d9e349000252c72e8",
+      "steps": [
+        {
+          "step_id": "S12",
+          "status": "completed",
+          "started_at": null,
+          "completed_at": "2026-11-19T22:42:46+01:00",
+          "input_sha256": "b4d26b139faea128998cb28a058b85ad371dac9ea7fd46850bbb7ce706fff482",
+          "output_sha256": "29b80eb95770f012c7de5f48b280ed88b8771e589ecc81347a8b708e56b86d79",
+          "report_path": "docs/tesi/capitolo-03/capitolo-03-note-redazionali.md",
+          "findings": "Bozza Markdown delle sezioni 3.1–3.10 con riscontro su fonti primarie e codice. Le note riportano piano, evidenze, revisione e audit trasversale parziale.",
+          "limitations": [
+            "Verifica umana delle fonti in attesa.",
+            "L'audit globale richiede i capitoli e le evidenze sperimentali mancanti."
+          ],
+          "skills_used": [
+            "academic-writing-skills",
+            "paper-review"
+          ],
+          "skill_versions_or_hashes": {
+            "academic-writing-skills": "2d2aecea9862f85df91f4a802295fe4ce58170c8a5b0d9fce935040e83380d67",
+            "paper-review": "4ae798c33bc20f19c52881e8a4a42f322d896dbb884d76411317985ee5c7500b"
+          }
+        },
+        {
+          "step_id": "S13",
+          "status": "completed",
+          "started_at": null,
+          "completed_at": "2026-11-19T22:49:51+01:00",
+          "input_sha256": "29b80eb95770f012c7de5f48b280ed88b8771e589ecc81347a8b708e56b86d79",
+          "output_sha256": "9310c9209f25395d436e87975922b69257b74b9aeebd581b32ef6e406e7f9028",
+          "report_path": "docs/tesi/capitolo-03/capitolo-03-note-redazionali.md",
+          "findings": "DOCX esportato tramite il server MCP WordCraft locale 0.14.0.",
+          "limitations": [],
+          "skills_used": [
+            "documents"
+          ],
+          "skill_versions_or_hashes": {
+            "documents": "ec359f860a595072fd7f6daefc00fcc43dc5a95b56e323a9b274ff9495212c1a"
+          }
+        },
+        {
+          "step_id": "S14",
+          "status": "completed",
+          "started_at": null,
+          "completed_at": "2026-11-19T22:49:51+01:00",
+          "input_sha256": "9310c9209f25395d436e87975922b69257b74b9aeebd581b32ef6e406e7f9028",
+          "output_sha256": "9310c9209f25395d436e87975922b69257b74b9aeebd581b32ef6e406e7f9028",
+          "report_path": "docs/tesi/capitolo-03/capitolo-03-note-redazionali.md",
+          "findings": "Confronto con Markdown, controllo OOXML e ispezione visiva delle otto pagine renderizzate con WordCraft.",
+          "limitations": [
+            "Il renderer Documents richiede soffice.exe, assente dal PATH."
+          ],
+          "skills_used": [
+            "documents"
+          ],
+          "skill_versions_or_hashes": {
+            "documents": "ec359f860a595072fd7f6daefc00fcc43dc5a95b56e323a9b274ff9495212c1a"
+          }
+        }
+      ],
+      "revisions": [
+        {
+          "date": "2026-11-19T22:02:21.304554+00:00",
+          "kind": "applicazione dei rilievi approvati del capitolo 3",
+          "workflow_version": "2.0.0",
+          "source_before_sha256": "29b80eb95770f012c7de5f48b280ed88b8771e589ecc81347a8b708e56b86d79",
+          "source_after_sha256": "b7810d38ec2c466cb5c79d5b765a1867c6d5227b28d69f818bf4b5086ffe608a",
+          "docx_before_sha256": "9310c9209f25395d436e87975922b69257b74b9aeebd581b32ef6e406e7f9028",
+          "docx_after_sha256": "32ca11ca9482bacf09c0b2b2032ceed65b54d1c31677445d1fe27c179c21b2eb",
+          "report": "C:/Users/Salvatore Di Genua/.codex/visualizations/2026/11/19/01a1f37c-9a06-7701-b173-042047cf64bc/diff-revisione-capitolo-03-v2.md",
+          "status": "completed",
+          "checks": [
+            "Interventi C3.01–C3.13 applicati e riferimenti AIS aggiornati come da audit parziale.",
+            "Corrispondenza Markdown e DOCX per testo, 12 titoli, 10 celle e 7 riferimenti bibliografici.",
+            "Esportazione con Microsoft Word e ispezione visiva delle 8 pagine."
+          ],
+          "scope_note": "Approvazione degli interventi, con revisione finale della tesi e audit trasversale ancora aperti."
+        },
+        {
+          "date": "2026-11-19T22:15:08.312718+00:00",
+          "kind": "allineamento tipografico del capitolo 3",
+          "workflow_version": "2.0.0",
+          "source_before_sha256": "b7810d38ec2c466cb5c79d5b765a1867c6d5227b28d69f818bf4b5086ffe608a",
+          "source_after_sha256": "b7810d38ec2c466cb5c79d5b765a1867c6d5227b28d69f818bf4b5086ffe608a",
+          "docx_before_sha256": "32ca11ca9482bacf09c0b2b2032ceed65b54d1c31677445d1fe27c179c21b2eb",
+          "docx_after_sha256": "586eb46984134a11779a94097291265cd26cb98eb826583d9e349000252c72e8",
+          "status": "completed",
+          "checks": [
+            "Stili di testo, titoli, tabella, didascalia e bibliografia ripresi dal capitolo 2.",
+            "Testo, celle, collegamenti, formato pagina e campo di numerazione verificati.",
+            "Esportazione Microsoft Word e ispezione visiva delle otto pagine."
+          ]
+        }
+      ]
+    },
     "02": {
       "chapter_id": "02",
       "status": "completed",
       "review_maturity": "draft_ready_for_author_review",
       "author_approved": false,
-      "current_step": "S15",
-      "source_sha256": "7ee84c7898960a1809e8cbe5889f0ee62f40c6034a1983b8e31c813161d71114",
-      "docx_sha256": "2129daa7dfd19617bf4045a4180a9f903fffbf12dd99418d83a2cdf24a1937fb",
+      "current_step": "S14",
+      "source_sha256": "ada861a33900206314471b091a155ff569def713a3c9689a4ae14dfc63b165cb",
+      "docx_sha256": "8cfc14cf01e0b1dc600d847468d28ffa2c09dd69aa6a1b81a0aec69836195945",
       "steps": [
         {
           "step_id": "S01",
@@ -977,6 +1080,68 @@
           "report": "docs/tesi/audit-revisione-prosa-tecnica.md",
           "source_after_sha256": "7ee84c7898960a1809e8cbe5889f0ee62f40c6034a1983b8e31c813161d71114",
           "docx_after_sha256": "2129daa7dfd19617bf4045a4180a9f903fffbf12dd99418d83a2cdf24a1937fb"
+        },
+        {
+          "date": "2026-11-19T21:38:45.924584+00:00",
+          "kind": "applicazione dei rilievi sui capitoli esistenti",
+          "workflow_version": "2.0.0",
+          "source_before_sha256": "7ee84c7898960a1809e8cbe5889f0ee62f40c6034a1983b8e31c813161d71114",
+          "source_after_sha256": "80c77e3aea433022d67c1a23d6c04dbb19842d3b099e82d4481c7fe888a8675b",
+          "docx_before_sha256": "2129daa7dfd19617bf4045a4180a9f903fffbf12dd99418d83a2cdf24a1937fb",
+          "docx_after_sha256": "b76b8de893ab769cf8ecd96a855b63cb5d6499ee18da9d6b05cfac5e314a0809",
+          "report": "C:/Users/Salvatore Di Genua/.codex/visualizations/2026/11/19/01a1f37c-9a06-7701-b173-042047cf64bc/diff-revisione-tesi-v2.md",
+          "status": "completed",
+          "checks": [
+            "Riscontro delle modifiche nei due formati e integrità di citazioni, formule, tabelle, figure e struttura del contenitore Word.",
+            "Esportazione Microsoft Word e ispezione visiva delle 12 pagine.",
+            "Esecuzione dei listati Turtle e SPARQL e ricalcolo della tabella RRF."
+          ],
+          "scope_note": "Correzioni autorizzate dall'autore. I controlli storici restano riferiti ai rispettivi hash. L'audit globale S15 resta aperto."
+        },
+        {
+          "date": "2026-11-19T23:08:48+01:00",
+          "kind": "integrazione architetture applicative richiesta dal relatore",
+          "workflow_version": "2.0.0",
+          "source_before_sha256": "80c77e3aea433022d67c1a23d6c04dbb19842d3b099e82d4481c7fe888a8675b",
+          "source_after_sha256": "06226292a8b315c6b5463e37015e3edf4d42bf5482e867f411d25b46aa500847",
+          "docx_before_sha256": "b76b8de893ab769cf8ecd96a855b63cb5d6499ee18da9d6b05cfac5e314a0809",
+          "docx_after_sha256": "06ec148dcfb8fe9ffce242800bc095041fc5682348875ff34e40765483d3c29d",
+          "report": "docs/tesi/capitolo-02/capitolo-02-note-redazionali.md",
+          "status": "completed",
+          "skills_used": [
+            "academic-writing-skills",
+            "scientific-writing",
+            "paper-review",
+            "revisione-prosa-tecnica",
+            "documents"
+          ],
+          "skill_versions_or_hashes": {
+            "academic-writing-skills": "2d2aecea9862f85df91f4a802295fe4ce58170c8a5b0d9fce935040e83380d67",
+            "scientific-writing": "f6026e7d79cd3133e9343a7d6e6c5e06f4ad061888efb6a73fcb95e073eebf67",
+            "paper-review": "4ae798c33bc20f19c52881e8a4a42f322d896dbb884d76411317985ee5c7500b",
+            "revisione-prosa-tecnica": "0a8539e34fde175d99a91cdfefcee43668dc50cb4812585712b3a556bf84303e",
+            "documents": "ec359f860a595072fd7f6daefc00fcc43dc5a95b56e323a9b274ff9495212c1a"
+          },
+          "checks": [
+            "Ricognizione, stesura della nuova sezione, verifica delle fonti ufficiali e revisione scientifica ed editoriale mirata.",
+            "Nuovi paragrafi, didascalie, riferimenti e celle confrontati con il Markdown. Equazioni native, tabelle preesistenti e contenuti Word fuori perimetro verificati strutturalmente.",
+            "Rendering in Microsoft Word, controllo visivo delle 14 pagine e verifica dell’indice in entrambi i formati."
+          ],
+          "scope_note": "Revisione circoscritta al rilievo del relatore. Controlli opzionali di marcatura e audit globale S15 non eseguiti sul nuovo candidato."
+        },
+        {
+          "date": "2026-11-19T23:12:27+01:00",
+          "kind": "allineamento del rimando alla nuova sezione 1.3",
+          "workflow_version": "2.0.0",
+          "source_before_sha256": "06226292a8b315c6b5463e37015e3edf4d42bf5482e867f411d25b46aa500847",
+          "source_after_sha256": "ada861a33900206314471b091a155ff569def713a3c9689a4ae14dfc63b165cb",
+          "docx_before_sha256": "06ec148dcfb8fe9ffce242800bc095041fc5682348875ff34e40765483d3c29d",
+          "docx_after_sha256": "8cfc14cf01e0b1dc600d847468d28ffa2c09dd69aa6a1b81a0aec69836195945",
+          "status": "completed",
+          "checks": [
+            "Diff Markdown, allineamento delle sezioni e dei rimandi, verifica strutturale e rendering Microsoft Word."
+          ],
+          "report": "docs/tesi/capitolo-02/capitolo-02-note-redazionali.md"
         }
       ]
     },
@@ -1049,10 +1214,71 @@
           "report": "docs/tesi/audit-revisione-prosa-tecnica.md",
           "source_after_sha256": "3cd6b7c538eca5031fff11722c9f919b33eadb0c9573e6540b0445e4e750efb5",
           "docx_after_sha256": "dff411eeab5ea9f1bcd145c7fcd1d824cec659b7ef630c6ec4f7770e39069891"
+        },
+        {
+          "date": "2026-11-19T21:38:45.924584+00:00",
+          "kind": "applicazione dei rilievi sui capitoli esistenti",
+          "workflow_version": "2.0.0",
+          "source_before_sha256": "3cd6b7c538eca5031fff11722c9f919b33eadb0c9573e6540b0445e4e750efb5",
+          "source_after_sha256": "4554c55ff9fbc9550692b8535b05728a56b9dc406512b527e16ca109a7000f4e",
+          "docx_before_sha256": "dff411eeab5ea9f1bcd145c7fcd1d824cec659b7ef630c6ec4f7770e39069891",
+          "docx_after_sha256": "a3748bba939736ceadface28721d6b5cbc477424f455444663b6d40e8d6b3e16",
+          "report": "C:/Users/Salvatore Di Genua/.codex/visualizations/2026/11/19/01a1f37c-9a06-7701-b173-042047cf64bc/diff-revisione-tesi-v2.md",
+          "status": "completed",
+          "checks": [
+            "Riscontro delle modifiche nei due formati e integrità di citazioni, formule, tabelle, figure e struttura del contenitore Word.",
+            "Esportazione Microsoft Word e ispezione visiva delle 13 pagine."
+          ],
+          "scope_note": "Correzioni autorizzate dall'autore. I controlli storici restano riferiti ai rispettivi hash. L'audit globale S15 resta aperto."
+        },
+        {
+          "date": "2026-11-19T23:08:48+01:00",
+          "kind": "integrazione architetture applicative richiesta dal relatore",
+          "workflow_version": "2.0.0",
+          "source_before_sha256": "4554c55ff9fbc9550692b8535b05728a56b9dc406512b527e16ca109a7000f4e",
+          "source_after_sha256": "af2299e95eebeb43d2e77dd5b831b775dd6e00b5ba677e75dedaa60333e21c72",
+          "docx_before_sha256": "a3748bba939736ceadface28721d6b5cbc477424f455444663b6d40e8d6b3e16",
+          "docx_after_sha256": "9d1e5f528d5567dfb2824dab1cdf8b818ff19f015239af6a0e56a50cd6a5c92d",
+          "report": "docs/tesi/capitolo-01/capitolo-01-note-redazionali.md",
+          "status": "completed",
+          "skills_used": [
+            "academic-writing-skills",
+            "scientific-writing",
+            "paper-review",
+            "revisione-prosa-tecnica",
+            "documents"
+          ],
+          "skill_versions_or_hashes": {
+            "academic-writing-skills": "2d2aecea9862f85df91f4a802295fe4ce58170c8a5b0d9fce935040e83380d67",
+            "scientific-writing": "f6026e7d79cd3133e9343a7d6e6c5e06f4ad061888efb6a73fcb95e073eebf67",
+            "paper-review": "4ae798c33bc20f19c52881e8a4a42f322d896dbb884d76411317985ee5c7500b",
+            "revisione-prosa-tecnica": "0a8539e34fde175d99a91cdfefcee43668dc50cb4812585712b3a556bf84303e",
+            "documents": "ec359f860a595072fd7f6daefc00fcc43dc5a95b56e323a9b274ff9495212c1a"
+          },
+          "checks": [
+            "Ricognizione, stesura della nuova sezione, verifica delle fonti ufficiali e revisione scientifica ed editoriale mirata.",
+            "Nuovi paragrafi, didascalie, riferimenti e celle confrontati con il Markdown. Equazioni native, tabelle preesistenti e contenuti Word fuori perimetro verificati strutturalmente.",
+            "Rendering in Microsoft Word, controllo visivo delle 13 pagine e verifica dell’indice in entrambi i formati."
+          ],
+          "scope_note": "Revisione circoscritta al rilievo del relatore. Controlli opzionali di marcatura e audit globale S15 non eseguiti sul nuovo candidato."
+        },
+        {
+          "date": "2026-11-19T23:12:27+01:00",
+          "kind": "rinumerazione delle sezioni del capitolo 1",
+          "workflow_version": "2.0.0",
+          "source_before_sha256": "af2299e95eebeb43d2e77dd5b831b775dd6e00b5ba677e75dedaa60333e21c72",
+          "source_after_sha256": "8988b1f82894c663c2f7b541f359edfb5befaba4740e16f54ed0dce82517d3ae",
+          "docx_before_sha256": "9d1e5f528d5567dfb2824dab1cdf8b818ff19f015239af6a0e56a50cd6a5c92d",
+          "docx_after_sha256": "3a296e04391896ac6f714dedab106d11c9bf6ab8277927c7c4936bdb28057b0a",
+          "status": "completed",
+          "checks": [
+            "Diff Markdown, allineamento delle sezioni e dei rimandi, verifica strutturale e rendering Microsoft Word."
+          ],
+          "report": "docs/tesi/capitolo-01/capitolo-01-note-redazionali.md"
         }
       ],
-      "source_sha256": "3cd6b7c538eca5031fff11722c9f919b33eadb0c9573e6540b0445e4e750efb5",
-      "docx_sha256": "dff411eeab5ea9f1bcd145c7fcd1d824cec659b7ef630c6ec4f7770e39069891"
+      "source_sha256": "8988b1f82894c663c2f7b541f359edfb5befaba4740e16f54ed0dce82517d3ae",
+      "docx_sha256": "3a296e04391896ac6f714dedab106d11c9bf6ab8277927c7c4936bdb28057b0a"
     }
   },
   "terminology": [
@@ -1101,6 +1327,18 @@
     {
       "date": "2026-11-17",
       "decision": "li-human applicata a capitoli 1 e 2 con script locali. Esiti FLAGGED conservati perché non validati per prosa accademica italiana; nessuna iterazione per inseguire un punteggio."
+    },
+    {
+      "date": "2026-11-19",
+      "decision": "Riallineati indice, introduzione e capitoli 1–2. Conservata la numerazione bibliografica locale e uniformato il riferimento a Edge et al. alla versione 2 del preprint."
+    },
+    {
+      "date": "2026-11-19",
+      "decision": "Aggiunte le viste logiche RAG e GraphRAG e gli esempi commerciali nei capitoli 1–2. Riallineati Markdown, DOCX e indice. La sezione sui limiti GraphRAG è ora §2.11."
+    },
+    {
+      "date": "2026-11-19",
+      "decision": "Promossa a §1.3 la vista architetturale RAG. Rinumerate le sezioni successive fino al §1.10 e allineati indice e rimandi nei capitoli 1 e 2."
     }
   ],
   "open_issues": [
@@ -1109,11 +1347,16 @@
       "issue": "Revisione umana delle fonti e allineamento ai requisiti tipografici universitari",
       "status": "pending_author_review",
       "blocks_draft_delivery": false
+    },
+    {
+      "issue": "Fissare con l'autore corpus, configurazioni, rubriche, contributi progettuali e risultati per i capitoli 3–6. Armonizzare bibliografia e notazione nella tesi assemblata.",
+      "status": "pending_author_review",
+      "blocks_draft_delivery": false
     }
   ],
-  "updated_at": "2026-11-17T22:13:29.812808+00:00",
-  "outline_sha256": "8d9886f4761c532357fc06065677f6c44256b93f61973e82ab683b30c33d3d18",
-  "workflow_version": "1.5.1",
-  "git_commit": "cbe4c6b5e17908d06600ee4900b2756e7daf6960",
+  "updated_at": "2026-11-19T22:15:08.312718+00:00",
+  "outline_sha256": "0330b7bd69c77a9edf71e64494256a7d71284e6dad178dfb78679e8e8edd9080",
+  "workflow_version": "2.0.0",
+  "git_commit": "be078df",
   "note": "Il commit identifica la base Git; gli hash delle evidenze identificano i file correnti anche in presenza di modifiche locali."
 }

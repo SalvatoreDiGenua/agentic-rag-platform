@@ -106,3 +106,15 @@ La notazione matematica, il diagramma e gli esempi sono elaborazioni espositive 
 ## Revisione li-human del 17 novembre 2026
 
 Revisione editoriale applicata ai file Markdown e DOCX; report corrente in `audit/li-human-2026-11-17/revision-summary.json` e riepilogo comune in `../revisione-li-human-capitoli-01-02.md`. Hash, confronti prima/dopo, originali, controlli del contenitore e rendering sono registrati per la nuova versione. I report precedenti con hash diversi sono storici. Il pannello locale conserva il verdetto FLAGGED, senza qualificarlo come prova di paternità. Equazioni, dati, riferimenti e significato tecnico preservati; nessuna nuova verifica integrale della letteratura.
+
+## Integrazione sull’architettura applicativa del 19 novembre 2026
+
+**Perimetro.** Nuovo §1.2.1 e sostituzione della Figura 1.1 con una vista dei componenti applicativi. Il flusso esplicita gli identificatori e la provenienza dei passaggi. Microsoft Learn [16], sezioni sul RAG classico e sulla ricerca ibrida, documenta il ruolo di Azure AI Search. Azure OpenAI è l’esempio per embedding e generazione. La distinzione fra presenza di un riferimento e supporto all’affermazione conserva il rimando [4].
+
+**Revisione.** Workflow 2.0 in modalità `revised_existing` per il capitolo e `writing_and_revision` per il nuovo §1.2.1. Lettura per paragrafi e per sezione con `academic-writing-skills` e `scientific-writing`, poi verifica scientifica con `paper-review` e confronto mirato con `revisione-prosa-tecnica`. Schemi originali composti localmente. Verificati i rimandi nell’indice e la continuità con i capitoli 3 e 4. I rimandi nelle note storiche si riferiscono alle versioni indicate nelle stesse note.
+
+**Controlli.** Confronto dei passaggi aggiunti fra Markdown e Word e controllo strutturale degli elementi preesistenti. Rendering Microsoft Word e ispezione delle 13 pagine, con maggiore ingrandimento per le aree modificate. Hash del candidato in `../stato-redazione.json`. [Diff dei Markdown](C:/Users/Salvatore%20Di%20Genua/.codex/visualizations/2026/11/19/01a1f5ce-a142-7ea3-ad55-082125c0ddd0/qa-tesi-architetture/diff-architetture-tesi.patch). I controlli precedenti di `li-human`, `humanizer` e `remove-ai-marks` si riferiscono agli hash registrati all’epoca. I controlli di marcatura e l’audit globale S15 restano fuori dal perimetro di questa revisione.
+
+## Allineamento della numerazione del 19 novembre 2026
+
+La sezione sull’architettura logica del RAG è ora il §1.3, allo stesso livello delle altre sezioni. Le sezioni successive occupano i §§1.4–1.10. Il rimando interno agli embedding ora indica il §1.7. L’indice è allineato in Markdown e in Word. Controllati il diff, la struttura dei DOCX e l’impaginazione in Microsoft Word. I numeri nelle note storiche identificano le sezioni delle versioni cui si riferiscono.
