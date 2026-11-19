@@ -634,6 +634,7 @@
       "actions": [
         "Esportare quando richiesto, usando il Markdown approvato come sorgente di riferimento.",
         "Scoprire gli strumenti Word/DOCX disponibili anziché presumere una connessione MCP specifica.",
+        "Applicare la tipografia DOCX del profilo attivo, se definita, secondo le indicazioni dell'autore e dell'ateneo. Usare il riferimento Word per la formattazione e il Markdown per i contenuti.",
         "Rendere modificabili formule e tabelle; preservare titoli, citazioni, figure e collegamenti.",
         "Confrontare contenuto del DOCX con la sorgente dopo la conversione."
       ],
@@ -658,9 +659,11 @@
         "revisione-prosa-tecnica"
       ],
       "actions": [
+        "Per un DOCX nuovo o esistente, confrontare gli stili effettivi di testo, titoli, tabelle, didascalie, bibliografia e piè di pagina con la tipografia del profilo attivo. Verificare anche le formattazioni applicate direttamente a paragrafi e caratteri.",
         "Renderizzare e ispezionare tutte le pagine del DOCX effettivo prima della consegna.",
-        "Controllare margini, glifi, formule, tabelle, didascalie, bibliografia e titoli isolati.",
+        "Controllare margini, glifi, formule, tabelle, didascalie, bibliografia e titoli isolati. Tenere ogni didascalia con l'elemento a cui si riferisce e controllare gli spazi lasciati da eventuali interruzioni manuali.",
         "Sincronizzare correzioni approvate fra Markdown e DOCX e rieseguire il rendering.",
+        "Dopo un intervento solo tipografico, confrontare testo, titoli, tabelle, figure, formule e collegamenti con la versione precedente. Registrare il riferimento tipografico, gli scostamenti ed eventuali modifiche di impaginazione nel report di verifica.",
         "Solo se autorizzato, verificare metadati del contenitore su copia senza rimuovere attribuzioni richieste.",
         "Registrare hash e report del file che viene effettivamente consegnato."
       ],
@@ -924,6 +927,16 @@
         "outline": "docs/tesi/indice.md",
         "historical_outline_sha256_not_authoritative": "8d9886f4761c532357fc06065677f6c44256b93f61973e82ab683b30c33d3d18",
         "reference_for_notation_only": "docs/tesi/capitolo-01/capitolo-01-rag-fondamenti-applicazioni-implementazione.md",
+        "docx_typography": {
+          "reference_docx": "docs/tesi/capitolo-02/capitolo-02-conoscenza-semantica-graphrag.docx",
+          "scope": "Applicare ai capitoli esportati o riallineati. Usare il capitolo 2 per risolvere le differenze fra i primi due. Se il riferimento è indisponibile, applicare i valori del profilo e registrare il limite.",
+          "page": "A4 verticale, margini di 2,5 cm e numero di pagina automatico centrato nel piè di pagina a circa 1,27 cm dal bordo.",
+          "body": "Times New Roman 12 pt, nero, testo giustificato, interlinea 1,35 e 6 pt dopo il paragrafo. Conservare corsivi, grassetti e altri segni con funzione semantica.",
+          "headings": "Titolo del capitolo in Times New Roman 17 pt e titoli di sezione in 14 pt, neri, in grassetto e allineati a sinistra. Usare livelli Word coerenti con la gerarchia e tenere ogni titolo con il paragrafo successivo.",
+          "tables": "Tabelle Word modificabili e centrate, con larghezze di colonna adatte al contenuto. Usare Times New Roman 10,5 pt, testo a sinistra e centrato verticalmente, bordi sottili grigio chiaro (#D9D9D9) e intestazioni in grassetto su sfondo #E8EDF1.",
+          "captions": "Times New Roman 10 pt, nero, allineamento a sinistra e interlinea 1,15. Mettere in grassetto l'etichetta numerata, per esempio «Tabella 3.1.», e mantenere la descrizione in tondo.",
+          "bibliography": "Times New Roman 11 pt, nero, allineamento a sinistra, interlinea 1,15 e 6 pt dopo ogni voce. Preservare i corsivi dei titoli e i collegamenti attivi."
+        },
         "chapter_01": "Derivare esclusivamente dall'indice corrente; non attribuire titoli o sezioni inventati.",
         "chapter_overrides": [
           {
@@ -1149,12 +1162,13 @@
       "definizioni e acronimi coerenti alla prima occorrenza",
       "nessuna duplicazione inutile di concetti o paragrafi tra capitoli",
       "nomenclatura, formule, simboli, numerazione e rinvii consistenti",
+      "tipografia coerente fra i DOCX disponibili secondo il profilo attivo, se definita",
       "nessuna contraddizione tra metodologia, risultati, discussione e conclusioni",
       "citazioni e bibliografia complete senza riferimenti inventati",
       "tono e livello di approfondimento stabili senza uniformità artificiale",
       "titolo, abstract, introduzione e conclusioni coerenti con il lavoro realmente svolto"
     ],
-    "invalidation": "Quando cambiano frasi, fonti, figure, risultati o numerazione, ripetere i controlli dipendenti e il confronto DOCX/Markdown, non tutte le ricerche valide.",
+    "invalidation": "Quando cambiano frasi, fonti, figure, risultati o numerazione, ripetere i controlli dipendenti e il confronto DOCX/Markdown, non tutte le ricerche valide. Per modifiche tipografiche o di impaginazione ripetere S14 sul DOCX aggiornato.",
     "revisions_in_order": [
       "revisione scientifica",
       "revisione logica e attribuzioni",
