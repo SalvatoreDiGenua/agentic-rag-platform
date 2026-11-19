@@ -6,7 +6,7 @@ La Retrieval-Augmented Generation (RAG) fornisce a un modello generativo informa
 
 ## 1.1 Large Language Model, conoscenza parametrica e limiti nella consultazione documentale
 
-Un Large Language Model (LLM) è un modello linguistico di grandi dimensioni addestrato su raccolte di dati testuali per apprendere regolarità utili alla modellazione e alla generazione del linguaggio. Il Transformer, introdotto da Vaswani et al., ha proposto un'architettura basata su meccanismi di attenzione per elaborare le relazioni fra gli elementi di una sequenza [1]. Il suo contributo architetturale costituisce un riferimento per comprendere i modelli successivi; le capacità di un sistema concreto dipendono però anche dai dati, dall'obiettivo di addestramento e dalle ulteriori procedure di adattamento.
+Un Large Language Model (LLM) è un modello linguistico di grandi dimensioni addestrato su raccolte di dati testuali per apprendere regolarità utili alla modellazione e alla generazione del linguaggio. Il Transformer, introdotto da Vaswani et al., ha proposto un'architettura basata su meccanismi di attenzione per elaborare le relazioni fra gli elementi di una sequenza [1]. Le capacità dei modelli basati su questa architettura dipendono anche dai dati, dall'obiettivo di addestramento e dalle eventuali procedure di adattamento.
 
 Nel caso di un modello autoregressivo, la generazione procede un token alla volta. Un token è un'unità della rappresentazione elaborata dal modello e può corrispondere a una parola, a una sua parte o a un simbolo. Indicando con \(x\) il contesto iniziale e con \(y_1,\ldots,y_T\) i token prodotti, la probabilità della sequenza si scompone come:
 
@@ -23,7 +23,7 @@ Le informazioni apprese dal modello e i documenti che l'utente vuole consultare 
 
 ## 1.2 Il paradigma RAG: recupero delle evidenze e generazione condizionata
 
-Lewis et al. hanno formalizzato un'architettura nella quale una memoria parametrica, costituita dal generatore, interagisce con una memoria non parametrica, rappresentata da un indice documentale esterno [3]. Nel loro lavoro il retriever e il generatore sono inseriti in un modello probabilistico addestrato congiuntamente. Le applicazioni indicate oggi come sistemi RAG comprendono anche pipeline modulari che usano modelli già addestrati e inseriscono nel prompt i passaggi recuperati, senza riprodurre quel processo di addestramento.
+Lewis et al. hanno formalizzato un'architettura nella quale una memoria parametrica, costituita dal generatore, interagisce con una memoria non parametrica, rappresentata da un indice documentale esterno [3]. Nel loro modello probabilistico, l'encoder della domanda e il generatore vengono adattati congiuntamente. L'encoder dei documenti e il relativo indice restano fissi durante l'addestramento. Le applicazioni indicate oggi come sistemi RAG comprendono anche pipeline modulari che usano modelli già addestrati e inseriscono nel prompt i passaggi recuperati, senza riprodurre quel processo di addestramento.
 
 Per descrivere una pipeline applicativa, si consideri una raccolta di documenti \(\mathcal{D}\), suddivisa in segmenti testuali \(\mathcal{Z}=\{z_1,\ldots,z_N\}\). Ricevuta una domanda \(q\), il componente di recupero seleziona un insieme ordinato di candidati. Questi vengono eventualmente filtrati, riordinati ed espansi, formando il contesto \(\mathcal{C}(q)\) fornito al generatore. Il funzionamento può essere rappresentato schematicamente come:
 
@@ -56,11 +56,11 @@ flowchart LR
     U --> G
 ```
 
-_Figura 1.1 - Schema concettuale originale di una pipeline RAG vettoriale. Il recupero comprende la rappresentazione della domanda nello spazio di ricerca. Il collegamento fra risposta e fonti deve essere implementato e controllato: non discende automaticamente dalla presenza dell'indice._
+_Figura 1.1. Schema concettuale originale di una pipeline RAG vettoriale. Il recupero comprende la rappresentazione della domanda nello spazio di ricerca. Il collegamento fra risposta e fonti deve essere implementato e controllato: non discende automaticamente dalla presenza dell'indice._
 
 Se l'utente chiede a quali condizioni può eseguire un intervento, la ricerca nelle procedure tecniche deve trovare anche i prerequisiti. Il generatore deve conservarli mentre spiega l'operazione. Con la sola descrizione dell'intervento, anche una risposta scorrevole può omettere una condizione necessaria.
 
-## 1.3 Applicazioni: question answering documentale, assistenti aziendali e corpus specialistici
+## 1.3 Applicazioni: question answering documentale, assistenti aziendali, manuali tecnici e consultazione di corpus specialistici
 
 Una prima applicazione del RAG è il question answering documentale: l'utente formula una domanda e riceve una risposta costruita su uno o più passaggi della raccolta. Rispetto alla semplice restituzione di documenti, l'interfaccia conversazionale richiede al sistema di selezionare le informazioni pertinenti e presentarle nel formato richiesto. Nei compiti che prevedono citazioni è necessario valutare anche se i riferimenti sostengano le affermazioni e se coprano il contenuto della risposta; il lavoro di Gao et al. su ALCE considera esplicitamente queste dimensioni [4].
 
@@ -68,7 +68,7 @@ Un assistente aziendale può essere progettato per interrogare procedure, docume
 
 Nei manuali tecnici, il contenuto utile può trovarsi in elementi strutturalmente diversi: una definizione in un paragrafo, una condizione in una tabella e un'eccezione in una nota. L'applicazione deve preservare queste relazioni durante l'estrazione e la suddivisione. Anche la risposta richiede una forma adeguata al compito: un elenco di prerequisiti non è equivalente a una spiegazione generale dello stesso argomento.
 
-Un corpus specialistico, come quello relativo al regolamento europeo sull'intelligenza artificiale comunemente chiamato AI Act, permette di formulare domande che coinvolgono definizioni, ruoli, condizioni e collegamenti fra fonti. Nel presente lavoro la raccolta comprende testi normativi, orientamenti e capitoli del codice di buone pratiche sui modelli di IA per finalità generali; la sua composizione sarà descritta nel capitolo sperimentale. Il dominio viene qui richiamato come caso di consultazione documentale. Una domanda che chiede di confrontare il contenuto di due documenti richiede di identificarli e mantenere distinti i rispettivi riferimenti, senza trattare qualsiasi testo della raccolta come equivalente per natura, data o funzione.
+Un corpus specialistico, come quello relativo al regolamento europeo sull'intelligenza artificiale comunemente chiamato AI Act, permette di formulare domande che coinvolgono definizioni, ruoli, condizioni e collegamenti fra fonti. Il repository contiene una raccolta candidata per la sperimentazione, con testi normativi, orientamenti e capitoli del codice di buone pratiche sui modelli di IA per finalità generali. Il capitolo sperimentale descriverà quali documenti verranno utilizzati. Una domanda che chiede di confrontare il contenuto di due documenti richiede di identificarli e mantenere distinti i rispettivi riferimenti, senza trattare qualsiasi testo della raccolta come equivalente per natura, data o funzione.
 
 Il protocollo sperimentale deve verificare se l'utente riesce a identificare la raccolta interrogata e a ritrovare il passaggio citato nella fonte corretta. Deve anche controllare se il sistema segnala quando i documenti disponibili non bastano a rispondere. La fluidità della risposta, da sola, non consente di valutare né la tracciabilità né il riconoscimento dell'insufficienza documentale.
 
@@ -76,7 +76,7 @@ Il protocollo sperimentale deve verificare se l'utente riesce a identificare la 
 
 Il RAG riunisce funzioni che possono essere realizzate anche separatamente. Un sistema di ricerca restituisce documenti o passaggi ordinati secondo una misura di pertinenza; un modello generativo produce testo; l'adattamento mediante fine-tuning modifica i parametri di un modello sulla base di dati e obiettivi aggiuntivi. La scelta dipende da quale funzione debba essere migliorata e da quali informazioni debbano rimanere esplicitamente consultabili.
 
-La ricerca lessicale usa la corrispondenza fra termini della domanda e dei documenti. Metodi come BM25 costituiscono un riferimento nel recupero documentale, mentre il retrieval denso rappresenta domande e passaggi attraverso vettori appresi [5]. La ricerca vettoriale è quindi una scelta del componente di recupero, non una condizione necessaria per definire un RAG. Un sistema può impiegare ricerca lessicale, vettoriale o una loro combinazione e fornire comunque i risultati a un generatore.
+La ricerca lessicale usa la corrispondenza fra termini della domanda e dei documenti. BM25 è un esempio di ricerca lessicale. Karpukhin et al. lo usano come riferimento per valutare Dense Passage Retrieval, che rappresenta domanda e passaggi con vettori appresi [5]. La ricerca vettoriale è quindi una scelta del componente di recupero, non una condizione necessaria per definire un RAG. Un sistema può impiegare ricerca lessicale, vettoriale o una loro combinazione e fornire comunque i risultati a un generatore.
 
 Il fine-tuning interviene sui parametri del modello. Nel disegno di un'applicazione può essere considerato, per esempio, per adattare il comportamento a un compito o a un formato di risposta. Il RAG fornisce invece un percorso esplicito per selezionare contenuti esterni durante l'interrogazione. I due interventi possono coesistere: un generatore adattato può ricevere materiale recuperato. Tuttavia, aggiornare un documento nell'archivio e aggiornare i parametri mediante addestramento restano operazioni distinte, con procedure di verifica differenti.
 
@@ -91,13 +91,13 @@ Anche quando un testo rientra nella finestra disponibile, resta da verificare co
 | RAG                 | Selezionare fonti e usarle durante la generazione | Se il recupero è sufficiente e la risposta è supportata             |
 | Contesto lungo      | Fornire direttamente materiale esteso             | Se il modello usa correttamente le informazioni e con quali risorse |
 
-_Tabella 1.1 - Confronto funzionale degli approcci. Le righe descrivono operazioni e criteri di verifica, non alternative mutuamente esclusive né una graduatoria delle prestazioni._
+_Tabella 1.1. Confronto funzionale degli approcci. Le righe descrivono operazioni e criteri di verifica, non alternative mutuamente esclusive né una graduatoria delle prestazioni._
 
-La scelta dipende da ciò che l'utente deve ottenere. Se l'obiettivo è localizzare una pagina, un motore di ricerca può già soddisfare il compito. Una risposta che integra più passaggi e cita le fonti richiede anche di valutare la sintesi. Se il problema riguarda un comportamento sistematico del modello, l'adattamento dei parametri può costituire un intervento diverso dalla modifica dell'indice. Una sperimentazione interpretabile deve isolare questi obiettivi prima di confrontare le architetture.
+Il confronto sperimentale richiede un obiettivo comune. Localizzare una pagina e sintetizzare più passaggi con citazioni, per esempio, richiedono criteri di valutazione diversi.
 
 ## 1.5 La pipeline di indicizzazione: estrazione, normalizzazione, metadati e chunking
 
-L'indicizzazione trasforma i documenti originali in una rappresentazione interrogabile. Con i PDF, il primo passo è ricostruire l'ordine di lettura del testo. Colonne, intestazioni, tabelle e note possono produrre una sequenza diversa da quella suggerita dalla pagina visualizzata. Un PDF acquisito come immagine richiede inoltre un passaggio di riconoscimento ottico dei caratteri, o OCR, quando non contiene uno strato testuale utilizzabile.
+L'indicizzazione trasforma i documenti originali in una rappresentazione interrogabile. Nell'estrazione del testo dai PDF occorre controllare l'ordine di lettura. Colonne, intestazioni, tabelle e note possono alterare la sequenza dei passaggi estratti. Un PDF acquisito come immagine richiede inoltre un passaggio di riconoscimento ottico dei caratteri, o OCR, quando non contiene uno strato testuale utilizzabile.
 
 Ricomporre una parola spezzata a fine riga può aiutare la ricerca. Numeri, segni e struttura richiedono più attenzione perché rimuoverli può alterare formule, elenchi e riferimenti. Le regole di normalizzazione dipendono quindi dal tipo di documento e vanno controllate su casi rappresentativi.
 
@@ -133,13 +133,13 @@ Il punteggio vettoriale ordina i passaggi candidati. Due testi sullo stesso prod
 
 Il _vector store_ conserva vettori, identificatori e metadati e fornisce operazioni di ricerca. Per una raccolta piccola è possibile confrontare la domanda con tutti i vettori; al crescere del numero di segmenti, si può introdurre un indice per la ricerca approssimata dei vicini più prossimi, o Approximate Nearest Neighbor (ANN). L'approssimazione riguarda la selezione dei vicini nello spazio vettoriale e aggiunge un compromesso fra risorse impiegate e vicini effettivamente ritrovati.
 
-HNSW, Hierarchical Navigable Small World, organizza i vettori attraverso una gerarchia di grafi di prossimità. La ricerca attraversa livelli diversi della struttura per raggiungere candidati vicini al vettore della domanda [10]. Il grafo di HNSW descrive la prossimità fra vettori: non rappresenta, di per sé, entità e relazioni del dominio. Un sistema che usa HNSW per accelerare la ricerca vettoriale non diventa per questo un sistema GraphRAG.
+HNSW, Hierarchical Navigable Small World, organizza i vettori attraverso una gerarchia di grafi di prossimità. La ricerca attraversa livelli diversi della struttura per raggiungere candidati vicini al vettore della domanda [10]. Il grafo di HNSW descrive la prossimità fra vettori. Il grafo di conoscenza del capitolo 2 rappresenta entità e relazioni del dominio.
 
 Per valutare l'indice si confrontano i vicini approssimati con quelli di una ricerca esaustiva condotta con la stessa metrica. Separatamente, si verifica se i passaggi recuperati contengono le evidenze necessarie per rispondere. Un indice può riprodurre bene l'ordinamento vettoriale anche quando l'encoder non assegna una posizione favorevole al passaggio che risponde alla domanda.
 
 ## 1.7 Recupero top-k, soglie, reranking e costruzione del contesto
 
-Il recupero top-k mira a selezionare i \(k\) candidati con punteggio maggiore nell'insieme ammesso dalla ricerca. Con una ricerca approssimata, i risultati possono differire da quelli della ricerca esaustiva. Il parametro \(k\) esprime una quantità di risultati da considerare, non il numero di evidenze necessario a rispondere. Se nessun segmento contiene la risposta, un ordinamento può comunque restituire dei candidati. Se la risposta richiede più fonti, un valore troppo piccolo può escludere un passaggio necessario anche quando l'indice lo contiene.
+Il recupero top-k seleziona fino a \(k\) candidati secondo l'ordinamento del retriever. Con una ricerca approssimata, i risultati possono differire da quelli della ricerca esaustiva. Il parametro \(k\) esprime una quantità di risultati da considerare, non il numero di evidenze necessario a rispondere. Se nessun segmento contiene la risposta, un ordinamento può comunque restituire dei candidati. Se la risposta richiede più fonti, un valore troppo piccolo può escludere un passaggio necessario anche quando l'indice lo contiene.
 
 Una soglia sul punteggio permette di scartare candidati poco vicini secondo la misura adottata. La soglia va scelta sul compito e sul modello: lo stesso valore numerico non conserva necessariamente il proprio significato dopo un cambio di encoder, metrica o corpus. Nel protocollo sperimentale, k e soglie sono pertanto parametri da registrare e selezionare senza usare le domande riservate alla valutazione finale.
 
@@ -174,9 +174,9 @@ I confini del padre devono inoltre riflettere una porzione interpretabile del do
 
 Le gerarchie non si limitano al contenimento del testo originale. RAPTOR costruisce un albero attraverso operazioni ricorsive di rappresentazione vettoriale, raggruppamento e sintesi dei segmenti, rendendo recuperabili contenuti a livelli diversi di astrazione [12]. In una gerarchia basata su sintesi, il padre è un testo generato; in una gerarchia di contenimento, il padre è una porzione della fonte. Quando il padre è una sintesi generata, la valutazione deve controllarne anche la fedeltà alla fonte.
 
-Con l'espansione, il segmento recuperato e il contesto fornito al generatore possono avere estensioni diverse. Il retriever può selezionare una foglia pertinente e il segmento padre può aggiungere il contesto che manca alla foglia. Il protocollo deve registrare separatamente i segmenti recuperati e il contesto effettivamente fornito. Il numero di chunk, da solo, non indica quanto testo sia stato passato al generatore né quali informazioni copra.
+Per valutare l'espansione, il protocollo deve registrare separatamente i segmenti recuperati e il contesto fornito al generatore. Il numero di chunk, da solo, non indica quanto testo sia stato passato al generatore né quali informazioni copra.
 
-## 1.9 Limiti: evidenze incomplete, risposte prive di supporto e domande relazionali
+## 1.9 Limiti: evidenze incomplete, risposte prive di supporto e difficoltà delle domande relazionali
 
 Un errore nella risposta può insorgere prima della generazione. Il documento potrebbe mancare dalla raccolta, oppure il testo pertinente potrebbe essere stato estratto male. Il chunking può separare una condizione dalla regola e il recupero può escludere un passaggio. Anche con le informazioni nel contesto, il modello può interpretarle erroneamente. Considerare tutti questi casi come problemi di generazione rende più difficile individuare la componente da correggere.
 
@@ -188,9 +188,9 @@ La valutazione del RAG richiede misure su più componenti. Ragas propone una val
 
 Le strategie correttive cercano di rendere il processo sensibile all'esito del recupero e alla qualità del testo generato. Self-RAG, per esempio, studia un modello che apprende a recuperare e criticare il proprio output mediante specifici token di riflessione [14]. Self-RAG interviene anche sull'addestramento e va distinto dalle pipeline che aggiungono soltanto un controllo finale. Architettura, addestramento e controlli effettivi devono essere descritti separatamente.
 
-Resta inoltre il problema dei collegamenti necessari a rispondere che la similarità vettoriale non rappresenta esplicitamente. Una domanda può richiedere di individuare un soggetto, risalire alla categoria cui appartiene e ricavare un requisito associato a quella categoria. I passaggi intermedi potrebbero non essere i più vicini alla domanda iniziale. Questo è un limite della selezione basata soltanto sul ranking locale, non una dimostrazione che qualsiasi soluzione a grafo produca una risposta migliore.
+Nelle domande relazionali, alcuni passaggi intermedi possono occupare posizioni basse nel ranking della domanda iniziale. L'effetto del recupero a grafo sulla qualità della risposta va misurato.
 
-Un'altra direzione riguarda l'organizzazione delle informazioni in strutture che rendano espliciti collegamenti fra entità. Il termine GraphRAG comprende approcci differenti; Edge et al. studiano, in particolare, un'architettura che costruisce un grafo di entità e sintesi di comunità per rispondere a domande globali sul corpus [15]. Il capitolo successivo distinguerà queste famiglie dal recupero locale attraverso entità e relazioni, chiarendo il ruolo di RDF, ontologie e provenienza documentale.
+Il termine GraphRAG comprende approcci differenti. Edge et al. studiano un'architettura che costruisce un grafo di entità e sintesi di comunità per rispondere a domande globali sul corpus [15]. Il capitolo successivo distinguerà queste famiglie dal recupero locale attraverso entità e relazioni, chiarendo il ruolo di RDF, ontologie e provenienza documentale.
 
 Il RAG vettoriale serve da riferimento sperimentale. Il protocollo ne documenta componenti e parametri. Per il recupero a grafo e l'orchestrazione agentica, la valutazione dovrà misurare quali errori cambiano, per quali tipi di domanda e a quale costo. Queste misure serviranno a valutare se le componenti aggiuntive portino benefici e in quali condizioni.
 
@@ -226,4 +226,4 @@ I riferimenti seguenti identificano le opere consultate. Gli anni seguono la pri
 
 [14] Asai, A., Wu, Z., Wang, Y., Sil, A., e Hajishirzi, H. (2023). _Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection_. [arXiv:2310.11511](https://arxiv.org/abs/2310.11511).
 
-[15] Edge, D., et al. (2024). _From Local to Global: A Graph RAG Approach to Query-Focused Summarization_. [arXiv:2404.16130](https://arxiv.org/abs/2404.16130).
+[15] Edge, D., et al. (2024, versione 2 del 2025). _From Local to Global: A Graph RAG Approach to Query-Focused Summarization_. [arXiv:2404.16130v2](https://arxiv.org/abs/2404.16130v2).

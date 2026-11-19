@@ -10,7 +10,7 @@ Una rappresentazione strutturata seleziona alcuni elementi del testo e assegna l
 
 Nel testo compare una menzione, cioè un'espressione che rimanda a un oggetto. L'oggetto a cui rimanda è l'entità. «Aurora», «procedura Aurora» e «questa procedura» possono indicare lo stesso oggetto, ma l'associazione va stabilita nel contesto. Due procedure di organizzazioni diverse potrebbero invece condividere il nome. Eliminare maiuscole e spazi superflui aiuta il confronto delle stringhe, ma non risolve da solo l'identità.
 
-Si immagini ora una seconda fonte che usi lo stesso nome per una procedura amministrativa ordinaria. Un'unificazione basata solo su «Aurora» potrebbe trasferire il requisito della prima procedura alla seconda. L'errore nasce quando si costruiscono i nodi, prima del calcolo della similarità. È quindi utile conservare etichetta, descrizione, ambito e fonte della decisione di collegamento, oltre a un identificatore stabile.
+Si immagini ora una seconda fonte che usi lo stesso nome per una procedura amministrativa ordinaria. Un'unificazione basata solo su «Aurora» potrebbe trasferire il requisito della prima procedura alla seconda. In questo esempio, l'errore nasce durante la costruzione del grafo, quando due procedure omonime vengono rappresentate dallo stesso nodo. È quindi utile conservare etichetta, descrizione, ambito e fonte della decisione di collegamento, oltre a un identificatore stabile.
 
 Nell'esempio, «appartiene a» collega una procedura a una categoria, mentre «richiede» collega la categoria a un requisito. Nessuna delle due espressioni autorizza automaticamente la relazione inversa con lo stesso significato. Inoltre, trasformare una frase condizionale in un arco incondizionato può eliminare proprio la circostanza necessaria a rispondere. La rappresentazione deve poter conservare qualificazioni, eccezioni e riferimenti al passaggio originale, oppure dichiarare che non li modella.
 
@@ -28,7 +28,7 @@ Nella formula, s, p e o sono i tre termini della tripla; G è il grafo e n il nu
 
 Un Internationalized Resource Identifier (IRI) identifica una risorsa. L'etichetta leggibile non coincide necessariamente con l'identificatore: due risorse possono avere etichette uguali mantenendo IRI diversi. Un letterale rappresenta invece un valore, eventualmente dotato di tipo o indicazione linguistica. I nodi anonimi consentono di rappresentare risorse senza assegnare loro un IRI; quando è necessario citare e aggiornare un oggetto nel tempo, la scelta di un identificatore esplicito facilita la gestione applicativa [1].
 
-Turtle è una sintassi testuale per serializzare grafi RDF. I prefissi abbreviano gli IRI, il punto termina un'istruzione e il punto e virgola permette di mantenere il soggetto cambiando predicato. L'abbreviazione `a` corrisponde a `rdf:type` [2]. Il seguente listato costituisce un grafo completo per l'esempio:
+Turtle è una sintassi testuale per serializzare grafi RDF. I prefissi abbreviano gli IRI, il punto termina un'istruzione e il punto e virgola permette di mantenere il soggetto cambiando predicato. L'abbreviazione `a` corrisponde a `rdf:type` [2]. Il listato 2.1 serializza in Turtle le triple utilizzate nell'esempio.
 
 ```turtle
 @prefix ex: <https://example.org/tesi/> .
@@ -59,7 +59,7 @@ A\subseteq B,\qquad x\in A\quad\Longrightarrow\quad x\in B.
 
 La formula illustra il significato dell'inclusione fra classi, senza identificare una classe con una sua istanza. Nel listato 2.1, `ex:categoriaCritica` è invece una risorsa della classe Categoria. Una categoria modellata come individuo e una classe di procedure sono scelte differenti: non si deve passare dall'una all'altra implicitamente durante l'estrazione o la ricerca.
 
-RDFS consente anche di dichiarare dominio e codominio delle proprietà. Se il dominio di `ex:appartieneA` è Procedura, l'uso della proprietà permette di inferire l'appartenenza del soggetto a tale classe. Non è, da solo, un controllo che respinge un soggetto privo del tipo dichiarato [3]. Questa distinzione cambia il comportamento atteso: un errore di estrazione potrebbe produrre una classificazione aggiuntiva, anziché una segnalazione applicativa.
+RDFS consente anche di dichiarare dominio e codominio delle proprietà. Se il dominio di `ex:appartieneA` è Procedura, l'uso della proprietà permette di inferire l'appartenenza del soggetto a tale classe. Un errore di estrazione può quindi produrre una classificazione aggiuntiva [3]. Il §2.6 presenta i controlli di conformità dei dati a vincoli espliciti.
 
 OWL 2, Web Ontology Language, aggiunge costrutti per esprimere assiomi quali disgiunzione fra classi, equivalenza, proprietà inverse e restrizioni. Permette quindi di precisare il significato del modello oltre la descrizione di una gerarchia [4]. La scelta di un costrutto va commisurata a ciò che si intende affermare. Dichiarare due classi equivalenti è più forte che osservare etichette simili; dichiarare inverse due proprietà implica una relazione logica, non una semplice somiglianza linguistica.
 
@@ -83,7 +83,7 @@ WHERE {
 
 **Listato 2.2.** Query originale che collega due relazioni attraverso la stessa variabile `?categoria`. Sul solo grafo del listato 2.1 restituisce `ex:revisionePeriodica`.
 
-La query restituisce il requisito associato alla categoria di Aurora. Per stabilire in quali circostanze si applichi alla procedura serve una regola esplicita e verificata. Una query sintatticamente valida può esprimere una domanda diversa da quella dell'utente oppure tralasciare una condizione essenziale.
+Per stabilire quando il requisito restituito si applichi alla procedura serve una regola esplicita e verificata. Una query sintatticamente valida può esprimere una domanda diversa da quella dell'utente oppure tralasciare una condizione essenziale.
 
 Per documentare la risposta, ogni arco recuperato dovrebbe essere associato al passaggio da cui deriva e alla versione del documento che lo contiene. Quando più fonti sostengono la stessa relazione, occorre poter conservare separatamente l'identità della relazione e le singole attestazioni. Si può così distinguere una conferma indipendente dalla duplicazione del documento o dalla ripetizione dello stesso passaggio.
 
@@ -97,7 +97,7 @@ Uno schema generico può prevedere categorie ampie, come Entità, Documento e Co
 
 Un'ontologia di dominio introduce distinzioni pertinenti alla raccolta. Per un corpus sull'AI Act si può valutare, per esempio, la necessità di rappresentare separatamente attori, sistemi, requisiti, definizioni e ambiti di applicazione. Questo elenco indica possibili esigenze di modellazione, non una classificazione normativa già validata. Le classi, i nomi e le condizioni effettive devono essere ricavati dalle fonti e controllati nel lavoro sperimentale. Lo schema non acquisisce autorità giuridica perché è stato generato da un modello.
 
-Una classe molto specifica può essere difficile da riconoscere quando i documenti descrivono lo stesso concetto con formulazioni diverse. Se due proprietà hanno significati sovrapposti, anche l'estrazione può diventare incoerente. Conviene aggiungere una classe o una proprietà quando una domanda richiede una distinzione che lo schema generico non riesce a esprimere. Ogni distinzione introdotta aumenta il lavoro necessario per mantenere lo schema.
+Una classe molto specifica può essere difficile da riconoscere quando i documenti descrivono lo stesso concetto con formulazioni diverse. Se due proprietà hanno significati sovrapposti, anche l'estrazione può diventare incoerente. Una domanda che richiede una distinzione assente nello schema generico offre un criterio per valutare l'aggiunta di una classe o di una proprietà. Ogni distinzione introdotta aumenta il lavoro necessario per mantenere lo schema.
 
 Per riprodurre una prova occorre registrare le versioni dello schema, del corpus e della procedura di estrazione. Se una proprietà viene sostituita da due relazioni più specifiche, bisogna decidere se migrare i fatti esistenti o estrarli di nuovo dai documenti. Uno snapshot conserva il grafo disponibile al momento della prova. La confrontabilità di prove condotte con schemi diversi va comunque verificata.
 
@@ -110,9 +110,9 @@ Per riprodurre una prova occorre registrare le versioni dello schema, del corpus
 
 **Tabella 2.1.** Livelli da mantenere distinti nella rappresentazione documentale. La tabella è una sintesi progettuale del capitolo, non una misura della qualità dell'ontologia.
 
-## 2.6 Fatti asseriti, inferenza OWL-RL e limiti della validazione
+## 2.6 Fatti asseriti, inferenza OWL 2 RL e limiti della validazione
 
-Un fatto asserito è una relazione inserita esplicitamente nel grafo. Nel sistema documentale può provenire da un'estrazione, ma il termine «asserito» non ne certifica la verità. Un fatto inferito è invece ottenuto applicando regole alle conoscenze disponibili. Riprendendo il modello a classi della sezione 2.3, se Aurora è un'istanza di ProceduraCritica e ProceduraCritica è una sottoclasse di Procedura, dalle due premesse si inferisce che Aurora è un'istanza di Procedura.
+Un fatto asserito è un enunciato rappresentato esplicitamente nel grafo. Nel sistema documentale può provenire da un'estrazione, ma il termine «asserito» non ne certifica la verità. Un fatto inferito è invece ottenuto applicando regole alle conoscenze disponibili. Riprendendo il modello a classi della sezione 2.3, se Aurora è un'istanza di ProceduraCritica e ProceduraCritica è una sottoclasse di Procedura, dalle due premesse si inferisce che Aurora è un'istanza di Procedura.
 
 OWL 2 RL è un profilo progettato per consentire ragionamento basato su regole limitando l'espressività rispetto all'intero linguaggio. Le garanzie dipendono dalle restrizioni del profilo e dal regime effettivamente implementato; applicare alcune regole a un grafo arbitrario non equivale a disporre di ogni inferenza esprimibile in OWL [8]. Una schematizzazione della materializzazione è:
 
@@ -122,7 +122,7 @@ G_{i+1}=G_i\cup\mathcal{R}(G_i).
 
 Qui G con indice i è il grafo al passo i e la funzione R indica le triple producibili con l'insieme di regole scelto. Si parte dal grafo iniziale G con indice zero e si applicano le regole fino a quando non vengono aggiunte nuove triple, se il procedimento raggiunge tale condizione. La formula è uno schema operativo, non una dimostrazione di completezza del motore adottato.
 
-Un tipo attribuito in modo errato può condurre a una conclusione formalmente valida in base alle premesse, ma inadeguata rispetto al documento. Occorre risalire alle premesse, verificare come le fonti le sostengono e infine controllare l'inferenza. La sola tripla derivata può nascondere l'origine dell'errore.
+Un tipo attribuito in modo errato può condurre a una conclusione formalmente valida in base alle premesse, ma inadeguata rispetto al documento. Occorre risalire alle premesse, verificare come le fonti le sostengono e infine controllare l'inferenza. La sola tripla derivata può nascondere l'origine dell'errore. Nel prototipo il recupero risale alle fonti delle relazioni asserite anche quando usa un'inferenza per ordinarle.
 
 La validazione controlla se il grafo rispetta i vincoli applicativi. SHACL esprime condizioni mediante un grafo di shape e produce risultati di validazione sul grafo dei dati. Fra i vincoli disponibili vi sono conteggi minimi o massimi e controlli sui valori [9]. Si potrebbe richiedere, per esempio, che ogni attestazione possieda almeno un riferimento alla fonte. Il superamento del vincolo dimostra la presenza strutturale del riferimento, non la correttezza del contenuto citato.
 
@@ -148,13 +148,13 @@ Con due hop si può ricostruire il percorso dalla procedura al requisito passand
 
 L'attraversamento è distinto dall'inferenza logica. Seguire il percorso da Aurora alla categoria e dalla categoria al requisito non autorizza a inserire una relazione diretta «Aurora richiede il requisito». Il primo procedimento cerca informazioni connesse; il secondo richiederebbe una regola aggiuntiva e premesse adeguate. Anche il numero di hop va interpretato con questa cautela: un'espansione più profonda può aumentare la copertura ma anche introdurre nodi generici e consumare il budget disponibile.
 
-Nel codice esaminato del prototipo, `search_evidence` supporta espansioni a uno o due hop, ordina fatti asseriti e ne risolve la provenienza. Questa osservazione delimita il collegamento applicativo del capitolo; non attesta la qualità delle risposte reali. Configurazioni, filtri e gestione dei casi senza evidenze saranno descritti nel capitolo sull'implementazione.
+Nel prototipo, `search_evidence` esplora archi entranti e uscenti per uno o due hop, con limiti all'espansione. Ordina i fatti asseriti e recupera i riferimenti alle fonti associate. Configurazioni, filtri e gestione dei casi senza evidenze saranno descritti nel capitolo sull'implementazione.
 
 ## 2.8 Architetture basate su comunità e sintesi globali: confronto con la letteratura
 
 Una domanda circoscritta a un'entità e una richiesta sui temi prevalenti dell'intero corpus richiedono una diversa organizzazione del contesto. Edge et al. affrontano il secondo problema costruendo un grafo da entità e relazioni, individuando comunità gerarchiche con Leiden e preparando sintesi delle comunità. Alla domanda, le sintesi contribuiscono a risposte parziali poi aggregate in una risposta globale [10]. Si fa qui riferimento alla versione 2 del preprint, pubblicata nel febbraio 2025; il lavoro è apparso inizialmente nel 2024.
 
-Questa architettura affronta la sintesi guidata dalla domanda su raccolte estese. La valutazione dell'articolo considera domande globali e confronta diversi livelli di comunità con alternative di recupero e sintesi [10]. I suoi risultati non vengono trasferiti al corpus AI Act né assunti come previsione delle prestazioni del prototipo.
+Per le domande globali su raccolte estese, Edge et al. confrontano configurazioni che usano diversi livelli della gerarchia delle comunità con alternative di recupero e sintesi [10]. I suoi risultati non vengono trasferiti al corpus AI Act né assunti come previsione delle prestazioni del prototipo.
 
 La differenza progettuale può essere chiarita sull'esempio ricorrente. Per sapere quale requisito compare accanto alla categoria di Aurora, è possibile cercare pochi collegamenti e risalire ai testi. Per descrivere come i requisiti siano distribuiti fra molte categorie, una rappresentazione aggregata potrebbe risultare utile. Questa utilità dipenderebbe però da quali informazioni vengono conservate nelle sintesi e dalla domanda posta. La presenza di una gerarchia di comunità non assicura che un'eccezione rara resti visibile.
 
@@ -191,15 +191,15 @@ Il parametro c non è il numero di risultati top-k. Nell'esempio originale della
 
 **Tabella 2.3.** Esempio numerico di fusione. B riceve contributi da entrambi i canali e precede A e C; i punteggi non esprimono probabilità di correttezza.
 
-La RRF somma i contributi delle liste in cui compare un candidato. La sua posizione finale dipende anche dai punteggi degli altri candidati. Un passaggio può ottenere un punteggio alto anche quando contiene un errore. Per correggere una relazione estratta male o trovare un'evidenza assente da tutte le liste occorre intervenire sulle fasi precedenti alla fusione. Il supporto documentale va verificato sui passaggi selezionati, indipendentemente dalla loro posizione.
+Un candidato assente da entrambe le liste resta fuori dalla fusione. Per trovare un'evidenza mancante o correggere una relazione estratta male occorre intervenire sulle fasi precedenti. Anche un passaggio in cima alla graduatoria può contenere un errore. Il supporto documentale va verificato sui passaggi selezionati, indipendentemente dalla loro posizione.
 
-Nel prototipo, la funzione `_fuse` deduplica i chunk per identificatore all'interno dei canali, applica contributi con denominatore 60 più la posizione e conserva i canali che hanno proposto ciascun risultato. Il codice distingue anche la modalità richiesta da quella effettiva quando uno dei percorsi non fornisce evidenze. Sono proprietà dell'implementazione letta, non un'attestazione dell'esito di nuove prove. La valutazione dovrà registrarle per evitare di attribuire a un confronto ibrido risultati prodotti dal solo canale vettoriale o dal solo grafo.
+Nel prototipo, la funzione `_fuse` deduplica i chunk per identificatore all'interno dei canali, applica contributi con denominatore 60 più la posizione e conserva i canali che hanno proposto ciascun risultato. La fusione si applica quando entrambi i canali restituiscono candidati. Se contribuisce un solo canale, il servizio restituisce i suoi candidati e indica come effettiva la modalità corrispondente. Se entrambi sono vuoti, restituisce un elenco vuoto con modalità effettiva Vector. La valutazione deve registrare il numero di candidati insieme alle modalità richiesta ed effettiva.
 
 ## 2.10 Benefici attesi, costi, limiti e condizioni di applicabilità
 
 La rappresentazione a grafo rende espliciti collegamenti che un ranking di segmenti non descrive direttamente. Il beneficio atteso è poter cercare evidenze attraverso identità e relazioni e ricostruire il percorso seguito per selezionarle. Nell'esempio di Aurora, il percorso è utile quando gli archi riportano correttamente le relazioni estratte e conducono ai passaggi che le sostengono. Se il grafo omette una limitazione presente nella fonte, il percorso può comunque fornire un contesto insufficiente.
 
-I costi iniziano prima della domanda: occorre definire lo schema, estrarre le informazioni, risolvere le identità e costruire i collegamenti alle fonti. Aggiornamenti del corpus o dell'ontologia possono richiedere nuove elaborazioni. Durante il recupero, espansione, filtri e risoluzione dei riferimenti aggiungono operazioni al percorso vettoriale. Il costo relativo dei due approcci si determina misurando queste operazioni.
+I costi iniziano prima della domanda: occorre definire lo schema, estrarre le informazioni, risolvere le identità e costruire i collegamenti alle fonti. Aggiornamenti del corpus o dell'ontologia possono richiedere nuove elaborazioni. Il recupero a grafo comporta espansione, applicazione dei filtri e risoluzione dei riferimenti. In modalità ibrida, queste operazioni si affiancano al recupero vettoriale. Il costo va misurato per ciascuna modalità.
 
 Anche la granularità influenza il confronto. Una relazione può comparire in più documenti, mentre più relazioni possono provenire dallo stesso chunk. Contare gli archi non equivale a contare le evidenze indipendenti. Per un confronto fra modalità servono pertanto unità definite, lo stesso corpus di riferimento e una registrazione di ciò che raggiunge effettivamente il generatore. Una maggiore quantità di contesto non dimostra, da sola, una maggiore copertura della domanda.
 
@@ -231,6 +231,6 @@ I riferimenti sono numerati localmente al capitolo. Per gli standard si indica l
 
 [9] Knublauch, H., e Kontokostas, D. (a cura di) (2017). _Shapes Constraint Language (SHACL)_. W3C Recommendation, 20 luglio 2017. [Specifica](https://www.w3.org/TR/2017/REC-shacl-20170720/).
 
-[10] Edge, D., et al. (2024; versione 2 del 2025). _From Local to Global: A GraphRAG Approach to Query-Focused Summarization_. [arXiv:2404.16130v2](https://arxiv.org/abs/2404.16130v2).
+[10] Edge, D., et al. (2024, versione 2 del 2025). _From Local to Global: A Graph RAG Approach to Query-Focused Summarization_. [arXiv:2404.16130v2](https://arxiv.org/abs/2404.16130v2).
 
 [11] Cormack, G. V., Clarke, C. L. A., e Büttcher, S. (2009). _Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods_. Proceedings of SIGIR '09, pp. 758–759. [DOI: 10.1145/1571941.1572114](https://doi.org/10.1145/1571941.1572114).
