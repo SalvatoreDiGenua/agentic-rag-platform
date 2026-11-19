@@ -6,7 +6,7 @@ Chi progetta il grafo deve stabilire come identificare le entità, quali relazio
 
 ## 2.1 Dal testo alla conoscenza strutturata: entità, relazioni e identificazione
 
-Una rappresentazione strutturata seleziona alcuni elementi del testo e assegna loro un ruolo. Si consideri la frase inventata: «La procedura Aurora appartiene alla categoria Procedure critiche, per la quale è prevista una revisione periodica». Si possono riconoscere una procedura, una categoria e un requisito, collegati da relazioni. L'esempio sarà usato nel capitolo a fini didattici: non riproduce una disposizione dell'AI Act e non deriva dai risultati del prototipo.
+La frase inventata «La procedura Aurora appartiene alla categoria Procedure critiche, per la quale è prevista una revisione periodica» menziona una procedura, una categoria e un requisito. La rappresentazione strutturata esplicita le relazioni fra questi elementi. L'esempio è didattico. Non riproduce disposizioni dell'AI Act e non deriva dai risultati del prototipo.
 
 Nel testo compare una menzione, cioè un'espressione che rimanda a un oggetto. L'oggetto a cui rimanda è l'entità. «Aurora», «procedura Aurora» e «questa procedura» possono indicare lo stesso oggetto, ma l'associazione va stabilita nel contesto. Due procedure di organizzazioni diverse potrebbero invece condividere il nome. Eliminare maiuscole e spazi superflui aiuta il confronto delle stringhe, ma non risolve da solo l'identità.
 
@@ -67,7 +67,7 @@ La lettura usuale di OWL segue l'assunzione di mondo aperto: ciò che non è not
 
 ## 2.4 Knowledge Graph, interrogazioni SPARQL e provenienza documentale
 
-Nel seguito, per Knowledge Graph (KG) si intende una rappresentazione di entità e relazioni accompagnata da uno schema interpretabile e da collegamenti alle evidenze. Questa definizione operativa chiarisce il ruolo richiesto al grafo nella tesi; non impone che ogni sistema chiamato Knowledge Graph utilizzi RDF o lo stesso linguaggio ontologico.
+In questa tesi, un Knowledge Graph (KG) rappresenta entità e relazioni mediante uno schema interpretabile e le collega alle evidenze. Questa definizione ammette modelli diversi da RDF e schemi espressi in linguaggi ontologici diversi.
 
 SPARQL permette di interrogare grafi RDF mediante schemi di triple contenenti variabili. Una query `SELECT` restituisce associazioni di valori alle variabili che soddisfano lo schema richiesto [6]. Sul grafo del listato 2.1, la domanda «quale requisito è associato alla categoria di Aurora?» può essere tradotta così:
 
@@ -158,7 +158,7 @@ Per le domande globali su raccolte estese, Edge et al. confrontano configurazion
 
 La differenza progettuale può essere chiarita sull'esempio ricorrente. Per sapere quale requisito compare accanto alla categoria di Aurora, è possibile cercare pochi collegamenti e risalire ai testi. Per descrivere come i requisiti siano distribuiti fra molte categorie, una rappresentazione aggregata potrebbe risultare utile. Questa utilità dipenderebbe però da quali informazioni vengono conservate nelle sintesi e dalla domanda posta. La presenza di una gerarchia di comunità non assicura che un'eccezione rara resti visibile.
 
-Le sintesi dipendono dalle fonti. Quando cambia un documento, occorre individuare le estrazioni e le aggregazioni che ne dipendono. Una sintesi rimasta alla versione precedente può portare a una risposta incoerente con il corpus corrente. Per la tesi è quindi utile distinguere il passaggio originale dalla relazione estratta e dalla sintesi generata. Il costo degli aggiornamenti andrebbe misurato con esperimenti dedicati.
+Le sintesi dipendono dalle fonti. Quando cambia un documento, occorre individuare le estrazioni e le aggregazioni che ne dipendono. Una sintesi rimasta alla versione precedente può portare a una risposta incoerente con il corpus corrente. Per verificare gli aggiornamenti occorre tenere distinti il passaggio originale, la relazione estratta e la sintesi generata. Il costo degli aggiornamenti andrebbe misurato con esperimenti dedicati.
 
 | Approccio | Organizzazione del recupero | Materiale da verificare |
 | --- | --- | --- |
@@ -227,7 +227,7 @@ Anche la granularità influenza il confronto. Una relazione può comparire in pi
 
 I casi di valutazione dovrebbero separare domande risolvibili con un singolo passaggio, domande che richiedono collegamenti e richieste per le quali mancano evidenze. Per ricondurre un errore alla componente che lo ha prodotto, conviene distinguere i problemi di identificazione dalle relazioni errate e registrare quando si perde il riferimento alla fonte o una condizione d'uso. Il protocollo e le misure effettive saranno definiti nel capitolo sperimentale.
 
-La scelta di un'ontologia di dominio resta parte di questo confronto: una distinzione più precisa è utile se permette di conservare informazioni richieste e se l'estrazione riesce ad applicarla con sufficiente affidabilità. Non basta aumentare il numero di classi o la profondità della gerarchia. Occorre osservare come cambiano il recupero delle evidenze, gli errori e le risorse impiegate.
+Una distinzione introdotta dall'ontologia di dominio è utile se conserva informazioni richieste e l'estrazione riesce ad applicarla con sufficiente affidabilità. Il numero di classi e la profondità della gerarchia descrivono lo schema. Per valutare l'utilità delle distinzioni introdotte occorre misurare come cambiano il recupero delle evidenze, gli errori e le risorse impiegate.
 
 Il capitolo successivo esamina come un agente usa lo stato e gli strumenti per decidere quando consultare il grafo. Le verifiche e le condizioni di arresto guidano la scelta di cercare ancora o limitare la risposta quando le evidenze sono incomplete.
 

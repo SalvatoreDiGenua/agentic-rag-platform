@@ -110,3 +110,7 @@ Il rimando del §2.10 all’architettura RAG ora indica il §1.3 del capitolo 1.
 ## Applicazione delle correzioni approvate del 19 novembre 2026
 
 Precisato l’uso dell’inversa hasPart/partOf nel §2.6. Delimitata la modalità effettiva Vector ai casi pertinenti del §2.9. Nel §2.10 e nella Figura 2.2 distinti i passaggi originali dalle sintesi usate nella ricerca globale. Snellito il rinvio alla Tabella 2.4. Verificati il diff, la corrispondenza con Word, gli elementi preesistenti e l’impaginazione del nuovo candidato. Gli hash sono nel registro di redazione. La verifica riguarda le correzioni approvate in questa tornata.
+
+## Applicazione delle proposte stilistiche approvate
+
+Applicate le quattro modifiche ai §§2.1, 2.4, 2.8 e 2.11. Verificati i passaggi in Markdown e Word e confrontata l’impaginazione del DOCX in Microsoft Word. Il controllo locale li-human sul campione finale riporta FLAGGED e un punteggio di 35,6 in entrambi i formati. Il registro riporta gli hash dei file consegnati. I punteggi sono euristiche locali sulla prosa campionata.

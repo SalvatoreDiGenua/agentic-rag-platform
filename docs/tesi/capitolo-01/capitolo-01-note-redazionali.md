@@ -122,3 +122,7 @@ La sezione sull’architettura logica del RAG è ora il §1.3, allo stesso livel
 ## Applicazione delle correzioni approvate del 19 novembre 2026
 
 Condensato il raccordo del §1.2, esplicitati embedding della domanda e trasferimento dei passaggi nella Figura 1.1 e nel §1.3, allineato il rimando al capitolo sperimentale nel §1.10. Verificati il diff, la corrispondenza con Word, gli elementi preesistenti e l’impaginazione del nuovo candidato. Gli hash sono nel registro di redazione. La verifica riguarda le correzioni approvate in questa tornata.
+
+## Applicazione delle proposte stilistiche approvate
+
+Applicate le quattro modifiche ai §§1.3, 1.8, 1.9 e 1.10. Verificati i passaggi in Markdown e Word e confrontata l’impaginazione del DOCX in Microsoft Word. Il controllo locale li-human sul campione finale riporta FLAGGED e un punteggio di 34,5 in entrambi i formati. Il registro riporta gli hash dei file consegnati. I punteggi sono euristiche locali sulla prosa campionata.
