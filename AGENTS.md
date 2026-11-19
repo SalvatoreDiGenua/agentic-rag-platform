@@ -45,3 +45,7 @@ History mixes imperative summaries and `feat:` prefixes; prefer imperative messa
 ## Configuration & Agent Instructions
 
 Copy `backend/.env.example` to `backend/.env`; never commit secrets. Consult the backend README for platform-specific dependency installation. For library, SDK, API, CLI, or cloud-service documentation, use Context7: resolve the library ID first, then query each concept separately.
+
+## Thesis writing and review
+
+For work in `docs/tesi/`, read `docs/tesi/AGENTS.md` and the workflow it references before generating or revising thesis text. Keep scientific writing and its review separate from implementation changes. The thesis workflow is declarative and does not authorize automatic external calls, rewriting, or publication.
