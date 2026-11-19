@@ -118,3 +118,7 @@ Revisione editoriale applicata ai file Markdown e DOCX; report corrente in `audi
 ## Allineamento della numerazione del 19 novembre 2026
 
 La sezione sull’architettura logica del RAG è ora il §1.3, allo stesso livello delle altre sezioni. Le sezioni successive occupano i §§1.4–1.10. Il rimando interno agli embedding ora indica il §1.7. L’indice è allineato in Markdown e in Word. Controllati il diff, la struttura dei DOCX e l’impaginazione in Microsoft Word. I numeri nelle note storiche identificano le sezioni delle versioni cui si riferiscono.
+
+## Applicazione delle correzioni approvate del 19 novembre 2026
+
+Condensato il raccordo del §1.2, esplicitati embedding della domanda e trasferimento dei passaggi nella Figura 1.1 e nel §1.3, allineato il rimando al capitolo sperimentale nel §1.10. Verificati il diff, la corrispondenza con Word, gli elementi preesistenti e l’impaginazione del nuovo candidato. Gli hash sono nel registro di redazione. La verifica riguarda le correzioni approvate in questa tornata.

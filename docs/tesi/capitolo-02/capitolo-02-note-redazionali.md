@@ -106,3 +106,7 @@ Revisione editoriale applicata ai file Markdown e DOCX; report corrente in `audi
 ## Allineamento della numerazione del 19 novembre 2026
 
 Il rimando del §2.10 all’architettura RAG ora indica il §1.3 del capitolo 1. Controllati il diff, la struttura dei DOCX e l’impaginazione in Microsoft Word. I numeri nelle note storiche identificano le sezioni delle versioni cui si riferiscono.
+
+## Applicazione delle correzioni approvate del 19 novembre 2026
+
+Precisato l’uso dell’inversa hasPart/partOf nel §2.6. Delimitata la modalità effettiva Vector ai casi pertinenti del §2.9. Nel §2.10 e nella Figura 2.2 distinti i passaggi originali dalle sintesi usate nella ricerca globale. Snellito il rinvio alla Tabella 2.4. Verificati il diff, la corrispondenza con Word, gli elementi preesistenti e l’impaginazione del nuovo candidato. Gli hash sono nel registro di redazione. La verifica riguarda le correzioni approvate in questa tornata.

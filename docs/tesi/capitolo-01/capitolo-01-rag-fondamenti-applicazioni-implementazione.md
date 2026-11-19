@@ -37,7 +37,7 @@ q\longrightarrow R(q,\mathcal{Z})\longrightarrow\mathcal{C}(q),
 
 In questa notazione \(R\) è la procedura di recupero, \(G_\theta\) il generatore e \(\hat{a}\) la risposta prodotta. È uno schema funzionale della pipeline, non la formulazione probabilistica completa del modello originale di Lewis et al.
 
-Per implementare la pipeline conviene separare la preparazione della raccolta dall'elaborazione della domanda. Durante l'indicizzazione il sistema estrae i contenuti, li organizza in unità recuperabili e costruisce gli indici. Durante l'interrogazione seleziona il materiale pertinente e prepara l'input per il modello. Il sistema riusa gli indici per le domande successive e li aggiorna quando cambia la raccolta.
+L'indicizzazione prepara la raccolta per il recupero. Le domande successive riusano gli indici, che vengono aggiornati quando cambia la raccolta. Il §1.3 mostra i componenti che realizzano i due flussi.
 
 Se l'utente chiede a quali condizioni può eseguire un intervento, la ricerca nelle procedure tecniche deve trovare anche i prerequisiti. Il generatore deve conservarli mentre spiega l'operazione. Con la sola descrizione dell'intervento, anche una risposta scorrevole può omettere una condizione necessaria.
 
@@ -49,7 +49,7 @@ La Figura 1.1 mostra un'architettura modulare con due flussi che condividono una
 
 _Figura 1.1. Architettura logica di un RAG documentale vettoriale. L'indicizzazione rende ricercabili i segmenti e associa a ciascuno i riferimenti alla fonte. All'interrogazione, il servizio di risposta usa l'indice per costruire il contesto fornito al generatore. Elaborazione originale._
 
-Nel secondo flusso, il servizio di risposta riceve la domanda e invoca il componente di recupero, che la rappresenta nello spazio dell'indice vettoriale. Il componente di recupero restituisce passaggi candidati e riferimenti di origine. Il servizio può filtrare o riordinare i passaggi prima di preparare il contesto per il modello linguistico. L'applicazione usa i riferimenti conservati durante il recupero per rendere consultabili le fonti dalla risposta. Stabilire se le fonti sostengano le singole affermazioni richiede una verifica ulteriore [4].
+Il servizio di risposta codifica la domanda nello spazio vettoriale usato per indicizzare i segmenti. Il componente di recupero usa il vettore della domanda per selezionare i passaggi candidati, che l'applicazione riceve con i rispettivi riferimenti. Il servizio di risposta può delegare la codifica al servizio di ricerca. Il servizio può filtrare o riordinare i passaggi prima di preparare il contesto per il modello linguistico. L'applicazione usa i riferimenti conservati durante il recupero per rendere consultabili le fonti dalla risposta. Stabilire se le fonti sostengano le singole affermazioni richiede una verifica ulteriore [4].
 
 Una realizzazione commerciale può usare **Azure AI Search** per mantenere l'indice con testo, vettori e metadati e **Azure OpenAI** per calcolare gli embedding e generare la risposta. In questa configurazione il servizio applicativo coordina le chiamate: invia la domanda al servizio di ricerca, costruisce il contesto dai risultati e lo passa al modello. Azure AI Search permette anche di combinare ricerca testuale e vettoriale nella stessa interrogazione. In questo caso il termine _ibrido_ riguarda i due segnali usati per selezionare i passaggi [16].
 
@@ -185,7 +185,7 @@ Nelle domande relazionali, alcuni passaggi intermedi possono occupare posizioni 
 
 Il termine GraphRAG comprende approcci differenti. Edge et al. studiano un'architettura che costruisce un grafo di entità e sintesi di comunità per rispondere a domande globali sul corpus [15]. Il capitolo successivo distinguerà queste famiglie dal recupero locale attraverso entità e relazioni, chiarendo il ruolo di RDF, ontologie e provenienza documentale.
 
-Il RAG vettoriale serve da riferimento sperimentale. Il protocollo ne documenta componenti e parametri. Per il recupero a grafo e l'orchestrazione agentica, la valutazione dovrà misurare quali errori cambiano, per quali tipi di domanda e a quale costo. Queste misure serviranno a valutare se le componenti aggiuntive portino benefici e in quali condizioni.
+Nel confronto sperimentale, il RAG vettoriale costituisce la configurazione di riferimento. Il capitolo 5 ne specificherà componenti, parametri e condizioni di prova. Per il recupero a grafo e l'orchestrazione agentica, la valutazione dovrà misurare quali errori cambiano, per quali tipi di domanda e a quale costo. Queste misure serviranno a valutare se le componenti aggiuntive portino benefici e in quali condizioni.
 
 ## Riferimenti bibliografici del capitolo
 

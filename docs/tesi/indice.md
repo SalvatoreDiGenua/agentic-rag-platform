@@ -50,7 +50,7 @@ Proposta basata sul codice e sui PDF esaminati il 17 novembre 2026. Le voci sper
 
 2.5 Ontologie generiche e di dominio; schema, istanze e versionamento.
 
-2.6 Fatti asseriti, inferenza OWL-RL e limiti della validazione.
+2.6 Fatti asseriti, inferenza OWL 2 RL e limiti della validazione.
 
 2.7 GraphRAG basato su entity-relation retrieval e attraversamento multi-hop.
 
