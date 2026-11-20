@@ -35,7 +35,7 @@ q\longrightarrow R(q,\mathcal{Z})\longrightarrow\mathcal{C}(q),
 \hat{a}=G_\theta\bigl(q,\mathcal{C}(q)\bigr).
 \]
 
-In questa notazione \(R\) è la procedura di recupero, \(G_\theta\) il generatore e \(\hat{a}\) la risposta prodotta. È uno schema funzionale della pipeline, non la formulazione probabilistica completa del modello originale di Lewis et al.
+Questa notazione definisce \(R\) come procedura di recupero, \(G_\theta\) come generatore e \(\hat{a}\) come risposta generata. Si tratta di uno schema funzionale della pipeline, e non della formulazione probabilistica completa del modello originale proposto da Lewis et al.
 
 L'indicizzazione prepara la raccolta per il recupero. Le domande successive riusano gli indici, che vengono aggiornati quando cambia la raccolta. Il §1.3 mostra i componenti che realizzano i due flussi.
 
@@ -43,7 +43,7 @@ Se l'utente chiede a quali condizioni può eseguire un intervento, la ricerca ne
 
 ## 1.3 Architettura logica di un sistema RAG documentale
 
-La Figura 1.1 mostra un'architettura modulare con due flussi che condividono una base documentale indicizzata. Nel primo, il servizio di ingestione legge i documenti, ne estrae il testo e lo suddivide in segmenti. A ciascun segmento associa un identificatore e i metadati utili a risalire alla fonte, come il documento e la pagina. Nel RAG vettoriale, un modello di embedding trasforma i segmenti in vettori e l'indice li rende ricercabili. L'archivio dei segmenti e l'indice svolgono funzioni distinte e possono essere ospitati dallo stesso servizio [16].
+La Figura 1.1 illustra un'architettura modulare con due percorsi che utilizzano una base documentale indicizzata comune. Nel primo, il servizio di ingestione acquisisce i documenti, estrae il testo e lo divide in segmenti. Ogni segmento riceve un identificatore e metadati per risalire alla fonte, come documento e pagina. Nel flusso RAG vettoriale, un modello di embedding converte i segmenti in vettori e l'indice li rende ricercabili. L'archivio dei segmenti e l'indice hanno funzioni diverse e possono essere gestiti dallo stesso servizio [16].
 
 ![Architettura logica RAG con i flussi di indicizzazione e interrogazione](assets/figura-01-01-architettura-rag.png)
 

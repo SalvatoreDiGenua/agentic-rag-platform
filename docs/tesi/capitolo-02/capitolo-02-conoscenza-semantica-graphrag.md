@@ -24,11 +24,11 @@ Resource Description Framework (RDF) rappresenta le informazioni attraverso trip
 t=(s,p,o),\qquad G=\{t_1,\ldots,t_n\}.
 \]
 
-Nella formula, s, p e o sono i tre termini della tripla; G è il grafo e n il numero delle triple che lo compongono. L'ordine con cui esse vengono scritte nel file non determina un ordine di esecuzione.
+Nella formula, s, p e o rappresentano i tre elementi della tripla; G indica il grafo mentre n corrisponde al numero di triple che lo costituiscono. La sequenza con cui vengono scritte nel file non definisce un ordine di esecuzione.
 
 Un Internationalized Resource Identifier (IRI) identifica una risorsa. L'etichetta leggibile non coincide necessariamente con l'identificatore: due risorse possono avere etichette uguali mantenendo IRI diversi. Un letterale rappresenta invece un valore, eventualmente dotato di tipo o indicazione linguistica. I nodi anonimi consentono di rappresentare risorse senza assegnare loro un IRI; quando è necessario citare e aggiornare un oggetto nel tempo, la scelta di un identificatore esplicito facilita la gestione applicativa [1].
 
-Turtle è una sintassi testuale per serializzare grafi RDF. I prefissi abbreviano gli IRI, il punto termina un'istruzione e il punto e virgola permette di mantenere il soggetto cambiando predicato. L'abbreviazione `a` corrisponde a `rdf:type` [2]. Il listato 2.1 serializza in Turtle le triple utilizzate nell'esempio.
+La sintassi Turtle serializza grafi RDF in forma testuale. I prefissi consentono di abbreviare gli IRI; il punto conclude ogni istruzione, mentre il punto e virgola mantiene il soggetto consentendo di variare il predicato. L'abbreviazione `a` equivale a `rdf:type` [2]. Nel listato 2.1 vengono serializzate in Turtle le triple dell'esempio.
 
 ```turtle
 @prefix ex: <https://example.org/tesi/> .
@@ -51,7 +51,7 @@ Il file esprime che Aurora è un'istanza di Procedura e che appartiene a una ris
 
 ## 2.3 RDFS e OWL: classi, proprietà, gerarchie e semantica
 
-RDF Schema (RDFS) fornisce un vocabolario per descrivere classi e proprietà. `rdf:type` associa una risorsa a una classe; `rdfs:subClassOf` afferma che le istanze di una classe appartengono anche a un'altra. Per illustrare l'inferenza, consideriamo un modello distinto da quello del listato 2.1. Qui ProceduraCritica è una classe. «Aurora è un'istanza di ProceduraCritica» assegna un tipo a un individuo, mentre «ProceduraCritica è una sottoclasse di Procedura» mette in relazione due classi [3]. Usando A e B per le classi e x per un individuo, la conseguenza può essere espressa come:
+RDF Schema (RDFS) definisce un vocabolario per rappresentare classi e proprietà. La proprietà `rdf:type` collega una risorsa a una classe; `rdfs:subClassOf` indica che le istanze di una classe sono anche istanze di un'altra. Per mostrare l'inferenza, prendiamo un modello diverso da quello nel listato 2.1. In questo contesto ProceduraCritica rappresenta una classe. L'enunciato «Aurora è un'istanza di ProceduraCritica» assegna un tipo a un individuo, mentre «ProceduraCritica è una sottoclasse di Procedura» pone in relazione due classi [3]. Utilizzando A e B per le classi e x per un individuo, la conseguenza si può formulare come:
 
 \[
 A\subseteq B,\qquad x\in A\quad\Longrightarrow\quad x\in B.
@@ -67,7 +67,7 @@ La lettura usuale di OWL segue l'assunzione di mondo aperto: ciò che non è not
 
 ## 2.4 Knowledge Graph, interrogazioni SPARQL e provenienza documentale
 
-In questa tesi, un Knowledge Graph (KG) rappresenta entità e relazioni mediante uno schema interpretabile e le collega alle evidenze. Questa definizione ammette modelli diversi da RDF e schemi espressi in linguaggi ontologici diversi.
+La presente tesi utilizza un Knowledge Graph (KG) per rappresentare entità e relazioni attraverso uno schema interpretabile, collegandole alle evidenze. Tale definizione consente modelli differenti da RDF nonché schemi formulati in linguaggi ontologici distinti.
 
 SPARQL permette di interrogare grafi RDF mediante schemi di triple contenenti variabili. Una query `SELECT` restituisce associazioni di valori alle variabili che soddisfano lo schema richiesto [6]. Sul grafo del listato 2.1, la domanda «quale requisito è associato alla categoria di Aurora?» può essere tradotta così:
 
@@ -132,7 +132,7 @@ L'inferenza ricava conseguenze dalle premesse. La validazione SHACL controlla i 
 
 Nel recupero locale a grafo, la domanda viene collegata a una o più entità iniziali, dette seed. Il sistema esplora le relazioni vicine e seleziona le evidenze associate. Il collegamento iniziale, o entity linking, può usare nomi, alias, descrizioni e segnali contestuali; deve distinguere una corrispondenza plausibile da un'identità accertata. Un errore nei seed può indirizzare l'intera ricerca verso un oggetto diverso da quello richiesto.
 
-Per descrivere l'espansione, si consideri un insieme iniziale S e si definisca N(X) come l'insieme dei nodi adiacenti ai nodi di X secondo le direzioni e le proprietà ammesse. Un modello illustrativo dell'insieme raggiungibile è:
+Per rappresentare l'espansione, si prenda un insieme di partenza S e si stabilisca N(X) come l'insieme dei nodi adiacenti ai nodi di X secondo le direzioni e le proprietà permesse. Un modello esemplificativo dell'insieme raggiungibile è:
 
 \[
 V_0=S,\qquad V_{h+1}=V_h\cup N(V_h).
@@ -181,7 +181,7 @@ I punteggi dei due canali possono avere scale e significati differenti. Reciproc
 
 Qui d è il candidato identificato in modo univoco; L(d) è l'insieme delle liste in cui compare; rank con indice r è la posizione nella lista r, a partire da uno; c è una costante positiva che attenua il vantaggio delle prime posizioni. L'assenza da una lista non produce contributo. Questa convenzione rende esplicito il trattamento delle liste incomplete; prima del calcolo, le duplicazioni interne a ciascuna lista vanno risolte.
 
-Il parametro c non è il numero di risultati top-k. Nell'esempio originale della tabella 2.3 si pone c uguale a 60 e si considerano due liste ordinate: A seguito da B per il vettoriale e B seguito da C per il grafo. I valori sono calcolati dalla formula e arrotondati a sei cifre decimali; non sono risultati sperimentali.
+Il parametro c non corrisponde al numero di risultati top-k. Nell'esempio originale della tabella 2.3, c viene impostato uguale a 60 e si considerano due liste ordinate: A seguita da B per il vettoriale e B seguita da C per il grafo. I valori vengono calcolati mediante la formula e arrotondati a sei cifre decimali; non rappresentano risultati sperimentali.
 
 | Chunk | Posizione vettoriale | Posizione grafo | Punteggio RRF |
 | --- | --- | --- | --- |
