@@ -13,10 +13,23 @@ Il rilevatore Gumbel richiede la chiave effettivamente usata alla generazione, i
 Dalla root del repository:
 
 ```powershell
+$env:OMNIROUTE_API_KEY = '<chiave API di OmniRoute>'
 docker compose -f docs/tesi/strumenti/watermarks-statistical/compose.yaml build
 $env:WATERMARKS_STATISTICAL_PORT = '8768'
 docker compose -f docs/tesi/strumenti/watermarks-statistical/compose.yaml up -d --wait
 ```
+
+Il Layer B usa l'endpoint OpenAI-compatible di OmniRoute pubblicato sulla porta
+locale `20128`. Il modello predefinito e collaudato è `auto/glm`; può essere
+sostituito senza modificare il file Compose impostando, per esempio,
+`$env:OMNIROUTE_REWRITE_MODEL = 'provider/modello'`. La chiave viene interpolata
+dall'ambiente e non deve essere salvata nel repository. `auto/best-reasoning`
+non è usato come default perché il routing automatico può scegliere modelli che
+non rispettano in modo affidabile il prompt di parafrasi.
+
+La strategia Layer B predefinita è `paraphrase@0.8` ed è incorporata
+nell'immagine tramite `clean_strategy.json`. Le richieste testuali a `/clean`
+la applicano automaticamente quando `options.strategy` non è specificata.
 
 La variabile impostata a 8768 permette il collaudo senza interrompere il servizio originale sulla 8765. La porta predefinita del profilo è 8765. La cache Hugging Face usa un volume Docker dedicato. Il container ha un limite di 2 CPU e 3 GiB di RAM.
 
