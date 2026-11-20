@@ -1,12 +1,12 @@
 # Capitolo 2 - Rappresentazione semantica della conoscenza e GraphRAG
 
-Il recupero vettoriale descritto nel capitolo precedente seleziona i passaggi in base alla loro vicinanza alla domanda nello spazio degli embedding. Una domanda può richiedere di collegare una procedura alla sua categoria e la categoria a un requisito citato in un altro passaggio. Per sostenere questo percorso, un sistema può affiancare ai testi una rappresentazione esplicita delle entità e delle relazioni.
+Quale requisito è associato alla categoria di una procedura? Per rispondere può servire un passaggio che identifica la categoria e un altro che la collega al requisito. Il recupero vettoriale del capitolo precedente cerca i passaggi più vicini alla domanda nello spazio degli embedding. Un grafo può affiancare questa ricerca rendendo espliciti i legami fra procedura, categoria e requisito.
 
-Chi progetta il grafo deve stabilire come identificare le entità, quali relazioni includere e come interpretarle mantenendo il riferimento alle fonti. Il capitolo presenta RDF, RDFS e OWL per chiarire queste scelte, poi distingue inferenza, interrogazione e recupero a grafo. Il termine GraphRAG indica di volta in volta il meccanismo impiegato: l'esplorazione locale di entità e relazioni oppure la consultazione di sintesi di comunità. La fusione con il recupero vettoriale prepara la discussione sull'orchestrazione agentica.
+Per costruire il grafo occorre decidere quando due menzioni indicano la stessa entità, come rappresentare le relazioni e a quali passaggi ricondurle. RDF, RDFS e OWL intervengono nella rappresentazione dei dati e nel ragionamento su di essi. Il capitolo distingue l'inferenza, l'interrogazione e il recupero a grafo, poi esamina due approcci GraphRAG. Il primo esplora le relazioni attorno alle entità citate nella domanda. Il secondo usa sintesi di comunità per rispondere a domande sull'intera raccolta. La fusione del recupero locale con quello vettoriale introduce la discussione sull'orchestrazione agentica.
 
 ## 2.1 Dal testo alla conoscenza strutturata: entità, relazioni e identificazione
 
-La frase inventata «La procedura Aurora appartiene alla categoria Procedure critiche, per la quale è prevista una revisione periodica» menziona una procedura, una categoria e un requisito. La rappresentazione strutturata esplicita le relazioni fra questi elementi. L'esempio è didattico. Non riproduce disposizioni dell'AI Act e non deriva dai risultati del prototipo.
+La frase «La procedura Aurora appartiene alla categoria Procedure critiche, per la quale è prevista una revisione periodica» è tratta da un esempio inventato a scopo didattico. Nel grafo, una relazione collega Aurora alla categoria e un'altra collega la categoria al requisito della revisione periodica.
 
 Nel testo compare una menzione, cioè un'espressione che rimanda a un oggetto. L'oggetto a cui rimanda è l'entità. «Aurora», «procedura Aurora» e «questa procedura» possono indicare lo stesso oggetto, ma l'associazione va stabilita nel contesto. Due procedure di organizzazioni diverse potrebbero invece condividere il nome. Eliminare maiuscole e spazi superflui aiuta il confronto delle stringhe, ma non risolve da solo l'identità.
 
@@ -83,7 +83,7 @@ WHERE {
 
 **Listato 2.2.** Query originale che collega due relazioni attraverso la stessa variabile `?categoria`. Sul solo grafo del listato 2.1 restituisce `ex:revisionePeriodica`.
 
-Per stabilire quando il requisito restituito si applichi alla procedura serve una regola esplicita e verificata. Una query sintatticamente valida può esprimere una domanda diversa da quella dell'utente oppure tralasciare una condizione essenziale.
+Il risultato della query identifica il requisito associato alla categoria di Aurora. Per stabilire in quali condizioni si applichi alla procedura serve una regola esplicita, verificata sulle fonti. Anche una query sintatticamente valida può rispondere a un'altra domanda o tralasciare una condizione essenziale.
 
 Per documentare la risposta, ogni arco recuperato dovrebbe essere associato al passaggio da cui deriva e alla versione del documento che lo contiene. Quando più fonti sostengono la stessa relazione, occorre poter conservare separatamente l'identità della relazione e le singole attestazioni. Si può così distinguere una conferma indipendente dalla duplicazione del documento o dalla ripetizione dello stesso passaggio.
 
@@ -114,7 +114,7 @@ Per riprodurre una prova occorre registrare le versioni dello schema, del corpus
 
 Un fatto asserito è un enunciato rappresentato esplicitamente nel grafo. Nel sistema documentale può provenire da un'estrazione, ma il termine «asserito» non ne certifica la verità. Un fatto inferito è invece ottenuto applicando regole alle conoscenze disponibili. Riprendendo il modello a classi della sezione 2.3, se Aurora è un'istanza di ProceduraCritica e ProceduraCritica è una sottoclasse di Procedura, dalle due premesse si inferisce che Aurora è un'istanza di Procedura.
 
-OWL 2 RL è un profilo progettato per consentire ragionamento basato su regole limitando l'espressività rispetto all'intero linguaggio. Le garanzie dipendono dalle restrizioni del profilo e dal regime effettivamente implementato; applicare alcune regole a un grafo arbitrario non equivale a disporre di ogni inferenza esprimibile in OWL [8]. Una schematizzazione della materializzazione è:
+OWL 2 RL è un profilo che limita l'espressività di OWL per consentire il ragionamento basato su regole. Le garanzie dell'inferenza dipendono sia dal rispetto delle restrizioni del profilo sia dal regime implementato. Su un grafo arbitrario, le regole applicate possono ricavare solo una parte delle conseguenze esprimibili in OWL [8]. Nello schema seguente, ogni passo di materializzazione aggiunge al grafo le triple prodotte dalle regole.
 
 \[
 G_{i+1}=G_i\cup\mathcal{R}(G_i).
@@ -148,13 +148,13 @@ Con due hop si può ricostruire il percorso dalla procedura al requisito passand
 
 L'attraversamento è distinto dall'inferenza logica. Seguire il percorso da Aurora alla categoria e dalla categoria al requisito non autorizza a inserire una relazione diretta «Aurora richiede il requisito». Il primo procedimento cerca informazioni connesse; il secondo richiederebbe una regola aggiuntiva e premesse adeguate. Anche il numero di hop va interpretato con questa cautela: un'espansione più profonda può aumentare la copertura ma anche introdurre nodi generici e consumare il budget disponibile.
 
-Nel prototipo, `search_evidence` esplora archi entranti e uscenti per uno o due hop, con limiti all'espansione. Ordina i fatti asseriti e recupera i riferimenti alle fonti associate. Configurazioni, filtri e gestione dei casi senza evidenze saranno descritti nel capitolo sull'implementazione.
+Nel prototipo, `search_evidence` esplora gli archi entranti e uscenti per uno o due hop, entro i limiti di espansione. Dopo aver ordinato i fatti asseriti, la funzione risale alle fonti attraverso le attestazioni associate. Il capitolo sull'implementazione descrive configurazioni, filtri e gestione dei casi senza evidenze.
 
 ## 2.8 Architetture basate su comunità e sintesi globali: confronto con la letteratura
 
 Una domanda circoscritta a un'entità e una richiesta sui temi prevalenti dell'intero corpus richiedono una diversa organizzazione del contesto. Edge et al. affrontano il secondo problema costruendo un grafo da entità e relazioni, individuando comunità gerarchiche con Leiden e preparando sintesi delle comunità. Alla domanda, le sintesi contribuiscono a risposte parziali poi aggregate in una risposta globale [10]. Si fa qui riferimento alla versione 2 del preprint, pubblicata nel febbraio 2025; il lavoro è apparso inizialmente nel 2024.
 
-Per le domande globali su raccolte estese, Edge et al. confrontano configurazioni che usano diversi livelli della gerarchia delle comunità con alternative di recupero e sintesi [10]. I suoi risultati non vengono trasferiti al corpus AI Act né assunti come previsione delle prestazioni del prototipo.
+Per le domande globali su raccolte estese, Edge et al. confrontano configurazioni basate su diversi livelli della gerarchia delle comunità con altri metodi di recupero e sintesi [10]. I risultati riguardano le raccolte e le configurazioni esaminate nello studio. Le prestazioni sul corpus AI Act e sul prototipo richiedono una valutazione dedicata.
 
 La differenza progettuale può essere chiarita sull'esempio ricorrente. Per sapere quale requisito compare accanto alla categoria di Aurora, è possibile cercare pochi collegamenti e risalire ai testi. Per descrivere come i requisiti siano distribuiti fra molte categorie, una rappresentazione aggregata potrebbe risultare utile. Questa utilità dipenderebbe però da quali informazioni vengono conservate nelle sintesi e dalla domanda posta. La presenza di una gerarchia di comunità non assicura che un'eccezione rara resti visibile.
 
@@ -205,7 +205,7 @@ Nelle architetture considerate in questo capitolo il grafo affianca l'archivio d
 
 Nel **recupero locale**, il servizio di risposta collega la domanda alle entità iniziali, esplora le relazioni entro un budget e recupera i passaggi associati agli archi selezionati (§2.7). Per la procedura Aurora, il generatore può così ricevere sia il passaggio che associa la procedura alla categoria sia quello relativo al requisito. Nel **recupero ibrido vettore–grafo**, il servizio interroga anche l'indice vettoriale e riconduce le evidenze del grafo agli identificatori dei segmenti prima di fondere le due graduatorie (§2.9). Nell'**architettura a comunità**, una domanda sui temi dell'intero corpus viene elaborata usando le sintesi preparate in fase di indicizzazione. Nel metodo di Edge et al. le sintesi alimentano risposte parziali poi aggregate dal generatore [10]. Il contesto immediato del percorso globale è formato dalle sintesi di comunità. Per risalire ai passaggi originali occorre conservare i collegamenti fra sintesi, elementi del grafo e documenti.
 
-Nel §1.3 il termine _ibrido_ designa la combinazione di ricerca testuale e vettoriale. Nella Figura 2.2 designa la fusione fra il recupero vettoriale e quello a grafo. La Tabella 2.4 associa ciascuna tecnologia al componente o al servizio che svolge [12–14].
+Nel §1.3 la ricerca _ibrida_ combina segnali testuali e vettoriali. Nella Figura 2.2 il percorso _ibrido_ fonde invece i risultati del recupero vettoriale con quelli del recupero a grafo. La Tabella 2.4 indica dove si collocano le tecnologie citate nell'architettura [12–14].
 
 | Tecnologia commerciale | Ruolo nell'architettura logica |
 | --- | --- |
@@ -215,7 +215,7 @@ Nel §1.3 il termine _ibrido_ designa la combinazione di ricerca testuale e vett
 
 **Tabella 2.4.** Esempi di tecnologie commerciali per componenti e servizi GraphRAG.
 
-Il progetto open source **Microsoft GraphRAG** accompagna il lavoro di Edge et al. e offre un riferimento per l'indicizzazione con comunità e la ricerca globale [10, 15]. La sintesi a comunità è qui un'alternativa di letteratura. Il capitolo 4 riprende i percorsi locale e ibrido per descriverne la realizzazione nel prototipo.
+Il progetto open source **Microsoft GraphRAG**, associato al lavoro di Edge et al., documenta un'implementazione dell'indicizzazione per comunità e della ricerca globale [10, 15]. Il capitolo 4 descrive i percorsi effettivamente realizzati nel prototipo della tesi, ossia il recupero locale e quello ibrido.
 
 ## 2.11 Benefici attesi, costi, limiti e condizioni di applicabilità
 
