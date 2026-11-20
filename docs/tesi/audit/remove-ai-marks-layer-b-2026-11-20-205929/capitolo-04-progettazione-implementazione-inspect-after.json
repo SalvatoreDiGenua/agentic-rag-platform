@@ -1,0 +1,62 @@
+{
+  "ok": true,
+  "kind": "container",
+  "report": {
+    "path": "/tmp/wm-inspect-hjx5vf4_/capitolo-04-progettazione-implementazione.cleaned.md",
+    "format": "markdown",
+    "has_c2pa": false,
+    "has_ai_metadata": false,
+    "findings": [],
+    "findings_confidence": [],
+    "tools": {},
+    "details": {
+      "has_frontmatter": false,
+      "keys": []
+    },
+    "notes": [],
+    "suspicious_total": 0,
+    "layer_a_hits": []
+  },
+  "suspicious": {
+    "verdict": false,
+    "description": "Combined across heterogeneous evidence classes. A hint to inspect further, not a single provenance judgment: a file flagged here is not necessarily watermark-free or human-authored.",
+    "classes": {
+      "provenance": {
+        "present": false,
+        "strength": "definitive",
+        "description": "Observable, deterministic provenance metadata (C2PA/Content Credentials or AI-metadata markers) embedded in the file. Strongest evidence class: directly inspectable, not inferred.",
+        "signals": {
+          "has_c2pa": false,
+          "has_ai_metadata": false
+        }
+      },
+      "layer_a_unicode": {
+        "present": false,
+        "strength": "deterministic",
+        "description": "Invisible/format Unicode carriers (Layer A) detected in the text body. Deterministic but edit-based: a known carrier was present, not proof of AI authorship.",
+        "signals": {
+          "suspicious_total": 0
+        }
+      },
+      "watermark_detector": {
+        "present": false,
+        "strength": "scheme_specific",
+        "description": "A positive result from a detector configured for a specific watermark scheme. Strong only for that scheme; it is not evidence of any other mark.",
+        "signals": {
+          "detected_any": false,
+          "detectors": [],
+          "synthid": null
+        }
+      },
+      "stylometry": {
+        "present": false,
+        "strength": "heuristic",
+        "description": "Stylometric AI-density score reached the threshold. Heuristic and statistical: weaker than observable metadata and subject to false positives.",
+        "signals": {
+          "score": null,
+          "density_tier": null
+        }
+      }
+    }
+  }
+}

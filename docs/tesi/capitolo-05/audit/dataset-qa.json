@@ -1,0 +1,62 @@
+{
+  "corpus": {
+    "pdfs": 8,
+    "pages": 430,
+    "bytes": 7843615,
+    "sha256": {
+      "01_ai_act_regolamento_ue_2024_1689_IT.pdf": "a61b61706aee6676e3988ab696162d71d759c3debd48b2ecccac3555207f2b0c",
+      "02_linee_guida_definizione_sistema_IA_IT.pdf": "5ec4780eec9b64d1313972c6d8fde508bab88c1aee7af1f250d5bfddfff92613",
+      "03_guidelines_prohibited_practices_EN.pdf": "8b7cb759a821b70e19b5188c72aaf44c5978088777e3035ff9633dda5e9d4244",
+      "04_linee_guida_obblighi_fornitori_GPAI_IT.pdf": "e3932b42cb6548a31f4e322fc3eaf5895319666536272da823b9ea9d78764b4b",
+      "05_gpai_code_transparency_EN.pdf": "407e3a0a66327847a4bddb811fe619c8a588892ec451d23435d06485c20a4cf8",
+      "06_gpai_code_copyright_EN.pdf": "cdb3c117e8e51282ab61fad8af9d5cd1acaf1773a5eadce178c3d10498ca864a",
+      "07_gpai_code_safety_security_EN.pdf": "d879f9b54c6068aae57ebaead9d90ddaa46f2503312b9185367a724fa8da2f4a",
+      "08_digital_omnibus_regolamento_ue_2026_1744_IT.pdf": "dc7a13f76f371df57c1f621c0cf5774c580515faaede5b11b36c4651befd245a"
+    }
+  },
+  "partitions": {
+    "dev": {
+      "questions": 6,
+      "categories": {
+        "factual": 1,
+        "multi_document": 1,
+        "multi_hop": 1,
+        "relation": 1,
+        "condition_exception": 1,
+        "insufficient_evidence": 1
+      },
+      "anchors": 8,
+      "sha256": "3ad2a05b71c18d1547cdae21c7c03f1f788f772a4f2e0e60d057b674f9ba2a1b"
+    },
+    "calibration": {
+      "questions": 6,
+      "categories": {
+        "factual": 1,
+        "multi_document": 1,
+        "multi_hop": 1,
+        "relation": 1,
+        "condition_exception": 1,
+        "insufficient_evidence": 1
+      },
+      "anchors": 7,
+      "sha256": "713f271ce0286476bb0b552f24afb73d16221fa645dfd67fc6b3d8488b752eff"
+    },
+    "test": {
+      "questions": 24,
+      "categories": {
+        "factual": 4,
+        "multi_document": 4,
+        "multi_hop": 4,
+        "relation": 4,
+        "condition_exception": 4,
+        "insufficient_evidence": 4
+      },
+      "anchors": 38,
+      "sha256": "dee83afbba2cf2033b5e80e19443a090798a1ffad1c3e191864635d9e31af2ce"
+    }
+  },
+  "anchor_extractor": "app.services.pdf_extractor._extract_page_text",
+  "anchor_matching": "benchmarks.graph_rag._matches",
+  "synthetic_control_questions": 6,
+  "fictional_names_absent_from_extracted_corpus": 6
+}

@@ -1,0 +1,1463 @@
+{
+  "chapter": "docs\\tesi\\capitolo-03\\capitolo-03-agentic-rag-affidabilita-risposte.md",
+  "output": "docs\\tesi\\capitolo-03\\capitolo-03-agentic-rag-affidabilita-risposte.cleaned.md",
+  "source_sha256": "24b0c3a9566be24f1721175fee63896c787160f7e798e785e21f532ad3bfbcd6",
+  "output_sha256": "6192b1cc001e7879658c14c3a0dde532e7774c37bd9db318b1a320764d40ac7e",
+  "strategy": "paraphrase@0.8",
+  "eligible_units": 33,
+  "accepted_units": 33,
+  "rejected_units": 0,
+  "source_chars": 21413,
+  "output_chars": 23003,
+  "detect_before": {
+    "ok": true,
+    "kind": "text",
+    "detections": [
+      {
+        "available": true,
+        "upstream_dir": "/opt/markllm",
+        "scheme": "KGW",
+        "config": "/opt/markllm/config/KGW.json",
+        "model": "facebook/opt-125m",
+        "device": "cpu",
+        "is_watermarked": false,
+        "score": 0.7238423518714864,
+        "threshold": 4.0,
+        "detector": "markllm",
+        "note": "MarkLLM is a research harness: detection is only valid against the same scheme config and keys used at generation; not a vendor detector."
+      },
+      {
+        "detector": "gumbel",
+        "scheme": "exp",
+        "vendor": "self-hosted",
+        "available": false,
+        "error": "WATERMARKS_GUMBEL_KEY not set"
+      },
+      {
+        "detector": "claude-text",
+        "vendor": "anthropic",
+        "available": false,
+        "error": "Anthropic has announced a text-watermark detection API for Claude; no public endpoint is available yet. When it ships, set WATERMARKS_CLAUDE_API_KEY and implement ClaudeTextDetector."
+      },
+      {
+        "detector": "stylometry",
+        "available": true,
+        "path": "capitolo-03-agentic-rag-affidabilita-risposte-prosa-before.txt",
+        "word_count": 2684,
+        "sentence_count": 167,
+        "burstiness_cv": 0.3651,
+        "lexical_diversity": 0.8499,
+        "ai_ngram_density": 0.0,
+        "matched_markers": [],
+        "score": 0.235,
+        "confidence_level": "CLEAN",
+        "density_tier": "low",
+        "status": "ok",
+        "findings": [],
+        "findings_confidence": [],
+        "notes": []
+      }
+    ]
+  },
+  "detect_after": {
+    "ok": true,
+    "kind": "text",
+    "detections": [
+      {
+        "available": true,
+        "upstream_dir": "/opt/markllm",
+        "scheme": "KGW",
+        "config": "/opt/markllm/config/KGW.json",
+        "model": "facebook/opt-125m",
+        "device": "cpu",
+        "is_watermarked": false,
+        "score": -0.09830947996404193,
+        "threshold": 4.0,
+        "detector": "markllm",
+        "note": "MarkLLM is a research harness: detection is only valid against the same scheme config and keys used at generation; not a vendor detector."
+      },
+      {
+        "detector": "gumbel",
+        "scheme": "exp",
+        "vendor": "self-hosted",
+        "available": false,
+        "error": "WATERMARKS_GUMBEL_KEY not set"
+      },
+      {
+        "detector": "claude-text",
+        "vendor": "anthropic",
+        "available": false,
+        "error": "Anthropic has announced a text-watermark detection API for Claude; no public endpoint is available yet. When it ships, set WATERMARKS_CLAUDE_API_KEY and implement ClaudeTextDetector."
+      },
+      {
+        "detector": "stylometry",
+        "available": true,
+        "path": "capitolo-03-agentic-rag-affidabilita-risposte-prosa-after.txt",
+        "word_count": 2838,
+        "sentence_count": 167,
+        "burstiness_cv": 0.3543,
+        "lexical_diversity": 0.8709,
+        "ai_ngram_density": 0.0,
+        "matched_markers": [],
+        "score": 0.235,
+        "confidence_level": "CLEAN",
+        "density_tier": "low",
+        "status": "ok",
+        "findings": [],
+        "findings_confidence": [],
+        "notes": []
+      }
+    ]
+  },
+  "inspect_after": {
+    "ok": true,
+    "kind": "container",
+    "report": {
+      "path": "/tmp/wm-inspect-mfqla4jw/capitolo-03-agentic-rag-affidabilita-risposte.cleaned.md",
+      "format": "markdown",
+      "has_c2pa": false,
+      "has_ai_metadata": false,
+      "findings": [],
+      "findings_confidence": [],
+      "tools": {},
+      "details": {
+        "has_frontmatter": false,
+        "keys": []
+      },
+      "notes": [],
+      "suspicious_total": 0,
+      "layer_a_hits": []
+    },
+    "suspicious": {
+      "verdict": false,
+      "description": "Combined across heterogeneous evidence classes. A hint to inspect further, not a single provenance judgment: a file flagged here is not necessarily watermark-free or human-authored.",
+      "classes": {
+        "provenance": {
+          "present": false,
+          "strength": "definitive",
+          "description": "Observable, deterministic provenance metadata (C2PA/Content Credentials or AI-metadata markers) embedded in the file. Strongest evidence class: directly inspectable, not inferred.",
+          "signals": {
+            "has_c2pa": false,
+            "has_ai_metadata": false
+          }
+        },
+        "layer_a_unicode": {
+          "present": false,
+          "strength": "deterministic",
+          "description": "Invisible/format Unicode carriers (Layer A) detected in the text body. Deterministic but edit-based: a known carrier was present, not proof of AI authorship.",
+          "signals": {
+            "suspicious_total": 0
+          }
+        },
+        "watermark_detector": {
+          "present": false,
+          "strength": "scheme_specific",
+          "description": "A positive result from a detector configured for a specific watermark scheme. Strong only for that scheme; it is not evidence of any other mark.",
+          "signals": {
+            "detected_any": false,
+            "detectors": [],
+            "synthid": null
+          }
+        },
+        "stylometry": {
+          "present": false,
+          "strength": "heuristic",
+          "description": "Stylometric AI-density score reached the threshold. Heuristic and statistical: weaker than observable metadata and subject to false positives.",
+          "signals": {
+            "score": null,
+            "density_tier": null
+          }
+        }
+      }
+    }
+  },
+  "units": [
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p001.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "b0f3592698dd920f89e7934d21ccb9c890cc2641f97b69bef5a4bfa007d4b2c6",
+      "output_sha256": "f2be2e821b010db2776910475c2bb6020545f7bfb797284075267135c1c598ac",
+      "protected_spans": 2,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 504,
+          "output_length": 504,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 581,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 504,
+              "out_chars": 581
+            }
+          ],
+          "input_chars": 504,
+          "output_chars": 581
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p002.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "e8df9f108958659cd7bf67d4ef9964baeba8cc7d49987e4e2a810226e30ff953",
+      "output_sha256": "1bb8a153d075df0d8adf705a91072188e0e8494aec023d7fa30da5148baf0787",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 342,
+          "output_length": 342,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 360,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 342,
+              "out_chars": 360
+            }
+          ],
+          "input_chars": 342,
+          "output_chars": 360
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p003.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "4c97de80ddeec69acf19d20d5b2f405d764ddb72bb28005899952237f7976352",
+      "output_sha256": "15b8fa93f32ac50b5c08499f50ce2380cd0c3227c1314cb3ecf7915691cf1005",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 476,
+          "output_length": 476,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 498,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 476,
+              "out_chars": 498
+            }
+          ],
+          "input_chars": 476,
+          "output_chars": 498
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p004.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "d184203a0b73b60bfc1489b19d92ea3d66e7f762819cd84f41948b0b72a7d4fe",
+      "output_sha256": "1787a4e4422989a22299d84cf3c9afb67e2171310ff6e60f9800bb8f1d890318",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 471,
+          "output_length": 471,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 496,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 471,
+              "out_chars": 496
+            }
+          ],
+          "input_chars": 471,
+          "output_chars": 496
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p005.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "9090793b388449581c7670d8978d8b5960ce1a446bda8375f6e8e585fca829d5",
+      "output_sha256": "f4131bbd7aca4688ce8b91c56f42cc535a1c146a4f78e6962f697550b87139d7",
+      "protected_spans": 2,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 670,
+          "output_length": 670,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 666,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 670,
+              "out_chars": 666
+            }
+          ],
+          "input_chars": 670,
+          "output_chars": 666
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p006.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "e22ec6f9d9c45af3be14b37d45ab2d50dcf3ec0bb2d379ff119036823a0e99d0",
+      "output_sha256": "339b2f4b030e2fc84e0ef526ce09cf07dc6f5a548cce14c3e7c094d9a699fe82",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 210,
+          "output_length": 210,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 203,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 210,
+              "out_chars": 203
+            }
+          ],
+          "input_chars": 210,
+          "output_chars": 203
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p007.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "9f8241a7c3939b54ce869f4df4ebe958a01b238f121c419811fdf25955b83daa",
+      "output_sha256": "0f3d180656eed9528711233279c09169db64a58a77a6661ee23741afaa0308a2",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 775,
+          "output_length": 775,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 869,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 775,
+              "out_chars": 869
+            }
+          ],
+          "input_chars": 775,
+          "output_chars": 869
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p008.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "f35e80e5c5b6fc579100f6ce187ad898bc67f557894a67e277b1513d24fac1a0",
+      "output_sha256": "bd4265a2a5e9f72824678f63d5e68cd85661ff2b6557c0339b2dd1da1eb7771b",
+      "protected_spans": 1,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 548,
+          "output_length": 548,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 602,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 548,
+              "out_chars": 602
+            }
+          ],
+          "input_chars": 548,
+          "output_chars": 602
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p009.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "60ac1b39653a26b83257923a62448ea76aca2b29f5376caa43218fe5d2877b94",
+      "output_sha256": "8ab1bf4932d121287f325e51b3d9f1e9dae84e623fc39aa09ee24ecf6274360d",
+      "protected_spans": 1,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 509,
+          "output_length": 509,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 548,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 509,
+              "out_chars": 548
+            }
+          ],
+          "input_chars": 509,
+          "output_chars": 548
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p010.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "e2e2af262bcb561667d567a7b991ed8033a2bb19e7c64e16450778585a8b2162",
+      "output_sha256": "9d8f7137fc90b555da219b47b3fce75c837786313b62490a6c14c028409b1c45",
+      "protected_spans": 1,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 629,
+          "output_length": 629,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 674,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 629,
+              "out_chars": 674
+            }
+          ],
+          "input_chars": 629,
+          "output_chars": 674
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p011.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "9b630223b195589aa48083b0e7983afbe0504e8cb1f64a198157e18e9dd94814",
+      "output_sha256": "69c019f858d0099350cb226ab09d1de7a332c46ac96a90033214d829e0fae294",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 671,
+          "output_length": 671,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 717,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 671,
+              "out_chars": 717
+            }
+          ],
+          "input_chars": 671,
+          "output_chars": 717
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p012.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "ab3acaf6e59aeab190dedeccf3489ca1d900175bb14a62556cae8fa9a926e4f6",
+      "output_sha256": "6d590c00bd87c14a8451f72ab005fc2689dbfba96fd442000d8acf4fd8feafef",
+      "protected_spans": 1,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 388,
+          "output_length": 388,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 504,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 388,
+              "out_chars": 504
+            }
+          ],
+          "input_chars": 388,
+          "output_chars": 504
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p013.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "a3566aa76d03f9ec37d01fb67fe5af74dc7354ce5e11cb685df6e197134d329e",
+      "output_sha256": "7be52ce59a53f57e640c9aa76d3f7129240b1074311d3d8ef51886d2184d48f7",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 423,
+          "output_length": 423,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 459,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 423,
+              "out_chars": 459
+            }
+          ],
+          "input_chars": 423,
+          "output_chars": 459
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p014.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "1bbb6681516ca4ce153ecc37e101a0c0af93c8256294d9112a9b0b91e5adad6e",
+      "output_sha256": "039a3966dfe5cc47e1db5b65c4dc5a6d8dcb0f2af4b52afad92475dede664432",
+      "protected_spans": 1,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 695,
+          "output_length": 695,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 792,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 695,
+              "out_chars": 792
+            }
+          ],
+          "input_chars": 695,
+          "output_chars": 792
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p015.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "2b28ccd25e5cbcad9657e8d8ec38a751e6f41689109ee85105dde161f3fc0091",
+      "output_sha256": "430b7a152786680a92cb87a5b07ef80c999e7702a56d17bba1ef0216bbf5a652",
+      "protected_spans": 4,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 486,
+          "output_length": 486,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 508,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 486,
+              "out_chars": 508
+            }
+          ],
+          "input_chars": 486,
+          "output_chars": 508
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p016.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "a3a708aa6a5855971d90d3b7624fac993e2153fadee51c21cfbd5af4b5f7661f",
+      "output_sha256": "36cf4b7e55f21766b21f4a1206c76aa6ab58fc4d79d32e520c61c80e76d1f66a",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 486,
+          "output_length": 486,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 515,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 486,
+              "out_chars": 515
+            }
+          ],
+          "input_chars": 486,
+          "output_chars": 515
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p017.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "5ccbadaa12ec9ec74039726c9de788577e2415400f55873202de247da4c249b2",
+      "output_sha256": "81c8a0635400316a5c340e019e70df43ac5a5b155e1514fb70b0926f2a7b36f6",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 478,
+          "output_length": 478,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 546,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 478,
+              "out_chars": 546
+            }
+          ],
+          "input_chars": 478,
+          "output_chars": 546
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p018.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "4f218b27bb6e1ccfaa201d9ec9ae5a7303b70c8efec96bb2176eeed46acc4e91",
+      "output_sha256": "1de78f2604bc576333dccb304631f11cc43314c8f366420ae455b4a78d631c72",
+      "protected_spans": 1,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 501,
+          "output_length": 501,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 528,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 501,
+              "out_chars": 528
+            }
+          ],
+          "input_chars": 501,
+          "output_chars": 528
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p019.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "a60176b819bd4283139f98b2675bbb2f93fc69e808312ab2da8138d914466d25",
+      "output_sha256": "abe80d5c5dd90e99a43161e076584090c9ee7b129cfb3b81fe3193dd08b807fa",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 531,
+          "output_length": 531,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 678,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 531,
+              "out_chars": 678
+            }
+          ],
+          "input_chars": 531,
+          "output_chars": 678
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p020.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "012f97559d7a662b591d361a5ac4f88c7d14acef66713c4cebf560b810fec55e",
+      "output_sha256": "7d3af4d752aa8b5009681c7063dda87f5cea0beb46c0525629144e0b13f1abbf",
+      "protected_spans": 4,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 668,
+          "output_length": 668,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 720,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 668,
+              "out_chars": 720
+            }
+          ],
+          "input_chars": 668,
+          "output_chars": 720
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p021.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "2ca806d5687178bdc6e46171accd405f9732cbf0c65bd00e4330e6d4c95b8fa6",
+      "output_sha256": "ba819a3a747d86ee0e7fffc37fd20b195d27e8573ea0c5fc1310550ce54209f0",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 594,
+          "output_length": 594,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 604,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 594,
+              "out_chars": 604
+            }
+          ],
+          "input_chars": 594,
+          "output_chars": 604
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p022.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "c719e898bee94b2fe531b79461b93149363824a3fa6c14520de5580301beef81",
+      "output_sha256": "0758eb13b21e157fe2a8b1fcb1da31b8c0dc71eef8b297bf4012b79b54e6b45d",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 485,
+          "output_length": 485,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 545,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 485,
+              "out_chars": 545
+            }
+          ],
+          "input_chars": 485,
+          "output_chars": 545
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p023.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "20340c76b528a23acbf7171549704580a396062ce7323053f8ca4cc97587055d",
+      "output_sha256": "d4f01a62778ad1bb9387e86cbbdf7a9ac97b733d91f43fb57fef21489eda21cf",
+      "protected_spans": 1,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 842,
+          "output_length": 842,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 906,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 842,
+              "out_chars": 906
+            }
+          ],
+          "input_chars": 842,
+          "output_chars": 906
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p024.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "3b5fbdd86bc95da73fd927f4eb62a578dbfc3f7860374add220e4b81eb2db0b4",
+      "output_sha256": "8afa57104466d0fbf0f73d2f831a217d90325129011c4bfe4f7709d2c4c9d10d",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 431,
+          "output_length": 431,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 463,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 431,
+              "out_chars": 463
+            }
+          ],
+          "input_chars": 431,
+          "output_chars": 463
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p025.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "d8e3e1fc6721392210759b660f9d5e6d75545735ea8c947f94044be87f812412",
+      "output_sha256": "56b579d53b3132cafb430c8c274e33fd891805635b3c1141d12e5c4982a406e1",
+      "protected_spans": 1,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 734,
+          "output_length": 734,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 790,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 734,
+              "out_chars": 790
+            }
+          ],
+          "input_chars": 734,
+          "output_chars": 790
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p026.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "20d4b79c25d5f5982dd9cbc5e22b7172e5bb82753302a7b89825ecfce1a8450f",
+      "output_sha256": "5c42cd038a8491d5a7bff709aec458b653250d7f5bc1ad7be29c7243b4e0a66b",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 396,
+          "output_length": 396,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 418,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 396,
+              "out_chars": 418
+            }
+          ],
+          "input_chars": 396,
+          "output_chars": 418
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p027.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "a62a4e3f5a12fd539957778826f368d69ba2fb6a42935e4acb3cfe77a0aaa6ea",
+      "output_sha256": "a3bab1f37a28b069150420071c451a9c3611d8d8e1e79abd8f579ebbf4bde9ca",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 462,
+          "output_length": 462,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 471,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 462,
+              "out_chars": 471
+            }
+          ],
+          "input_chars": 462,
+          "output_chars": 471
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p028.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "82860eec842170f85e637cc8f0120297c2d38df29ee3d8f4d26b8bf51a73589c",
+      "output_sha256": "27ff9f0f4980f992b422060aa1b1c206d5da38ec5280856625a47317816a35e4",
+      "protected_spans": 1,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 535,
+          "output_length": 535,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 590,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 535,
+              "out_chars": 590
+            }
+          ],
+          "input_chars": 535,
+          "output_chars": 590
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p029.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "f535e85bfe4d7e6636ad719b413e9fd940570aedebe534dfd544ac0fb03c14b3",
+      "output_sha256": "724d369387f8966732b67bc076049ba555abcab072f4fdfcd5d9b5af511ed2f4",
+      "protected_spans": 1,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 555,
+          "output_length": 555,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 613,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 555,
+              "out_chars": 613
+            }
+          ],
+          "input_chars": 555,
+          "output_chars": 613
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p030.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "bcd2ee29411be1d9aedfd07a94dbec7e3d801c5b7cd632420a973bf3163e2f2c",
+      "output_sha256": "6850127e0147242011349582c6d36ce738b91b5a7efe9bebf79b742dae9ef2b3",
+      "protected_spans": 4,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 616,
+          "output_length": 616,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 689,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 616,
+              "out_chars": 689
+            }
+          ],
+          "input_chars": 616,
+          "output_chars": 689
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p031.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "541b38f3f15ed006d81fac7f8513371154e0eda166e287570a9804abe337560d",
+      "output_sha256": "e6af5222cf01a6f5aef2ef5f10fd6dbc308b37261b20d4d0d4313ad2fa9574f2",
+      "protected_spans": 2,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 723,
+          "output_length": 723,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 757,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 723,
+              "out_chars": 757
+            }
+          ],
+          "input_chars": 723,
+          "output_chars": 757
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p032.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "9a0532445c456982d02fc9a2fa92439b3defddc886694a83571485708f5bd810",
+      "output_sha256": "8125b41ca62fd77b914e968f730679253cbf9a5e27f869e4b2cd006751f8cd13",
+      "protected_spans": 0,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 698,
+          "output_length": 698,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 825,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 698,
+              "out_chars": 825
+            }
+          ],
+          "input_chars": 698,
+          "output_chars": 825
+        }
+      }
+    },
+    {
+      "name": "capitolo-03-agentic-rag-affidabilita-risposte-p033.txt",
+      "status": "accepted",
+      "error": null,
+      "original_sha256": "e3aaefc5b66e77af204a24de4159d63bdbecf470b263590f3f9c52f9d8e616bb",
+      "output_sha256": "dc05cf5a05c83ae63ac89f0d74ab7a24077c37aa63250b8fe8c6b34748159821",
+      "protected_spans": 3,
+      "service_report": {
+        "kind": "text",
+        "stats": {
+          "input_length": 954,
+          "output_length": 954,
+          "removed": {},
+          "replaced": {},
+          "removed_count": 0,
+          "replaced_count": 0,
+          "nfkc_changed": false
+        },
+        "length": 941,
+        "layer_b": {
+          "backend": "openai-compatible",
+          "tactic": "strategy",
+          "mode": "strategy",
+          "strategy": [
+            "paraphrase@0.8"
+          ],
+          "steps": [
+            {
+              "tactic": "paraphrase",
+              "intensity": 0.8,
+              "in_chars": 954,
+              "out_chars": 941
+            }
+          ],
+          "input_chars": 954,
+          "output_chars": 941
+        }
+      }
+    }
+  ]
+}

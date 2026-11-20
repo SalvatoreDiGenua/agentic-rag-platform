@@ -1,0 +1,50 @@
+{
+  "ok": true,
+  "kind": "text",
+  "detections": [
+    {
+      "available": true,
+      "upstream_dir": "/opt/markllm",
+      "scheme": "KGW",
+      "config": "/opt/markllm/config/KGW.json",
+      "model": "facebook/opt-125m",
+      "device": "cpu",
+      "is_watermarked": false,
+      "score": -0.27007248183903954,
+      "threshold": 4.0,
+      "detector": "markllm",
+      "note": "MarkLLM is a research harness: detection is only valid against the same scheme config and keys used at generation; not a vendor detector."
+    },
+    {
+      "detector": "gumbel",
+      "scheme": "exp",
+      "vendor": "self-hosted",
+      "available": false,
+      "error": "WATERMARKS_GUMBEL_KEY not set"
+    },
+    {
+      "detector": "claude-text",
+      "vendor": "anthropic",
+      "available": false,
+      "error": "Anthropic has announced a text-watermark detection API for Claude; no public endpoint is available yet. When it ships, set WATERMARKS_CLAUDE_API_KEY and implement ClaudeTextDetector."
+    },
+    {
+      "detector": "stylometry",
+      "available": true,
+      "path": "capitolo-02-conoscenza-semantica-graphrag-prosa-before.txt",
+      "word_count": 3952,
+      "sentence_count": 254,
+      "burstiness_cv": 0.4124,
+      "lexical_diversity": 0.8552,
+      "ai_ngram_density": 0.0,
+      "matched_markers": [],
+      "score": 0.235,
+      "confidence_level": "CLEAN",
+      "density_tier": "low",
+      "status": "ok",
+      "findings": [],
+      "findings_confidence": [],
+      "notes": []
+    }
+  ]
+}

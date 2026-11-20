@@ -1,0 +1,131 @@
+{
+  "source_sha256": "542c57d5002f8c06b13c72973eaa83814e5da9927e0c67604fd17207d6e6186a",
+  "docx_sha256": "d37092dc2a8f6ba3c0eca3eba57c43205daf8f8af2ccf544f892153fda9feae8",
+  "template": "docs\\tesi\\capitolo-02\\capitolo-02-conoscenza-semantica-graphrag.docx",
+  "template_sha256": "71a1f0e52dba4bc151c9ff7cb943cef0dc59aca3cac11b84b0defc381e466c15",
+  "exact_ordered_content_match": true,
+  "sections": 13,
+  "tables": 2,
+  "hyperlinks": 4,
+  "visual_review_pages": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+  ],
+  "style_alignment_reference": "docs/tesi/capitolo-04/capitolo-04-progettazione-implementazione.docx",
+  "style_alignment_reference_sha256": "c69773f49bd9969710a2061f951883b3dcbea43a4844d72160d8162d92d51625",
+  "previous_artifacts": {
+    "source_sha256": "43cab39a652f50d55aa67c1954af2b7f7b8c9aa910eb662b584749cfa7cdeb05",
+    "docx_sha256": "d8335bae9930a54d958f256586241d42ec7dc3f9178008c2308ce6b615f91f60",
+    "page_count": 10,
+    "visual_review_pages": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ]
+  },
+  "dataset_json": {
+    "blocks": 3,
+    "questions": 36,
+    "anchors": 53,
+    "matches_source_partitions": true,
+    "pages": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "partition_start_pages": {
+      "Sviluppo": 4,
+      "Taratura": 5,
+      "Test": 6
+    }
+  },
+  "renderer": "Microsoft Word ExportAsFixedFormat e PDFium",
+  "page_count": 16,
+  "tables_on_pages": {
+    "5.1": 3,
+    "5.2": 10
+  },
+  "pdf_sha256": "7905e42e4f4f7f0b12cc3b658870528f848689adfba5cdf84d830063c06200b4",
+  "li_human_prose_match": {
+    "paragraphs": 41,
+    "sha256": "52f5233f2755d9603a32a3a39b0ba3b18620cc14361ff55c223d56821cbb9cb5",
+    "identical_to_markdown_input": true
+  },
+  "json_style_revision": {
+    "previous_docx_sha256": "b47a0bc1f14b14ceb705ac0e1d288423d35799a2b759add15771a086decbc83d",
+    "background": "#222831",
+    "foreground": "#F4F6F8",
+    "keys": "#A8D9FF",
+    "visually_reviewed_changed_pages": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "pixel_identical_pages": [
+      1,
+      2,
+      3,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "non_code_body_xml_identical": true
+  },
+  "editorial_revision": {
+    "previous_source_sha256": "7426c62d7a438d811886499c3125b27070375462afcea13ed8c330bd7a3b0436",
+    "previous_docx_sha256": "877e7e1e9b8d32284db890ae5359ae6fb4bfa78149a4214d56548e9d8bc5c3ad",
+    "paragraphs_revised": 14,
+    "visually_reviewed_changed_pages": [
+      1,
+      2,
+      3,
+      11,
+      13,
+      14,
+      15,
+      16
+    ],
+    "pixel_identical_pages": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      12
+    ],
+    "protected_json_and_tables_identical": true
+  }
+}

@@ -1,6 +1,251 @@
 {
   "schema_version": "1.0",
   "chapters": {
+    "05": {
+      "chapter_id": "05",
+      "status": "in_progress",
+      "review_maturity": "draft_ready_for_author_review",
+      "author_approved": false,
+      "current_step": "S12",
+      "source_sha256": "542c57d5002f8c06b13c72973eaa83814e5da9927e0c67604fd17207d6e6186a",
+      "docx_sha256": "d37092dc2a8f6ba3c0eca3eba57c43205daf8f8af2ccf544f892153fda9feae8",
+      "git_commit": "103c7d80685774fa1153c8a46bd691268fbdb364",
+      "steps": [
+        {
+          "step_id": "S01",
+          "status": "completed",
+          "report_path": "docs/tesi/capitolo-05/capitolo-05-note-redazionali.md",
+          "findings": "Indice, stato esistente e capitoli precedenti ricogniti.",
+          "completed_at": "2026-11-20T21:26:06+01:00",
+          "output_sha256": "b2e8b6e3f808600947e145fce792b34f8835342d82c98c7cef8dd397e74a7d35",
+          "skills_used": [
+            "academic-writing-skills"
+          ],
+          "skill_versions_or_hashes": {
+            "academic-writing-skills": "2d2aecea9862f85df91f4a802295fe4ce58170c8a5b0d9fce935040e83380d67"
+          }
+        },
+        {
+          "step_id": "S02",
+          "status": "completed",
+          "report_path": "docs/tesi/capitolo-05/capitolo-05-note-redazionali.md",
+          "findings": "Tredici sezioni con metodo, dati e lacune sperimentali.",
+          "completed_at": "2026-11-20T21:26:06+01:00",
+          "output_sha256": "b2e8b6e3f808600947e145fce792b34f8835342d82c98c7cef8dd397e74a7d35",
+          "skills_used": [
+            "academic-writing-skills"
+          ],
+          "skill_versions_or_hashes": {
+            "academic-writing-skills": "2d2aecea9862f85df91f4a802295fe4ce58170c8a5b0d9fce935040e83380d67"
+          }
+        },
+        {
+          "step_id": "S03",
+          "status": "completed",
+          "report_path": "docs/tesi/capitolo-05/capitolo-05-evidenze.json",
+          "findings": "PDF locali, fonti primarie e riscontri sul codice.",
+          "completed_at": "2026-11-20T21:26:06+01:00",
+          "output_sha256": "bfb723c5be26fe9274e7b956dd0a7a553aafa232eb30717ce29a529ae7d262d6",
+          "skills_used": [
+            "pdf",
+            "citation-management"
+          ],
+          "skill_versions_or_hashes": {
+            "pdf": "2554411c22763c8827d732a3f2a99de15276ef2d257af5e8588b8ab3e5103a33",
+            "citation-management": "24b73d1d84e34900c7c1556af4d7e6462cc846bcf6c5071112a77545ce258f73"
+          }
+        },
+        {
+          "step_id": "S04",
+          "status": "completed",
+          "report_path": "docs/tesi/capitolo-05/audit/dataset-qa.json",
+          "findings": "36 quesiti, 53 ancore e controlli sugli hash degli otto PDF.",
+          "completed_at": "2026-11-20T21:26:06+01:00",
+          "output_sha256": "0da02ddb8ca85b3caecf28a339c2463be14e5ff1463452b1f8f14a650306bb4e",
+          "skills_used": [
+            "scientific-critical-thinking"
+          ],
+          "skill_versions_or_hashes": {
+            "scientific-critical-thinking": "b77ba9ed1872d85d804125a339e2038984052e7aaf3616813ab79f5ad91c0558"
+          }
+        },
+        {
+          "step_id": "S05",
+          "status": "completed",
+          "report_path": "docs/tesi/capitolo-05/capitolo-05-note-redazionali.md",
+          "findings": "Due tabelle per inventario e condizioni.",
+          "completed_at": "2026-11-20T21:26:06+01:00",
+          "output_sha256": "b2e8b6e3f808600947e145fce792b34f8835342d82c98c7cef8dd397e74a7d35"
+        },
+        {
+          "step_id": "S06",
+          "status": "completed",
+          "report_path": "docs/tesi/capitolo-05/capitolo-05-metodologia-valutazione-sperimentale.md",
+          "findings": "Stesura rivista a partire dal sorgente. Integrazione dei tre blocchi JSON nel § 5.3.",
+          "completed_at": "2026-11-20T21:39:01+01:00",
+          "output_sha256": "7426c62d7a438d811886499c3125b27070375462afcea13ed8c330bd7a3b0436",
+          "skills_used": [
+            "scientific-writing"
+          ],
+          "skill_versions_or_hashes": {
+            "scientific-writing": "f6026e7d79cd3133e9343a7d6e6c5e06f4ad061888efb6a73fcb95e073eebf67"
+          }
+        },
+        {
+          "step_id": "S07",
+          "status": "completed",
+          "report_path": "docs/tesi/capitolo-05/capitolo-05-note-redazionali.md",
+          "findings": "Rilettura metodologica, controllo di evidenze, confondenti e interpretazione.",
+          "completed_at": "2026-11-20T21:26:06+01:00",
+          "output_sha256": "b2e8b6e3f808600947e145fce792b34f8835342d82c98c7cef8dd397e74a7d35",
+          "skills_used": [
+            "paper-review",
+            "scientific-critical-thinking"
+          ],
+          "skill_versions_or_hashes": {
+            "paper-review": "4ae798c33bc20f19c52881e8a4a42f322d896dbb884d76411317985ee5c7500b",
+            "scientific-critical-thinking": "b77ba9ed1872d85d804125a339e2038984052e7aaf3616813ab79f5ad91c0558"
+          }
+        },
+        {
+          "step_id": "S08",
+          "status": "completed",
+          "report_path": "docs/tesi/capitolo-05/audit/li-human.txt",
+          "findings": "Revisione di 14 paragrafi. Report li-human prima e dopo e confronto testuale conservati.",
+          "completed_at": "2026-11-20T21:39:01+01:00",
+          "output_sha256": "9d53047c6fe1febf301f8bc4211ce3b517308a381fca1b507b8991c6af100741",
+          "skills_used": [
+            "stop-slop",
+            "no-ai-slop:no-ai-slop",
+            "humanizer:humanizer",
+            "li-human"
+          ],
+          "skill_versions_or_hashes": {
+            "stop-slop": "c19e33a1b83aab5078e1d5895cdfd232e87199414212db952dceeaa276b91470",
+            "no-ai-slop:no-ai-slop": "992b365f51a2f62cf4c1c5ed22049a9ee551dfea677550c1a72b371c0ceadd62",
+            "humanizer:humanizer": "0612f1dfb1672b0ea9b97e139bf1f06cabe98d8b27424fe8ff01e1fb4cc99cad",
+            "li-human": "2ebda9ff1b63f0d567cd8e30b6fc1465e05c46e166809ea0569cba3591d73d90"
+          }
+        },
+        {
+          "step_id": "S09",
+          "status": "not_applicable",
+          "report_path": "docs/tesi/capitolo-05/capitolo-05-note-redazionali.md",
+          "findings": "Passaggio opzionale su marcatori e riscrittura statistica non attivato."
+        },
+        {
+          "step_id": "S10",
+          "status": "not_applicable",
+          "report_path": "docs/tesi/capitolo-05/capitolo-05-note-redazionali.md",
+          "findings": "Passaggio opzionale su marcatori e riscrittura statistica non attivato."
+        },
+        {
+          "step_id": "S11",
+          "status": "not_applicable",
+          "report_path": "docs/tesi/capitolo-05/capitolo-05-note-redazionali.md",
+          "findings": "Passaggio opzionale su marcatori e riscrittura statistica non attivato."
+        },
+        {
+          "step_id": "S12",
+          "status": "in_progress",
+          "report_path": "docs/tesi/capitolo-05/capitolo-05-note-redazionali.md",
+          "findings": "Bozza metodologica disponibile, con audit trasversale parziale.",
+          "skills_used": [
+            "academic-writing-skills"
+          ],
+          "skill_versions_or_hashes": {
+            "academic-writing-skills": "2d2aecea9862f85df91f4a802295fe4ce58170c8a5b0d9fce935040e83380d67"
+          },
+          "limitations": [
+            "Servono valutazione indipendente del dataset, ambiente congelato ed esiti comparativi."
+          ]
+        },
+        {
+          "step_id": "S13",
+          "status": "completed",
+          "report_path": "docs/tesi/capitolo-05/audit/docx-qa.json",
+          "findings": "Word aggiornato con i tre blocchi editabili e verificato rispetto al Markdown.",
+          "completed_at": "2026-11-20T21:39:01+01:00",
+          "output_sha256": "d58167abca1ad734cfd546c3b33183da8d624077138fb2603a41e3badb027a47",
+          "skills_used": [
+            "documents:documents"
+          ],
+          "skill_versions_or_hashes": {
+            "documents:documents": "ec359f860a595072fd7f6daefc00fcc43dc5a95b56e323a9b274ff9495212c1a"
+          }
+        },
+        {
+          "step_id": "S14",
+          "status": "completed",
+          "report_path": "docs/tesi/capitolo-05/audit/docx-qa.json",
+          "findings": "Verificate otto pagine cambiate. Otto pagine, comprese quelle del JSON, sono identiche al rendering precedente.",
+          "completed_at": "2026-11-20T21:39:01+01:00",
+          "output_sha256": "d58167abca1ad734cfd546c3b33183da8d624077138fb2603a41e3badb027a47",
+          "skills_used": [
+            "documents:documents"
+          ],
+          "skill_versions_or_hashes": {
+            "documents:documents": "ec359f860a595072fd7f6daefc00fcc43dc5a95b56e323a9b274ff9495212c1a"
+          }
+        }
+      ],
+      "outputs": {
+        "source": "docs/tesi/capitolo-05/capitolo-05-metodologia-valutazione-sperimentale.md",
+        "docx": "docs/tesi/capitolo-05/capitolo-05-metodologia-valutazione-sperimentale.docx",
+        "notes": "docs/tesi/capitolo-05/capitolo-05-note-redazionali.md",
+        "evidence": "docs/tesi/capitolo-05/capitolo-05-evidenze.json",
+        "dataset": "docs/tesi/capitolo-05/dataset/README.md",
+        "dataset_qa": "docs/tesi/capitolo-05/audit/dataset-qa.json",
+        "docx_qa": "docs/tesi/capitolo-05/audit/docx-qa.json",
+        "editorial_audit": "docs/tesi/capitolo-05/audit/li-human.txt",
+        "revision_diff": "docs/tesi/capitolo-05/audit/integrazione-dataset.diff",
+        "editorial_revision_diff": "docs/tesi/capitolo-05/audit/revisione-editoriale.diff"
+      },
+      "blockers": [
+        "Validazione semantica indipendente dei riferimenti.",
+        "Output appaiati del benchmark per risultati e discussione.",
+        "Audit S15 integrale in attesa del capitolo 6."
+      ],
+      "artifact_sha256": {
+        "source": "542c57d5002f8c06b13c72973eaa83814e5da9927e0c67604fd17207d6e6186a",
+        "docx": "d37092dc2a8f6ba3c0eca3eba57c43205daf8f8af2ccf544f892153fda9feae8",
+        "notes": "077aab92856fcfac2ec4e91dfcabb75062693ffcd2fd6d72b36163c04c587a05",
+        "evidence": "2053e2e5b1d16ebb3496cc5a6367635e806b34e64598a9fb0d27be315f0fca5d",
+        "dataset": "f94ae9032dae9e63c21107892626082620dc10953e0d28d1d66a8c05576bdcc6",
+        "dataset_qa": "0da02ddb8ca85b3caecf28a339c2463be14e5ff1463452b1f8f14a650306bb4e",
+        "docx_qa": "d58167abca1ad734cfd546c3b33183da8d624077138fb2603a41e3badb027a47",
+        "editorial_audit": "9d53047c6fe1febf301f8bc4211ce3b517308a381fca1b507b8991c6af100741",
+        "revision_diff": "1d0412f0795ee4c675a11cadac533e53b579f18db37f0aaeca17d519bd836656",
+        "editorial_revision_diff": "3ce86b85cfbd3fb053317cedb9a7f014289cc2745f61eda7aca118008f4b08d1"
+      },
+      "revisions": [
+        {
+          "date": "2026-11-20",
+          "mode": "revised_existing",
+          "change": "Integrazione di domande ed evidenze nel § 5.3 e rimozione delle sigle negli obiettivi e nella discussione.",
+          "previous_source_sha256": "43cab39a652f50d55aa67c1954af2b7f7b8c9aa910eb662b584749cfa7cdeb05",
+          "previous_docx_sha256": "d8335bae9930a54d958f256586241d42ec7dc3f9178008c2308ce6b615f91f60",
+          "diff": "docs/tesi/capitolo-05/audit/integrazione-dataset.diff",
+          "qa": "docs/tesi/capitolo-05/audit/docx-qa.json"
+        },
+        {
+          "date": "2026-11-20",
+          "mode": "revised_existing",
+          "change": "Stile antracite per i blocchi JSON del Word.",
+          "previous_docx_sha256": "b47a0bc1f14b14ceb705ac0e1d288423d35799a2b759add15771a086decbc83d",
+          "qa": "docs/tesi/capitolo-05/audit/docx-qa.json"
+        },
+        {
+          "date": "2026-11-20",
+          "mode": "revised_existing",
+          "change": "Revisione di 14 paragrafi con Stop Slop, No AI Slop, Humanizer e li-human.",
+          "previous_source_sha256": "7426c62d7a438d811886499c3125b27070375462afcea13ed8c330bd7a3b0436",
+          "previous_docx_sha256": "877e7e1e9b8d32284db890ae5359ae6fb4bfa78149a4214d56548e9d8bc5c3ad",
+          "diff": "docs/tesi/capitolo-05/audit/revisione-editoriale.diff",
+          "qa": "docs/tesi/capitolo-05/audit/docx-qa.json"
+        }
+      ]
+    },
     "04": {
       "chapter_id": "04",
       "status": "completed",
@@ -1574,7 +1819,7 @@
       "blocks_draft_delivery": false
     }
   ],
-  "updated_at": "2026-11-20T00:22:49+01:00",
+  "updated_at": "2026-11-20T21:26:06+01:00",
   "outline_sha256": "2e00902476c498ba329e80a4caebcdbe7066a9a34d4ac6d346baab9c0c986faf",
   "workflow_version": "2.0.0",
   "git_commit": "be078df",
