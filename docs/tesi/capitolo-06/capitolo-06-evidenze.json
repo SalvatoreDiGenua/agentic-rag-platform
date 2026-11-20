@@ -1,0 +1,171 @@
+{
+  "chapter_id": "06",
+  "git_commit": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+  "records": [
+    {
+      "claim_id": "CH06-01",
+      "section": "6.1",
+      "claim": "Il prototipo conserva la provenienza dei chunk e offre retrieval Vector, Graph e Hybrid.",
+      "kind": "code",
+      "source_id": "capitolo-04-progettazione-implementazione.md",
+      "source_path_or_url": "docs/tesi/capitolo-04/capitolo-04-progettazione-implementazione.md",
+      "locator": "§§ 4.4, 4.7 e 4.9",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "b05291d37b4c2dc17bd17df02e7a8e10b8344e5f5dc94120886c14f175f2485c",
+      "verification": "agent_checked",
+      "limitations": [
+        "Funzionalità documentate, senza inferenza sulla qualità comparata."
+      ]
+    },
+    {
+      "claim_id": "CH06-02",
+      "section": "6.1",
+      "claim": "Il ciclo agentico può ripetere la ricerca. La chat mostra citazioni e stato della verifica.",
+      "kind": "code",
+      "source_id": "capitolo-04-progettazione-implementazione.md",
+      "source_path_or_url": "docs/tesi/capitolo-04/capitolo-04-progettazione-implementazione.md",
+      "locator": "§§ 4.10–4.12",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "b05291d37b4c2dc17bd17df02e7a8e10b8344e5f5dc94120886c14f175f2485c",
+      "verification": "agent_checked",
+      "limitations": [
+        "La tracciabilità delle citazioni consente l’ispezione e resta distinta dalla correttezza."
+      ]
+    },
+    {
+      "claim_id": "CH06-03",
+      "section": "6.1",
+      "claim": "Da un seme fornito esplicitamente, uno e due passaggi raggiungono rispettivamente le due evidenze dei rimandi e anche le due evidenze dei temi.",
+      "kind": "experiment",
+      "source_id": "capitolo-04-progettazione-implementazione.md",
+      "source_path_or_url": "docs/tesi/capitolo-04/capitolo-04-progettazione-implementazione.md",
+      "locator": "§ 4.7, prova locale sull’articolo 53",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "b05291d37b4c2dc17bd17df02e7a8e10b8344e5f5dc94120886c14f175f2485c",
+      "verification": "agent_checked",
+      "limitations": [
+        "Archi costruiti a mano. Prova circoscritta a un percorso e fuori dal set di test."
+      ]
+    },
+    {
+      "claim_id": "CH06-04",
+      "section": "6.1",
+      "claim": "Corpus di otto PDF e 430 pagine. Dataset di 36 quesiti con 53 ancore corrispondenti alle pagine.",
+      "kind": "experiment",
+      "source_id": "dataset-qa.json",
+      "source_path_or_url": "docs/tesi/capitolo-05/audit/dataset-qa.json",
+      "locator": "corpus; partitions",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "0da02ddb8ca85b3caecf28a339c2463be14e5ff1463452b1f8f14a650306bb4e",
+      "verification": "agent_checked",
+      "limitations": [
+        "Validazione offline ripetuta durante la stesura del capitolo 6. La corrispondenza testuale resta distinta dalla reperibilità nei chunk."
+      ]
+    },
+    {
+      "claim_id": "CH06-05",
+      "section": "6.2",
+      "claim": "La misura primaria confronta la quota di quesiti rispondibili con evidenza completa fra Hybrid di dominio e Vector.",
+      "kind": "illustrative",
+      "source_id": "capitolo-05-metodologia-valutazione-sperimentale.layer-a.md",
+      "source_path_or_url": "docs/tesi/capitolo-05/capitolo-05-metodologia-valutazione-sperimentale.layer-a.md",
+      "locator": "§§ 5.1, 5.6 e 5.11",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "542c57d5002f8c06b13c72973eaa83814e5da9927e0c67604fd17207d6e6186a",
+      "verification": "agent_checked",
+      "limitations": [
+        "Confronto pianificato, esiti appaiati assenti."
+      ]
+    },
+    {
+      "claim_id": "CH06-06",
+      "section": "6.2",
+      "claim": "Lo schema illustrativo distingue sezione citante, articolo citato e tema trattato.",
+      "kind": "illustrative",
+      "source_id": "capitolo-04-progettazione-implementazione.md",
+      "source_path_or_url": "docs/tesi/capitolo-04/capitolo-04-progettazione-implementazione.md",
+      "locator": "§ 4.7, tabella 4.2",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "b05291d37b4c2dc17bd17df02e7a8e10b8344e5f5dc94120886c14f175f2485c",
+      "verification": "agent_checked",
+      "limitations": [
+        "Esempio progettuale, non garanzia sulla qualità delle relazioni estratte."
+      ]
+    },
+    {
+      "claim_id": "CH06-07",
+      "section": "6.2",
+      "claim": "La correttezza, il supporto e l’astensione richiedono un giudizio sulle risposte distinto dallo stato del grounding.",
+      "kind": "illustrative",
+      "source_id": "capitolo-05-metodologia-valutazione-sperimentale.layer-a.md",
+      "source_path_or_url": "docs/tesi/capitolo-05/capitolo-05-metodologia-valutazione-sperimentale.layer-a.md",
+      "locator": "§§ 5.7 e 5.11–5.13",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "542c57d5002f8c06b13c72973eaa83814e5da9927e0c67604fd17207d6e6186a",
+      "verification": "agent_checked",
+      "limitations": [
+        "Valutazione prevista dal protocollo."
+      ]
+    },
+    {
+      "claim_id": "CH06-08",
+      "section": "6.3",
+      "claim": "Graph richiede snapshot compatibili e un punto di partenza. Hybrid può fondere i risultati o restituire quelli di un solo canale.",
+      "kind": "code",
+      "source_id": "retrieval.py",
+      "source_path_or_url": "backend/app/services/retrieval.py",
+      "locator": "retrieve e ramo Hybrid",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "d185ead253a986296837b9c1c84751bfb244e4868ccf2b114df097841c163f03",
+      "verification": "agent_checked",
+      "limitations": [
+        "Il comportamento è previsto dal codice. Frequenza e impatto del fallback da misurare."
+      ]
+    },
+    {
+      "claim_id": "CH06-09",
+      "section": "6.3",
+      "claim": "Il prototipo usa limiti di esecuzione. Ricerche successive e verifica comportano chiamate aggiuntive.",
+      "kind": "code",
+      "source_id": "capitolo-04-progettazione-implementazione.md",
+      "source_path_or_url": "docs/tesi/capitolo-04/capitolo-04-progettazione-implementazione.md",
+      "locator": "§§ 4.10–4.11, con § 3.8",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "b05291d37b4c2dc17bd17df02e7a8e10b8344e5f5dc94120886c14f175f2485c",
+      "verification": "agent_checked",
+      "limitations": [
+        "Latenza, token e costi non stimati in questa attività."
+      ]
+    },
+    {
+      "claim_id": "CH06-10",
+      "section": "6.4",
+      "claim": "Il test ha quattro quesiti per ciascuna delle sei categorie. Il protocollo usa conversazioni nuove con una domanda.",
+      "kind": "experiment",
+      "source_id": "capitolo-05-metodologia-valutazione-sperimentale.layer-a.md",
+      "source_path_or_url": "docs/tesi/capitolo-05/capitolo-05-metodologia-valutazione-sperimentale.layer-a.md",
+      "locator": "§§ 5.1, 5.3 e 5.11",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "542c57d5002f8c06b13c72973eaa83814e5da9927e0c67604fd17207d6e6186a",
+      "verification": "agent_checked",
+      "limitations": [
+        "Il disegno limita la precisione per categoria e non copre il multi-turno."
+      ]
+    },
+    {
+      "claim_id": "CH06-11",
+      "section": "6.4",
+      "claim": "Il confronto principale precede le ablazioni su planner, reranking e profondità. Il confronto degli agenti resta separato.",
+      "kind": "illustrative",
+      "source_id": "capitolo-05-metodologia-valutazione-sperimentale.layer-a.md",
+      "source_path_or_url": "docs/tesi/capitolo-05/capitolo-05-metodologia-valutazione-sperimentale.layer-a.md",
+      "locator": "§§ 5.5 e 5.10",
+      "version_or_date": "edfb2d7560b7eea18f9068503d4bcd836d4814b9",
+      "source_sha256": "542c57d5002f8c06b13c72973eaa83814e5da9927e0c67604fd17207d6e6186a",
+      "verification": "agent_checked",
+      "limitations": [
+        "Sviluppi previsti, senza esiti disponibili."
+      ]
+    }
+  ]
+}

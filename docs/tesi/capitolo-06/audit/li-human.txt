@@ -1,0 +1,93 @@
+Controllo della prosa del capitolo 6, senza titoli.
+wrote C:\Users\SALVAT~1\AppData\Local\Temp\tesi-capitolo-06-qa\proposta-li-human.txt
+
+HUMANIZE REPORT
+---------------
+29 machine artefacts removed, 0 structural tells flagged for rewrite
+
+2. TYPOGRAPHY
+-------------
+    1x  – EN DASH  -> -
+   28x  ’ RIGHT SINGLE QUOTE  -> '
+
+Differenza fra prima stesura e revisione effettiva
+
+AI DETECTION PANEL  -  prosa-prima.txt
+==============================================================
+  BURSTINESS    ############............  51.2
+                variation 0.47 across 61 sentences (want 0.55+)
+  SPECIFICITY   ##########..............  40.3
+                27 concrete markers, 2.7 per 100 words (want 4+)
+  SLOP DENSITY  ######################## 100.0
+                0 stock terms, 0.0 per 100 words
+  FINGERPRINT   ################........  68.6
+                0 invisible, 0 em dash, 25 curly quote, 0 ellipsis, 0 hard space
+  VOICE         #######.................  30.0
+                0.0 contractions, 1.0 personal pronouns per 100 words, 0 structural tell(s)
+--------------------------------------------------------------
+  HUMAN SCORE   ###########.............  46.8   FLAGGED
+
+  Weakest signal: VOICE. Fix that first.
+
+
+AI DETECTION PANEL  -  prosa-revisionata.txt
+==============================================================
+  BURSTINESS    ############............  51.9
+                variation 0.47 across 62 sentences (want 0.55+)
+  SPECIFICITY   ##########..............  41.4
+                27 concrete markers, 2.8 per 100 words (want 4+)
+  SLOP DENSITY  ######################## 100.0
+                0 stock terms, 0.0 per 100 words
+  FINGERPRINT   ###############.........  64.3
+                0 invisible, 0 em dash, 28 curly quote, 0 ellipsis, 0 hard space
+  VOICE         #######.................  30.0
+                0.0 contractions, 0.9 personal pronouns per 100 words, 0 structural tell(s)
+--------------------------------------------------------------
+  HUMAN SCORE   ###########.............  46.5   FLAGGED
+
+  Weakest signal: VOICE. Fix that first.
+
+  46.8 FLAGGED  ->  46.5 FLAGGED   (-0.3)
+
+Controllo della proposta tipografica sulla stessa prosa
+
+AI DETECTION PANEL  -  prosa-revisionata.txt
+==============================================================
+  BURSTINESS    ############............  51.9
+                variation 0.47 across 62 sentences (want 0.55+)
+  SPECIFICITY   ##########..............  41.4
+                27 concrete markers, 2.8 per 100 words (want 4+)
+  SLOP DENSITY  ######################## 100.0
+                0 stock terms, 0.0 per 100 words
+  FINGERPRINT   ###############.........  64.3
+                0 invisible, 0 em dash, 28 curly quote, 0 ellipsis, 0 hard space
+  VOICE         #######.................  30.0
+                0.0 contractions, 0.9 personal pronouns per 100 words, 0 structural tell(s)
+--------------------------------------------------------------
+  HUMAN SCORE   ###########.............  46.5   FLAGGED
+
+  Weakest signal: VOICE. Fix that first.
+
+
+AI DETECTION PANEL  -  proposta-li-human.txt
+==============================================================
+  BURSTINESS    ############............  51.9
+                variation 0.47 across 62 sentences (want 0.55+)
+  SPECIFICITY   ##########..............  42.9
+                27 concrete markers, 2.9 per 100 words (want 4+)
+  SLOP DENSITY  ######################## 100.0
+                0 stock terms, 0.0 per 100 words
+  FINGERPRINT   ######################## 100.0
+                0 invisible, 0 em dash, 0 curly quote, 0 ellipsis, 0 hard space
+  VOICE         #######.................  30.0
+                0.0 contractions, 1.0 personal pronouns per 100 words, 0 structural tell(s)
+--------------------------------------------------------------
+  HUMAN SCORE   ############............  51.0   REVIEW
+
+  Weakest signal: VOICE. Fix that first.
+
+  46.5 FLAGGED  ->  51.0 REVIEW   (+4.5)
+
+prosa-prima.txt 4376F54A7DBD5C74D64078EC1E8F6FFFAFF1058D02A41E85C3F165D79854585C
+prosa-revisionata.txt E0F3B2EBBD435A2C0E7C7CAA4B87E0A4054B142BE7A24929EB5FBFA77440E72F
+proposta-li-human.txt 9241A2EA25D919CD018819F76F07DB8142AF8DB4EC0FA55AB1123100A5AB50F2
