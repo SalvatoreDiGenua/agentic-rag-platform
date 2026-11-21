@@ -26,6 +26,7 @@ class DocumentModel(Base):
     collection_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("collections.id", ondelete="CASCADE"), index=True
     )
+    embedding_model: Mapped[str | None] = mapped_column()
     content: Mapped[bytes] = mapped_column(nullable=False)
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -90,6 +91,12 @@ class DocumentChunkModel(Base):
             postgresql_using="hnsw",
             postgresql_with={"m": 16, "ef_construction": 64},
             postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+        Index(
+            "ix_document_chunks_text_fts",
+            sql_text("to_tsvector('simple', text)"),
+            postgresql_using="gin",
+            postgresql_where=sql_text("embedding IS NOT NULL"),
         ),
     )
 

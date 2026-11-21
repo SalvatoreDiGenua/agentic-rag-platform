@@ -39,22 +39,44 @@ def prepare_search(
         question = (
             context.original_question or context.routed_standalone_question or query
         )
+        initial_query = question if context.single_query_plan else query
         candidates = (
-            context.retrieval_service.graph_candidates(query)
+            context.retrieval_service.graph_candidates(initial_query)
             if context.retrieval_mode != RetrievalMode.VECTOR
             else []
         )
+        if (
+            context.single_query_plan
+            and context.prior_messages
+            and context.retrieval_mode != RetrievalMode.VECTOR
+        ):
+            history = " ".join(
+                message.content[:999]
+                for message in reversed(context.prior_messages[-4:])
+                if isinstance(message.content, str)
+            )
+            if history:
+                # Reserve room for references even when the current query fills the shortlist.
+                combined = {
+                    candidate.uri: candidate
+                    for candidate in (
+                        *candidates[:32],
+                        *context.retrieval_service.graph_candidates(history),
+                        *candidates[32:],
+                    )
+                }
+                candidates = list(combined.values())[:64]
         if context.planner is None:
             result = QueryInterpretation(
                 standalone_question=question[:4000],
-                primary=QueryVariant(query=query[:512]),
+                primary=QueryVariant(query=initial_query[:512]),
             )
         else:
             context.planner_call_count += 1
             result = context.planner.interpret(
                 question,
                 context.prior_messages[-4:],
-                query,
+                initial_query,
                 candidates[:64],
                 config=config,
             )
@@ -66,6 +88,11 @@ def prepare_search(
         return stop("ambiguous")
     variant = interpretation.primary
     if context.search_attempts:
+        if context.single_query_plan:
+            if context.has_pending_grading:
+                return SearchDecision(None, depth, "grading_required")
+            if context.covers_question is True and context.resolve_evidence(None)[0]:
+                return stop("coverage_complete")
         variant = interpretation.recovery or variant
         aspects = [a[:160] for a in context.missing_aspects[:3] if a.strip()]
         if aspects:
@@ -74,6 +101,17 @@ def prepare_search(
             )
         previous = context.search_attempts[-1]
         same_query = _normalized(variant.query) == _normalized(previous.query)
+        if context.single_query_plan:
+            seeds = (
+                context.retrieval_service.graph_seed_ids(
+                    variant.query, variant.entity_ids
+                )
+                if context.retrieval_mode != RetrievalMode.VECTOR
+                else ()
+            )
+            if same_query and set(seeds) == set(previous.entity_ids):
+                return stop("duplicate")
+            return SearchDecision(variant, depth)
         if context.retrieval_mode != RetrievalMode.VECTOR:
             seeds = context.retrieval_service.graph_seed_ids(
                 variant.query, variant.entity_ids

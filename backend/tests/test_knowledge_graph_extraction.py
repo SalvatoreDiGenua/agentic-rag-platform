@@ -1,5 +1,6 @@
 import json
 from threading import Barrier
+from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -58,10 +59,18 @@ def test_extracts_grounded_entities_and_relations_from_persisted_spans():
                 "object": "bicycle",
                 "quote": quote,
             },
+            {
+                "subject": "brake",
+                "predicate": "hasConcept",
+                "object": "bicycle",
+                "quote": quote,
+            },
         ],
     }
+    model.invoke.return_value["entities"][1]["kind"] = "Entity"
 
-    graph = KnowledgeExtractor(model).extract(document_id, [page], [chunk])
+    extractor = KnowledgeExtractor(model)
+    graph = extractor.extract(document_id, [page], [chunk])
 
     (statement,) = graph.subjects(RDF.type, KG.Relation)
     assert graph.value(statement, RDF.predicate) == KG.partOf
@@ -73,6 +82,10 @@ def test_extracts_grounded_entities_and_relations_from_persisted_spans():
     assert graph.value(source, KG.sourcePage) == KG[f"page/{page.id}"]
     assert graph.value(source, KG.sourceChunk) == KG[f"chunk/{chunk.id}"]
     assert graph.value(source, KG.startOffset) == Literal(3)
+    assert extractor.counts.model_calls == 1
+    assert extractor.counts.missing_quote == 1
+    assert extractor.counts.unresolved_entity == 1
+    assert extractor.counts.incompatible_relation == 1
 
 
 def test_rejects_uncontrolled_predicate_and_handles_legacy_chunk():
@@ -212,3 +225,155 @@ def test_parallel_extraction_preserves_the_source_of_each_response():
         (entity,) = graph.subjects(RDFS.label, Literal(page.text.rstrip(".")))
         evidence = graph.value(entity, KG.hasEvidence)
         assert graph.value(evidence, KG.sourceChunk) == KG[f"chunk/{chunk.id}"]
+
+
+def test_identical_extraction_inputs_reuse_one_call_with_distinct_page_evidence():
+    document = uuid4()
+    collection = uuid4()
+    quote = "A brake is part of a bicycle."
+    pages = [
+        DocumentPage(document_id=document, page_number=i + 1, text="x" * i + quote)
+        for i in range(5)
+    ]
+    chunks = [
+        DocumentChunk(
+            id=uuid4(), page_id=page.id, chunk_index=0, text=quote, embedding=None
+        )
+        for page in pages
+    ]
+    extraction = {
+        "entities": [
+            {"id": "brake", "name": "brake", "kind": "Concept", "quote": quote},
+            {"id": "bike", "name": "bicycle", "kind": "Concept", "quote": quote},
+        ],
+        "relations": [
+            {
+                "subject": "brake",
+                "predicate": "partOf",
+                "object": "bike",
+                "quote": quote,
+            }
+        ],
+    }
+    model = Mock()
+    model.invoke.return_value = {
+        "raw": SimpleNamespace(
+            usage_metadata={"input_tokens": 23, "output_tokens": 17}
+        ),
+        "parsed": extraction,
+        "parsing_error": None,
+    }
+    extractor = KnowledgeExtractor(
+        model, max_concurrency=2, reuse_identical_inputs=True
+    ).for_collection(collection, None)
+    usage_by_chunk = {}
+    extractor.on_validated = lambda chunk, payload, usage: usage_by_chunk.update(
+        {chunk: usage}
+    )
+    graph = extractor.extract(document, pages, chunks)
+
+    assert extractor.counts.model_calls == 1
+    assert extractor.token_usage == (23, 17)
+    assert usage_by_chunk == {chunks[0].id: (23, 17)} | {
+        chunk.id: None for chunk in chunks[1:]
+    }
+    (statement,) = graph.subjects(RDF.type, KG.Relation)
+    assert {
+        (
+            graph.value(source, KG.sourcePage),
+            graph.value(source, KG.sourceChunk),
+            graph.value(source, KG.startOffset).toPython(),
+        )
+        for source in graph.objects(statement, KG.hasEvidence)
+    } == {
+        (KG[f"page/{page.id}"], KG[f"chunk/{chunk.id}"], offset)
+        for offset, (page, chunk) in enumerate(zip(pages, chunks, strict=True))
+    }
+    model.reset_mock()
+    baseline = KnowledgeExtractor(model, max_concurrency=2).for_collection(
+        collection, None
+    )
+    baseline_graph = baseline.extract(document, pages, chunks)
+    assert baseline.counts.model_calls == 5
+    assert baseline.token_usage == (115, 85)
+    assert set(baseline_graph) == set(graph)
+
+
+@pytest.mark.parametrize("expand_connectors", [False, True])
+def test_distinct_italian_expansions_keep_their_assertions_and_stable_uris(
+    expand_connectors,
+):
+    document = uuid4()
+    collection = uuid4()
+    long_names = [
+        "responsabile della protezione dei dati",
+        "registro delle politiche documentali",
+    ]
+    objects = ["dati personali", "direttive"]
+    pages = [
+        DocumentPage(
+            document_id=document,
+            page_number=i,
+            text=f"Il {name} (RPD) usa {object_}.",
+        )
+        for i, (name, object_) in enumerate(zip(long_names, objects, strict=True), 1)
+    ]
+    chunks = [
+        DocumentChunk(
+            id=uuid4(), page_id=page.id, chunk_index=0, text=page.text, embedding=None
+        )
+        for page in pages
+    ]
+
+    def extraction_for(name, object_, page, *, subject):
+        return {
+            "entities": [
+                {"id": identifier, "name": label, "kind": "Concept", "quote": page.text}
+                for identifier, label in [
+                    ("long", name),
+                    ("short", "RPD"),
+                    ("object", object_),
+                ]
+            ],
+            "relations": [
+                {
+                    "subject": subject,
+                    "predicate": "uses",
+                    "object": "object",
+                    "quote": page.text,
+                }
+            ],
+        }
+
+    extractor = KnowledgeExtractor(
+        Mock(), expand_acronym_connectors=expand_connectors
+    ).for_collection(collection, None)
+    ground_truth = [
+        extraction_for(name, object_, page, subject="long")
+        for name, object_, page in zip(long_names, objects, pages, strict=True)
+    ]
+    extractor.extractor.invoke.side_effect = ground_truth
+    previous_graph = extractor.extract(document, pages, chunks)
+    ground_truth = [
+        extraction_for(name, object_, page, subject="short")
+        for name, object_, page in zip(long_names, objects, pages, strict=True)
+    ]
+    extractor.extractor.invoke.side_effect = ground_truth
+    graph = extractor.extract(document, pages, chunks)
+
+    owners = set(graph.subjects(RDFS.label, Literal("RPD")))
+    if not expand_connectors:
+        assert len(owners) == 1
+        return
+    assert len(owners) == 2
+    for name, object_, page in zip(long_names, objects, pages, strict=True):
+        (owner,) = graph.subjects(RDFS.label, Literal(name))
+        assert owner in owners
+        assert (owner, RDFS.label, Literal(name)) in previous_graph
+        (statement,) = graph.subjects(RDF.subject, owner)
+        assert (statement, RDF.subject, owner) in previous_graph
+        assert graph.value(graph.value(statement, RDF.object), RDFS.label) == Literal(
+            object_
+        )
+        (source,) = graph.objects(statement, KG.hasEvidence)
+        assert graph.value(source, KG.sourcePage) == KG[f"page/{page.id}"]

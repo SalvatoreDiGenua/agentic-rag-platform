@@ -82,6 +82,18 @@ def search_evidence(
     graph: Graph, question: str, *, hops: int = 2, seed_ids: Sequence[str] | None = None
 ) -> list["GraphEvidence"]:
     """Rank asserted edges near linked entities, then resolve their provenance."""
+    facts, _ = _search_neighborhood(graph, question, hops=hops, seed_ids=seed_ids)
+    return list(islice(_sources(graph, facts), 200))
+
+
+def _search_neighborhood(
+    graph: Graph,
+    question: str,
+    *,
+    hops: int,
+    seed_ids: Sequence[str] | None,
+    collect_paths: bool = False,
+) -> tuple[list[URIRef], list[tuple[URIRef, URIRef]]]:
     if hops not in (1, 2):
         raise ValueError("Graph retrieval supports one or two hops.")
     question = normalize_name(question)[:4000]
@@ -91,9 +103,10 @@ def search_evidence(
         if re.search(pattern, question)
     }
     # Domain properties carry labels from the approved schema, not a hardcoded domain list.
+    question_terms = set(_mention_terms(question))
     for predicate in set(graph.objects(None, RDF.predicate)):
         for label in graph.objects(predicate, RDFS.label):
-            if set(_mention_terms(str(label))).intersection(_mention_terms(question)):
+            if question_terms.intersection(_mention_terms(str(label))):
                 hints.add(predicate)
     frontier = (
         _linked_entities(graph, question)
@@ -103,6 +116,8 @@ def search_evidence(
     seeds = set(frontier)
     seen = set(seeds)
     ranked = {}
+    predecessors: dict[URIRef, list[tuple[URIRef, URIRef]]] = {}
+    paths: dict[tuple[URIRef, URIRef], None] = {}
     for distance in range(1, hops + 1):
         next_frontier = []
         adjacency = []
@@ -131,10 +146,23 @@ def search_evidence(
             if row.neighbor not in seen and len(next_frontier) < 16:
                 seen.add(row.neighbor)
                 next_frontier.append(row.neighbor)
+            if collect_paths and distance == 1 and row.neighbor not in seeds:
+                predecessors.setdefault(row.neighbor, []).append((seed, row.fact))
+            if collect_paths and distance == 2:
+                for origin, first in predecessors.get(seed, ()):
+                    if first != row.fact and row.neighbor != origin:
+                        paths[(first, row.fact)] = None
         frontier = next_frontier
 
     facts = sorted(ranked, key=ranked.__getitem__)[:60]
-    return list(islice(_sources(graph, facts), 200))
+    if not collect_paths:
+        return facts, []
+    selected = set(facts)
+    ordered_paths = sorted(
+        (path for path in paths if selected.issuperset(path)),
+        key=lambda path: (ranked[path[0]], ranked[path[1]]),
+    )
+    return facts, ordered_paths
 
 
 def _sources(graph: Graph, owners):
@@ -178,6 +206,7 @@ class GraphEvidence:
     document_id: UUID
     chunk_id: UUID
     span: DocumentSourceSpan
+    owner: str = ""
 
     def supports(self, chunk: DocumentRetrievedChunk) -> bool:
         if chunk.document_id != self.document_id:
@@ -219,20 +248,84 @@ def _source(row) -> GraphEvidence:
             end_offset=int(row.end),
             text=str(row.quote),
         ),
+        owner=str(row.owner),
     )
 
 
-def _supported_chunks(
-    repository: PostgresDocumentRepository, hits: list[GraphEvidence]
-) -> dict[UUID, tuple[DocumentRetrievedChunk, GraphEvidence]]:
+@dataclass(frozen=True, slots=True)
+class GraphPremise:
+    assertion_id: str
+    evidence: tuple[GraphEvidence, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class GraphPath:
+    premises: tuple[GraphPremise, ...]
+
+    def restrict(self, chunk_ids: set[UUID]) -> "GraphPath | None":
+        restricted = []
+        for premise in self.premises:
+            evidence = tuple(
+                hit for hit in premise.evidence if hit.chunk_id in chunk_ids
+            )
+            if not evidence:
+                return None
+            restricted.append(GraphPremise(premise.assertion_id, evidence))
+        return GraphPath(tuple(restricted))
+
+
+def _supported_evidence(
+    repository: PostgresDocumentRepository,
+    hits: list[GraphEvidence],
+    *,
+    verify_legacy: bool,
+):
     chunks = repository.get_retrieved_chunks(
         list(dict.fromkeys(hit.chunk_id for hit in hits))
     )
-    supported = {}
+    pages = {}
     for hit in hits:
         chunk = chunks.get(hit.chunk_id)
-        if chunk is not None and hit.chunk_id not in supported and hit.supports(chunk):
-            supported[hit.chunk_id] = (chunk, hit)
+        if chunk is None or not hit.supports(chunk):
+            continue
+        if verify_legacy and not chunk.source_spans:
+            span = hit.span
+            if span.page_id not in pages:
+                pages[span.page_id] = repository.get_document_page(span.page_id)
+            page = pages[span.page_id]
+            if (
+                page is None
+                or page.document_id != hit.document_id
+                or page.page_number != span.page_number
+                or span.end_offset > len(page.text)
+                or page.text[span.start_offset : span.end_offset] != span.text
+            ):
+                continue
+        yield chunk, hit
+
+
+def _verified_assertions(
+    repository: PostgresDocumentRepository, hits: list[GraphEvidence]
+) -> tuple[DocumentRetrievedChunks, dict[str, list[GraphEvidence]]]:
+    selected: dict[UUID, DocumentRetrievedChunk] = {}
+    proofs: dict[str, list[GraphEvidence]] = {}
+    for chunk, evidence in _supported_evidence(repository, hits, verify_legacy=True):
+        selected.setdefault(evidence.chunk_id, chunk)
+        proofs.setdefault(evidence.owner, []).append(evidence)
+    return list(selected.values()), proofs
+
+
+def _supported_chunks(
+    repository: PostgresDocumentRepository,
+    hits: list[GraphEvidence],
+    *,
+    verify_legacy: bool = False,
+) -> dict[UUID, tuple[DocumentRetrievedChunk, GraphEvidence]]:
+    supported = {}
+    for chunk, hit in _supported_evidence(
+        repository, hits, verify_legacy=verify_legacy
+    ):
+        supported.setdefault(hit.chunk_id, (chunk, hit))
     return supported
 
 
@@ -242,6 +335,8 @@ def _mention_context(
     query: str,
     *,
     descriptions: Sequence[str] | None = None,
+    preserve_leaves: bool = False,
+    verify_legacy: bool = False,
 ) -> DocumentRetrievedChunks:
     def defining(hit: GraphEvidence) -> bool:
         return any(description in hit.span.text for description in descriptions or ())
@@ -249,16 +344,18 @@ def _mention_context(
     if descriptions is not None:
         # Keep a defining quote when the same chunk also supports a relation/intro.
         hits = sorted(hits, key=lambda hit: not defining(hit))
-    supported = _supported_chunks(repository, hits)
-    parents = repository.get_parent_chunks(
-        list(
-            dict.fromkeys(
-                chunk.parent_id
-                for chunk, _ in supported.values()
-                if chunk.parent_id is not None
+    supported = _supported_chunks(repository, hits, verify_legacy=verify_legacy)
+    parents = {}
+    if not preserve_leaves:
+        parents = repository.get_parent_chunks(
+            list(
+                dict.fromkeys(
+                    chunk.parent_id
+                    for chunk, _ in supported.values()
+                    if chunk.parent_id is not None
+                )
             )
         )
-    )
     candidates = {}
     for chunk, evidence in supported.values():
         has_definition = bool(chunk.source_spans) and defining(evidence)
@@ -290,6 +387,7 @@ class GraphRetrievalResult:
     chunks: DocumentRetrievedChunks
     status: str | None
     matched_entity_ids: tuple[str, ...] = ()
+    paths: tuple[GraphPath, ...] = ()
 
 
 class GraphRetrieval:
@@ -301,16 +399,19 @@ class GraphRetrieval:
         hops: int,
         collection_id: UUID | None = None,
         scoped: bool = False,
+        verify_paths: bool = False,
     ):
         self.engine = engine
         self.max_bytes = max_bytes
         self.hops = hops
         self.collection_id = collection_id
         self.scoped = scoped
+        self.verify_paths = verify_paths
         self._snapshot_lock = Lock()
         self._snapshot_loaded = False
         self._graph: Graph | None = None
         self._snapshot_status: str | None = None
+        self._labels: dict[str, list[str]] | None = None
 
     def _snapshot(self) -> tuple[Graph | None, str | None]:
         with self._snapshot_lock:
@@ -350,6 +451,12 @@ class GraphRetrieval:
                     labels.setdefault(str(entity), []).append(value)
         return labels
 
+    def _snapshot_labels(self, graph: Graph) -> dict[str, list[str]]:
+        with self._snapshot_lock:
+            if self._labels is None:
+                self._labels = self._eligible_labels(graph)
+            return self._labels
+
     def candidate_entities(
         self, query: str, *, limit: int = 64
     ) -> list[EntityCandidate]:
@@ -360,7 +467,7 @@ class GraphRetrieval:
         query_tokens = set(re.findall(r"\w+", question))
         long_tokens = {token for token in query_tokens if len(token) >= 5}
         candidates = []
-        for uri, values in self._eligible_labels(graph).items():
+        for uri, values in self._snapshot_labels(graph).items():
             ordered = sorted(values, key=lambda value: (normalize_name(value), value))
             unique = {}
             for value in ordered:
@@ -404,7 +511,7 @@ class GraphRetrieval:
         graph, _ = self._snapshot()
         if not graph:
             return ()
-        eligible = self._eligible_labels(graph)
+        eligible = self._snapshot_labels(graph)
         explicit = (value for value in entity_ids if value in eligible)
         literal = (
             str(entity)
@@ -425,17 +532,34 @@ class GraphRetrieval:
         *,
         entity_ids: Sequence[str] = (),
         intent: Literal["search", "definition"] = "search",
+        preserve_leaves: bool = False,
     ) -> GraphRetrievalResult:
         graph, status = self._snapshot()
         if not graph:
             return GraphRetrievalResult([], status)
         seeds = self.resolve_seed_ids(query, entity_ids)
+        preserve_leaves = preserve_leaves or self.verify_paths
+        paths: list[GraphPath] = []
         try:
-            hits = search_evidence(graph, query, hops=self.hops, seed_ids=seeds)
+            if self.verify_paths:
+                facts, candidate_paths = _search_neighborhood(
+                    graph, query, hops=self.hops, seed_ids=seeds, collect_paths=True
+                )
+                hits = list(islice(_sources(graph, facts), 200))
+            else:
+                hits = search_evidence(graph, query, hops=self.hops, seed_ids=seeds)
             with Session(self.engine) as session:
                 repository = PostgresDocumentRepository(
                     session, collection_id=self.collection_id, scoped=self.scoped
                 )
+                proofs: dict[str, list[GraphEvidence]] = {}
+                if self.verify_paths:
+                    verified, proofs = _verified_assertions(repository, hits)
+                    hits = [
+                        hit
+                        for hits_for_fact in proofs.values()
+                        for hit in hits_for_fact
+                    ]
                 descriptions = None
                 if intent == "definition":
                     descriptions = tuple(
@@ -448,13 +572,22 @@ class GraphRetrieval:
                     seed_hits = _sources(graph, [URIRef(seed) for seed in seeds])
                     merged = list(islice(chain(seed_hits, hits), 200))
                     results = _mention_context(
-                        repository, merged, query, descriptions=descriptions
+                        repository,
+                        merged,
+                        query,
+                        descriptions=descriptions,
+                        preserve_leaves=preserve_leaves,
+                        verify_legacy=self.verify_paths,
                     )
                 else:
-                    results = [
-                        chunk
-                        for chunk, _ in _supported_chunks(repository, hits).values()
-                    ]
+                    results = (
+                        verified
+                        if self.verify_paths
+                        else [
+                            chunk
+                            for chunk, _ in _supported_chunks(repository, hits).values()
+                        ]
+                    )
                 status = None
                 if not results:
                     mention_hits = _search_mentions(graph, query)
@@ -470,10 +603,35 @@ class GraphRetrieval:
                         mention_hits,
                         query,
                         descriptions=descriptions,
+                        preserve_leaves=preserve_leaves,
+                        verify_legacy=self.verify_paths,
                     )
                     status = "entity_mentions" if results else "no_graph_evidence"
-                elif intent == "definition" and not hits:
-                    status = "entity_mentions"
+                elif intent == "definition":
+                    if self.verify_paths:
+                        supported_ids = {chunk.chunk_id for chunk in verified}
+                        if all(
+                            chunk.chunk_id not in supported_ids
+                            for chunk in results[:top_k]
+                        ):
+                            status = "entity_mentions"
+                    elif not hits:
+                        status = "entity_mentions"
+                if self.verify_paths and proofs:
+                    chosen = {chunk.chunk_id for chunk in results[:top_k]}
+                    for first, second in candidate_paths:
+                        first_hits = tuple(proofs.get(str(first), ()))
+                        second_hits = tuple(proofs.get(str(second), ()))
+                        path = GraphPath(
+                            (
+                                GraphPremise(str(first), first_hits),
+                                GraphPremise(str(second), second_hits),
+                            )
+                        ).restrict(chosen)
+                        if path is not None:
+                            paths.append(path)
+                        if len(paths) == 60:
+                            break
         except GraphCorpusTooLarge:
             return GraphRetrievalResult([], "corpus_limit", seeds)
         except GraphScopeUnavailable as exc:
@@ -489,4 +647,5 @@ class GraphRetrieval:
             ],
             status,
             seeds,
+            tuple(paths),
         )

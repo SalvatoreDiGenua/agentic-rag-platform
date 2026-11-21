@@ -392,6 +392,234 @@ def test_manual_document_reindex_is_durable_and_invalidates_running_attempt(corp
     assert job.status == "pending"
 
 
+def test_diverse_ontology_sampling_reads_ranked_prefixes_in_one_scoped_batch(corpus):
+    from sqlalchemy import event
+
+    from app.database.document import DocumentPageModel
+
+    engine, session, collection, _, documents = corpus
+    document, first, _ = documents[0]
+    original = first.text
+    rare = "Distinct oversight policy. The appointed specialist verifies every notice."
+    pages = [
+        DocumentPageModel(
+            id=uuid4(),
+            document_id=document.id,
+            page_number=i,
+            text=rare if i == 5 else original,
+        )
+        for i in range(2, 14)
+    ]
+    session.add_all(pages)
+    session.commit()
+    prefix_reads = []
+
+    def observe(_conn, cursor, statement, _parameters, _context, _executemany):
+        if "substr(" in statement.lower():
+            prefix_reads.append(cursor.rowcount)
+
+    repository = CollectionRepository(session)
+    baseline = repository.samples(collection.id)
+    event.listen(engine, "after_cursor_execute", observe)
+    try:
+        diverse = repository.samples(collection.id, diversify=True)
+    finally:
+        event.remove(engine, "after_cursor_execute", observe)
+
+    assert prefix_reads == [12]
+    assert all(rare != result["text"] for result in baseline)
+    assert [result["text"] for result in diverse] == [original, rare, original]
+    assert {result["document_id"] for result in diverse} == {str(document.id)}
+
+
+def test_identical_extraction_keeps_distinct_checkpoint_spans_with_one_paid_call(
+    corpus,
+):
+    from app.database.graph_checkpoint import DocumentGraphExtractionCheckpointModel
+    from app.knowledge_graph.extraction import KnowledgeExtractor
+    from app.knowledge_graph.rdf import KG
+    from benchmarks.graph_build import benchmark_document_index
+
+    engine, session, collection, _, _ = corpus
+    quote = "A risk provider requires a safety rule."
+    extraction = {
+        "entities": [
+            {"id": "risk", "name": "risk provider", "kind": "Concept", "quote": quote},
+            {"id": "rule", "name": "safety rule", "kind": "Concept", "quote": quote},
+        ],
+        "relations": [
+            {
+                "subject": "risk",
+                "predicate": "requires",
+                "object": "rule",
+                "quote": quote,
+            }
+        ],
+    }
+
+    def invoke(_messages):
+        return {
+            "raw": SimpleNamespace(
+                usage_metadata={"input_tokens": 23, "output_tokens": 17}
+            ),
+            "parsed": extraction,
+            "parsing_error": None,
+        }
+
+    statement = Fact(
+        Entity("risk provider", "Concept", collection_id=collection.id),
+        Predicate.REQUIRES,
+        Entity("safety rule", "Concept", collection_id=collection.id),
+    ).uri
+    for reuse, calls in ((False, 2), (True, 1)):
+        document = Document(
+            collection_id=collection.id,
+            name=f"repeated-{reuse}.pdf",
+            content=b"%PDF",
+            uploaded_at=None,
+        )
+        reference = set()
+        pages, chunks = [], []
+        for number, prefix in enumerate(("Heading. ", "Second heading. "), 1):
+            page = DocumentPage(
+                document_id=document.id, page_number=number, text=prefix + quote
+            )
+            pages.append(page)
+            chunks.append(
+                DocumentChunk(
+                    id=uuid4(),
+                    page_id=page.id,
+                    chunk_index=0,
+                    text=quote,
+                    embedding=[1.0] + [0.0] * 767,
+                    source_spans=[
+                        DocumentSourceSpan(
+                            page_id=page.id,
+                            page_number=number,
+                            start_offset=len(prefix),
+                            end_offset=len(page.text),
+                            text=quote,
+                        )
+                    ],
+                )
+            )
+            reference.add(
+                (
+                    str(statement),
+                    str(KG[f"page/{page.id}"]),
+                    len(prefix),
+                    len(page.text),
+                )
+            )
+        PostgresDocumentRepository(session).insert(document, pages, chunks)
+        session.commit()
+
+        report = benchmark_document_index(
+            engine,
+            KnowledgeExtractor(
+                SimpleNamespace(invoke=invoke), reuse_identical_inputs=reuse
+            ),
+            document.id,
+            collection_id=collection.id,
+            reference=reference,
+        )
+
+        assert report["model_calls"] == calls
+        assert (report["input_tokens"], report["output_tokens"]) == (
+            23 * calls,
+            17 * calls,
+        )
+        assert (report["assertions"], report["occurrences"], report["span_recall"]) == (
+            1,
+            2,
+            1.0,
+        )
+        rows = session.scalars(
+            select(DocumentGraphExtractionCheckpointModel).where(
+                DocumentGraphExtractionCheckpointModel.document_id == document.id
+            )
+        ).all()
+        assert {r.chunk_id for r in rows} == {chunk.id for chunk in chunks}
+        assert sum(r.input_tokens or 0 for r in rows) == 23 * calls
+
+
+def test_rapid_reapproval_fences_old_index_checkpoints_and_publication(corpus):
+    from app.database.graph_checkpoint import DocumentGraphExtractionCheckpointModel
+    from app.knowledge_graph.checkpoints import GraphJobFence, GraphWorkStopped
+    from app.knowledge_graph.extraction import KnowledgeExtractor
+    from app.knowledge_graph.indexing import index_document
+    from app.services.collection_jobs import CollectionJobRunner
+
+    engine, session, collection, _, documents = corpus
+    collection_id, document_id = collection.id, documents[0][0].id
+    service = CollectionService(CollectionRepository(session))
+    proposals = [service.store_proposal(collection_id, schema()) for _ in range(2)]
+    session.commit()
+    old_version, new_version = [proposal.id for proposal in proposals]
+    service.approve(collection_id, old_version)
+
+    def claim_rebuild():
+        job_id, revision = session.execute(
+            select(CollectionJobModel.id, CollectionJobModel.revision).where(
+                CollectionJobModel.collection_id == collection_id,
+                CollectionJobModel.kind == "reindex",
+            )
+        ).one()
+        session.rollback()
+        return CollectionJobRunner(engine).claim(job_id=job_id, revision=revision)
+
+    job = claim_rebuild()
+    assert job is not None
+    old_fence = GraphJobFence(job.id, job.revision, job.lease_token)
+
+    def approve_during_extraction(_messages):
+        with Session(engine) as worker:
+            CollectionService(CollectionRepository(worker)).approve(
+                collection_id, new_version
+            )
+        return {"entities": [], "relations": []}
+
+    with pytest.raises(GraphWorkStopped):
+        index_document(
+            engine,
+            KnowledgeExtractor(SimpleNamespace(invoke=approve_during_extraction)),
+            document_id,
+            expected_collection_id=collection_id,
+            job_fence=old_fence,
+        )
+
+    replacement = claim_rebuild()
+    assert replacement is not None and replacement.revision != job.revision
+    extractor = KnowledgeExtractor(
+        SimpleNamespace(invoke=lambda _: {"entities": [], "relations": []})
+    )
+    index_document(
+        engine,
+        extractor,
+        document_id,
+        expected_collection_id=collection_id,
+        job_fence=GraphJobFence(
+            replacement.id, replacement.revision, replacement.lease_token
+        ),
+    )
+    with pytest.raises(GraphWorkStopped):
+        index_document(
+            engine,
+            extractor,
+            document_id,
+            expected_collection_id=collection_id,
+            job_fence=old_fence,
+        )
+    snapshot = session.get(DocumentKnowledgeGraphModel, document_id)
+    assert snapshot.ontology_version == str(new_version)
+    versions = session.scalars(
+        select(DocumentGraphExtractionCheckpointModel.ontology_version).where(
+            DocumentGraphExtractionCheckpointModel.document_id == document_id
+        )
+    ).all()
+    assert versions == [str(new_version)]
+
+
 def test_graph_statistics_and_loading_apply_combined_ontology_byte_budget(corpus):
     from app.api.knowledge_graph import graph_statistics
     from app.knowledge_graph.repository import GraphCorpusTooLarge

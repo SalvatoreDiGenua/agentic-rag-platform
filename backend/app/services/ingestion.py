@@ -5,6 +5,7 @@ from threading import Event, Thread
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..constants import EMBED_BATCH_SIZE
 from ..dependencies.embedding import get_embedding_tokenizer
 from ..errors import DocumentCapacityError, InvalidDocumentError, NoIndexableTextError
 from ..models.document import Document
@@ -52,7 +53,7 @@ class IngestionProcessor:
         check()
         progress("chunking", 0, None)
 
-        # Chunk preparation does not need or initialize an embedding model.
+        # Prepare chunks locally before sending their text to the gateway.
         chunker = ChunkingService.from_tokenizer(get_embedding_tokenizer())
         chunks = chunker.chunk(
             pages,
@@ -71,7 +72,9 @@ class IngestionProcessor:
         check()
         chunker.embed_chunks(
             chunks,
-            batch_size=self._setting("ingestion_embedding_batch_size", 16),
+            batch_size=self._setting(
+                "ingestion_embedding_batch_size", EMBED_BATCH_SIZE
+            ),
             progress=lambda done, total: progress("embedding", done, total),
         )
         check()

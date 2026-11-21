@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import re
+from collections import defaultdict
+from unicodedata import normalize
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..database.collection import CollectionModel, CollectionOntologyModel
@@ -11,6 +14,38 @@ from ..models.collection import Collection
 from ..models.collection_routing import CollectionRoutingCandidate
 from ..models.document import DocumentSummary
 from ..models.ontology import OntologySchema
+
+BASE_SAMPLE_POLICY = "even_20_documents_first_middle_last_pages_fair_36000_chars"
+DIVERSE_SAMPLE_POLICY = "even_20_documents_jaccard_diverse_pages_fair_36000_chars"
+
+
+def _spread(count: int, limit: int) -> list[int]:
+    size = min(count, limit)
+    if size < 2:
+        return list(range(size))
+    return [index * (count - 1) // (size - 1) for index in range(size)]
+
+
+def _diverse_prefixes(prefixes: list[tuple[UUID, str]]) -> list[tuple[UUID, str]]:
+    # Prefixes arrive in page order, so min() resolves ties by page number.
+    candidates = []
+    for page_id, text in prefixes:
+        tokens = set(re.findall(r"[^\W_]+", normalize("NFKC", text).casefold()))
+        if tokens:
+            candidates.append((page_id, text, tokens))
+    if not candidates:
+        return []
+    chosen = [candidates.pop(0)]
+    while candidates and len(chosen) < 3:
+        next_index = min(
+            range(len(candidates)),
+            key=lambda index: max(
+                len(candidates[index][2] & tokens) / len(candidates[index][2] | tokens)
+                for _, _, tokens in chosen
+            ),
+        )
+        chosen.append(candidates.pop(next_index))
+    return [(page_id, text) for page_id, text, _ in chosen]
 
 
 class RoutingCatalogTooLarge(ValueError):
@@ -142,10 +177,15 @@ class CollectionRepository:
             raise LookupError("Ontology not found.")
         return row
 
-    def validate_evidence(self, collection_id: UUID, schema: OntologySchema) -> None:
-        evidence = [
-            e for item in [*schema.classes, *schema.relations] for e in item.evidence
-        ]
+    def validate_evidence(
+        self, collection_id: UUID, schema: OntologySchema, *, required: bool = False
+    ) -> None:
+        items = [*schema.classes, *schema.relations]
+        if required and any(not item.evidence for item in items):
+            raise ValueError(
+                "Each ontology class and relation must include at least one evidence quote."
+            )
+        evidence = [e for item in items for e in item.evidence]
         if not evidence:
             return
         pages = {
@@ -174,7 +214,9 @@ class CollectionRepository:
                     "Ontology evidence must quote a page in this collection verbatim."
                 )
 
-    def samples(self, collection_id: UUID) -> list[dict[str, str]]:
+    def samples(
+        self, collection_id: UUID, *, diversify: bool = False
+    ) -> list[dict[str, str]]:
         """Sample the collection's full chronology with a fair, bounded text budget."""
         self.get(collection_id)
         document_count = (
@@ -188,14 +230,6 @@ class CollectionRepository:
         selected_count = min(20, document_count)
         if not selected_count:
             raise ValueError("Collection has insufficient extracted text.")
-        positions = (
-            [
-                index * (document_count - 1) // (selected_count - 1)
-                for index in range(selected_count)
-            ]
-            if selected_count > 1
-            else [0]
-        )
         document_query = (
             select(DocumentModel.id)
             .where(DocumentModel.collection_id == collection_id)
@@ -204,14 +238,26 @@ class CollectionRepository:
         )
         # At most 20 UUIDs are fetched; include both oldest and newest documents.
         documents = [
-            self.session.scalar(document_query.offset(position))
-            for position in positions
+            document_id
+            for position in _spread(document_count, 20)
+            if (document_id := self.session.scalar(document_query.offset(position)))
+            is not None
         ]
-        samples = []
         document_budget = 36000 // selected_count
+        samples = (
+            self._diversified_samples(collection_id, documents, document_budget)
+            if diversify
+            else self._first_middle_last_samples(documents, document_budget)
+        )
+        if sum(len(sample["text"].strip()) for sample in samples) < 40:
+            raise ValueError("Collection has insufficient extracted text.")
+        return samples
+
+    def _first_middle_last_samples(
+        self, documents: list[UUID], document_budget: int
+    ) -> list[dict[str, str]]:
+        samples = []
         for document_id in documents:
-            if document_id is None:
-                continue
             page_count = (
                 self.session.scalar(
                     select(func.count())
@@ -245,6 +291,59 @@ class CollectionRepository:
                             "text": page.text,
                         }
                     )
-        if sum(len(sample["text"].strip()) for sample in samples) < 40:
-            raise ValueError("Collection has insufficient extracted text.")
         return samples
+
+    def _diversified_samples(
+        self, collection_id: UUID, documents: list[UUID], document_budget: int
+    ) -> list[dict[str, str]]:
+        page = DocumentPageModel
+        scope = (
+            DocumentModel.collection_id == collection_id,
+            page.document_id.in_(documents),
+        )
+        counts = self.session.execute(
+            select(page.document_id, func.count().label("size"))
+            .join(DocumentModel)
+            .where(*scope)
+            .group_by(page.document_id)
+        ).all()
+        if not counts:
+            return []
+        ranked = (
+            select(
+                page.id,
+                page.document_id,
+                func.row_number()
+                .over(partition_by=page.document_id, order_by=page.page_number)
+                .label("position"),
+            )
+            .join(DocumentModel)
+            .where(*scope)
+            .subquery()
+        )
+        positions = [
+            and_(
+                ranked.c.document_id == row.document_id,
+                ranked.c.position.in_([index + 1 for index in _spread(row.size, 12)]),
+            )
+            for row in counts
+        ]
+        page_budget = min(1500, document_budget // 3)
+        prefixes = defaultdict(list)
+        for row in self.session.execute(
+            select(
+                ranked.c.document_id,
+                page.id,
+                func.substr(page.text, 1, page_budget).label("text"),
+            )
+            .join(ranked, ranked.c.id == page.id)
+            .where(or_(*positions))
+            .order_by(ranked.c.document_id, ranked.c.position)
+        ):
+            prefixes[row.document_id].append((row.id, row.text))
+
+        return [
+            {"document_id": str(document_id), "page_id": str(page_id), "text": text}
+            for document_id in documents
+            for page_id, text in _diverse_prefixes(prefixes[document_id])
+        ]

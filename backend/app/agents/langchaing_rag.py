@@ -89,6 +89,11 @@ def get_conversation_agent_runtime(
         query_understanding_enabled=getattr(
             settings, "query_understanding_enabled", False
         ),
+        single_query_plan=getattr(settings, "single_query_plan", False),
+        retrieval_lexical=getattr(settings, "retrieval_lexical", False),
+        retrieval_rerank_after_fusion=getattr(
+            settings, "retrieval_rerank_after_fusion", False
+        ),
         planner=planner,
         agent_type=agent_type.value,
     )

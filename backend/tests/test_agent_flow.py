@@ -111,6 +111,84 @@ def test_draft_prompts_preserve_source_logic_and_hide_markers(prompt):
 
 
 @pytest.mark.parametrize("agent_type", ["langchain", "langgraph"])
+@pytest.mark.parametrize("streaming", [False, True])
+def test_experimental_followup_uses_one_plan_and_keeps_citations(agent_type, streaming):
+    history = HumanMessage("What does the AI Act say about prohibited systems?")
+    question = "Which ones are excluded?"
+    query = "AI Act excluded systems"
+    answer = "Military systems are excluded."
+    chunk = make_chunk(answer)
+    retrieval = QueryAwareRetrievalService({(RetrievalMode.VECTOR, query): [chunk]})
+    context = make_context(
+        retrieval,
+        make_validation_service(
+            verdict=GroundingVerdict(
+                grounded=True,
+                supported_claims=[SupportedClaim(claim=answer, evidence_numbers=[1])],
+            )
+        ),
+    )
+    context.query_understanding_enabled = True
+    context.single_query_plan = True
+    context.original_question = question
+    context.prior_messages = [history]
+    context.planner = Mock()
+    interpretation = QueryInterpretation(
+        standalone_question="Which AI systems are excluded from the AI Act?",
+        primary=QueryVariant(query=query),
+    )
+    interpretation._planner_status = "success"
+    context.planner.interpret.return_value = interpretation
+    if agent_type == "langgraph":
+        agent = build_langgraph_conversation_agent(
+            ScriptedChatModel(
+                responses=[
+                    question_route_message("direct", direct_reason="clarification"),
+                    AIMessage(answer),
+                ]
+            )
+        )
+    else:
+        agent = build_langchain_conversation_agent(
+            ScriptedChatModel(
+                responses=[
+                    tool_call_message(
+                        "search_knowledge_base",
+                        {"query": "Wrong guessed topic", "depth_search": "normal"},
+                        "s",
+                    ),
+                    tool_call_message(
+                        "grade_retrieved_chunks", {"question": question}, "g"
+                    ),
+                    tool_call_message(
+                        "check_answer_grounding", {"draft_answer": answer}, "v"
+                    ),
+                    AIMessage(answer),
+                ]
+            )
+        )
+    messages = {
+        "messages": [history, AIMessage("Let's check."), HumanMessage(question)]
+    }
+    if streaming:
+        result = list(agent.stream(messages, context=context, stream_mode="values"))[-1]
+    else:
+        result = agent.invoke(messages, context=context)
+
+    assert result["messages"][-1].text == answer
+    assert context.verified_retrieved_chunks() == [chunk]
+    assert retrieval.calls == [(RetrievalMode.VECTOR, query, ())]
+    assert context.planner_call_count == context.planner.interpret.call_count == 1
+    assert context.planner.interpret.call_args.args[:3] == (
+        question,
+        [history],
+        question,
+    )
+    assert context.routing_calls == (1 if agent_type == "langgraph" else 0)
+    assert context.grading_calls == context.grounding_checks == 1
+
+
+@pytest.mark.parametrize("agent_type", ["langchain", "langgraph"])
 @pytest.mark.parametrize("intent", ["direct", "catalog"])
 def test_direct_and_catalog_do_not_initialize_planner(agent_type, intent):
     factory = Mock(side_effect=AssertionError("planner should remain lazy"))

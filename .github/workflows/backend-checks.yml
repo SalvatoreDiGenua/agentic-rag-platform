@@ -48,7 +48,7 @@ jobs:
           POSTGRES_DB: agentic_rag
           POSTGRES_USER: agentic_rag
           POSTGRES_PASSWORD: agentic_rag
-          EMBEDDING_MODEL: sentence-transformers/paraphrase-multilingual-mpnet-base-v2
+          EMBEDDING_MODEL: jina-ai/jina-embeddings-v5-text-small
           OMNIROUTE_URL: http://localhost:20128/v1/chat/completions
           OMNIROUTE_API_KEY: dummy-ci-key
           OMNIROUTE_MODEL: auto/best-chat

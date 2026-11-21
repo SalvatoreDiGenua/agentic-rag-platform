@@ -143,6 +143,8 @@ def retrieve_chunks(
                         or "Serve un chiarimento.",
                         [],
                     )
+                if decision.stop_reason == "grading_required":
+                    return "Valuta prima i passaggi già recuperati.", []
                 return (
                     f"Ricerca terminata: {decision.stop_reason}. Usa le evidenze già valutate.",
                     [],
@@ -206,8 +208,13 @@ def _retrieve_chunks(
         }
         mode = context.retrieval_mode
         effective_mode = mode
+        experimental_hybrid = mode == RetrievalMode.HYBRID and (
+            context.retrieval_lexical or context.retrieval_rerank_after_fusion
+        )
         graph_status = None
         matched_seeds = ()
+        graph_paths = ()
+        supplemental = []
         trace = ""
         if mode == RetrievalMode.VECTOR:
             retrieved = context.retrieval_service.retrieve(query=query, **options)
@@ -217,12 +224,18 @@ def _retrieve_chunks(
                 if variant
                 else {}
             )
+            if experimental_hybrid:
+                extra.update(
+                    lexical=context.retrieval_lexical,
+                    rerank_after_fusion=context.retrieval_rerank_after_fusion,
+                )
             outcome = context.retrieval_service.retrieve_mode(
                 query=query, mode=mode, **options, **extra
             )
             retrieved = outcome.chunks
             effective_mode = outcome.effective_mode
             graph_status = outcome.graph_status
+            graph_paths = getattr(outcome, "graph_paths", ())
             if variant:
                 matched_seeds = context.retrieval_service.graph_seed_ids(
                     query, variant.entity_ids
@@ -233,7 +246,16 @@ def _retrieve_chunks(
             trace += "\n" if variant else "\n\n"
         resources = deduplicate_chunks(retrieved)
         matched_ids = {chunk.chunk_id for chunk in resources}
-        if (
+        if experimental_hybrid and any(
+            chunk.parent_id is not None for chunk in resources
+        ):
+            expanded = context.retrieval_service.expand_parent_context(
+                resources, preserve_leaves=True
+            )
+            supplemental = [
+                chunk for chunk in expanded if chunk.chunk_id not in matched_ids
+            ]
+        elif (
             expand_parents
             and effective_mode == RetrievalMode.VECTOR
             and any(chunk.parent_id is not None for chunk in resources)
@@ -267,6 +289,15 @@ def _retrieve_chunks(
                 context.policy_stop_reason = graph_status
         new_resources, already_seen = context.register(resources)
         context.require_grading(new_resources)
+        context.supplemental_parents.update(
+            (parent.chunk_id, parent.text) for parent in supplemental
+        )
+        if graph_paths:
+            retained_ids = {chunk.chunk_id for chunk in resources}
+            for path in graph_paths:
+                retained = path.restrict(retained_ids)
+                if retained is not None and retained not in context.graph_paths:
+                    context.graph_paths.append(retained)
 
     if variant:
         labels = []
@@ -317,6 +348,7 @@ def _retrieve_chunks(
             )
             for resource in new_resources
         )
+        content += context.supplemental_context(new_resources)
         if any(
             not resource.source_spans and looks_truncated(resource.text)
             for resource in new_resources

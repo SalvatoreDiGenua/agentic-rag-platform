@@ -305,13 +305,26 @@ def test_snapshot_is_loaded_once_per_request_and_new_turn_refreshes(
     from app.knowledge_graph.repository import GraphCorpusTooLarge, GraphRepository
 
     make, _, _, _, _, calls, _ = scoped_graph
+    labels = []
+    original_labels = GraphRetrieval._eligible_labels
+
+    def observe_labels(graph):
+        labels.append(graph)
+        return original_labels(graph)
+
+    monkeypatch.setattr(
+        GraphRetrieval, "_eligible_labels", staticmethod(observe_labels)
+    )
     retrieval = make()
-    retrieval.candidate_entities("IA")
+    assert retrieval.candidate_entities("IA") == retrieval.candidate_entities("IA")
+    retrieval.resolve_seed_ids("IA")
     retrieval.retrieve_detailed("IA", 3)
     retrieval.retrieve_detailed("IA", 3)
     assert len(calls) == 1
+    assert len(labels) == 1
     make().candidate_entities("IA")
     assert len(calls) == 2
+    assert len(labels) == 2
     failed = []
 
     def fail(*args, **kwargs):
@@ -358,6 +371,103 @@ def _documented_chunk(document_id, text, page_number, *, start=100):
         update={"page_number": page_number, "source_spans": [span]}
     )
     return chunk, Evidence(document_id, chunk.chunk_id, span)
+
+
+@pytest.mark.parametrize(
+    "top_k,shared_chunk,valid_second,complete",
+    [
+        (2, False, True, True),
+        (1, False, True, False),
+        (2, False, False, False),
+        (1, True, True, True),
+    ],
+)
+def test_verified_paths_keep_every_premise_after_top_k(
+    monkeypatch,
+    top_k,
+    shared_chunk,
+    valid_second,
+    complete,
+):
+    doc = uuid4()
+    bike, brake, pad = map(Entity, ("Bicycle", "Brake", "Pad"))
+    first_fact = Fact(brake, Predicate.PART_OF, bike)
+    second_fact = Fact(pad, Predicate.PART_OF, brake)
+    first_text = "The brake is part of the bicycle."
+    second_text = "The pad is part of the brake."
+    first, first_source = _documented_chunk(
+        doc, f"{first_text} {second_text}" if shared_chunk else first_text, 1
+    )
+    second, second_source = _documented_chunk(doc, second_text, 2)
+    if shared_chunk:
+        second_source = first_source
+    elif not valid_second:
+        second = second.model_copy(update={"source_spans": [], "text": "No proof"})
+    graph = build_document_graph(
+        doc, [(first_fact, first_source), (second_fact, second_source)]
+    )
+    retrieval = _retrieval_for_graph(monkeypatch, graph, [first, second])
+    retrieval.verify_paths = True
+
+    result = retrieval.retrieve_detailed("What parts does the Bicycle have?", top_k)
+
+    assert result.chunks[0].chunk_id == first.chunk_id
+    assert bool(result.paths) == complete
+    if complete:
+        assert [premise.assertion_id for premise in result.paths[0].premises] == [
+            str(first_fact.uri),
+            str(second_fact.uri),
+        ]
+        assert result.paths[0].premises[1].evidence[0].chunk_id == (
+            first.chunk_id if shared_chunk else second.chunk_id
+        )
+
+
+@pytest.mark.parametrize("valid_offsets", [False, True])
+def test_strict_graph_mention_checks_legacy_offsets_on_the_scoped_page(
+    monkeypatch, valid_offsets
+):
+    from app.models.document import DocumentPage
+    from app.repositories.document.postgres import PostgresDocumentRepository
+
+    text = "Beacon identifies a safe location."
+    legacy = make_chunk(text)
+    prefix = "Preface. "
+    page = DocumentPage(
+        id=legacy.page_id,
+        document_id=legacy.document_id,
+        page_number=1,
+        text=prefix + text,
+    )
+    offset = len(prefix) if valid_offsets else 0
+    quote = DocumentSourceSpan(
+        page_id=page.id,
+        page_number=page.page_number,
+        start_offset=offset,
+        end_offset=offset + len(text),
+        text=text,
+    )
+    graph = build_document_graph(
+        legacy.document_id,
+        [],
+        mentions=[
+            (Entity("Beacon"), Evidence(legacy.document_id, legacy.chunk_id, quote))
+        ],
+    )
+    retrieval = _retrieval_for_graph(monkeypatch, graph, [legacy])
+    monkeypatch.setattr(
+        PostgresDocumentRepository,
+        "get_document_page",
+        lambda _, page_id: page if page_id == page.id else None,
+    )
+    retrieval.verify_paths = True
+
+    result = retrieval.retrieve_detailed("What is Beacon?", 5)
+
+    assert bool(result.chunks) == valid_offsets
+    assert result.status == (
+        "entity_mentions" if valid_offsets else "no_graph_evidence"
+    )
 
 
 def test_definition_outranks_intro_even_when_relations_exist(monkeypatch):
@@ -584,3 +694,69 @@ def test_definition_keeps_defining_quote_when_chunk_also_has_relation_evidence(
         intro.chunk_id,
     ]
     assert result.chunks[0].source_spans == [full.span]
+
+
+@pytest.mark.parametrize("both_retained", [False, True])
+def test_grade_only_receives_graph_paths_with_all_sources(both_retained):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.agents.tools.grade_retrieved_chunks import grade_retrieval
+    from app.agents.tools.search_knowledge_base import retrieve_chunks
+    from app.knowledge_graph.graph_retrieval import (
+        GraphEvidence,
+        GraphPath,
+        GraphPremise,
+    )
+    from app.models.document import DocumentSourceSpan
+    from app.models.retrieval import RetrievalMode
+    from app.models.validation import RelevanceGrade
+    from tests.helpers import make_context
+
+    first, second = make_chunk("First premise."), make_chunk("Second premise.")
+
+    def evidence(chunk):
+        return GraphEvidence(
+            chunk.document_id,
+            chunk.chunk_id,
+            DocumentSourceSpan(
+                page_id=chunk.page_id,
+                page_number=1,
+                start_offset=0,
+                end_offset=len(chunk.text),
+                text=chunk.text,
+            ),
+        )
+
+    path = GraphPath(
+        (
+            GraphPremise("first", (evidence(first),)),
+            GraphPremise("second", (evidence(second),)),
+        )
+    )
+    selected = [first, second] if both_retained else [first]
+    retrieve_mode = Mock(
+        return_value=SimpleNamespace(
+            chunks=selected,
+            effective_mode=RetrievalMode.GRAPH,
+            graph_status=None,
+            graph_paths=(path,),
+        )
+    )
+    context = make_context(retrieval=SimpleNamespace(retrieve_mode=retrieve_mode))
+    context.retrieval_mode = RetrievalMode.GRAPH
+    grader = Mock(
+        return_value=RelevanceGrade(
+            relevant_chunk_numbers=[1], covers_question=False, missing_aspects=[]
+        )
+    )
+    context.validation_service.grade_relevance = grader
+
+    retrieve_chunks("question", "normal", context)
+    grade_retrieval("question", context)
+
+    assert grader.call_args.args[1] == selected
+    assert grader.call_args.kwargs.get("graph_passages", ()) == (
+        ((1, 2),) if both_retained else ()
+    )
+    assert context.graph_paths == []

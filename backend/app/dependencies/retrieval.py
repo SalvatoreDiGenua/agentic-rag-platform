@@ -27,7 +27,10 @@ def get_scoped_document_repository(
 ) -> DocumentRepository:
     if isinstance(repository, PostgresDocumentRepository):
         return PostgresDocumentRepository(
-            session, collection_id=collection_id, scoped=True
+            session,
+            collection_id=collection_id,
+            scoped=True,
+            embedding_model=repository.embedding_model,
         )
     return repository
 
@@ -63,5 +66,6 @@ def get_retrieval_service(
             hops=settings.graph_retrieval_hops,
             collection_id=collection_id,
             scoped=True,
+            verify_paths=getattr(settings, "graph_verify_paths", False),
         ),
     )

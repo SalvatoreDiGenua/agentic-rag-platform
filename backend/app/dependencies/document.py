@@ -22,6 +22,7 @@ def get_document_repository(
     return PostgresDocumentRepository(
         session=session,
         auto_graph_index=settings.graph_auto_index,
+        embedding_model=settings.embedding_model,
     )
 
 
@@ -44,6 +45,7 @@ def get_document_service(
             collection_id=collection_id,
             scoped=True,
             auto_graph_index=settings.graph_auto_index,
+            embedding_model=document_repository.embedding_model,
         )
 
     return DocumentService(

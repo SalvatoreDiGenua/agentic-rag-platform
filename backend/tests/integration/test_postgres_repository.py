@@ -7,7 +7,7 @@ cancellano righe.
 """
 
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import create_engine, delete, text
@@ -19,12 +19,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 if DATABASE_URL:
-    from app.database import agent_settings as _agent_settings  # noqa: F401
-    from app.database import (
-        conversation as _conversation,  # noqa: F401  (registra i modelli)
-    )
-    from app.database import document as _document  # noqa: F401
-    from app.database import knowledge_graph as _knowledge_graph  # noqa: F401
+    from app.database import initialize_db  # noqa: F401  (register ORM models)
     from app.database.base import Base
     from app.models.document import (
         Document,
@@ -59,8 +54,10 @@ def session():
     engine.dispose()
 
 
-def _insert(repo, name, pages):
-    document = Document(name=name, content=b"%PDF", uploaded_at=None)
+def _insert(repo, name, pages, *, collection_id=None):
+    document = Document(
+        name=name, content=b"%PDF", uploaded_at=None, collection_id=collection_id
+    )
     page_models, chunk_models = [], []
     for number, (page_text, vector) in enumerate(pages, start=1):
         page = DocumentPage(document_id=document.id, page_number=number, text=page_text)
@@ -75,6 +72,204 @@ def _insert(repo, name, pages):
             )
         )
     return repo.insert(document, page_models, chunk_models), page_models
+
+
+def test_search_uses_only_the_configured_vector_space(session):
+    from app.database.document import DocumentModel
+
+    model = "jina-ai/jina-embeddings-v5-text-small"
+    repository = PostgresDocumentRepository(session, embedding_model=model, scoped=True)
+    legacy, _ = _insert(
+        PostgresDocumentRepository(session), "legacy.pdf", [("shared term", _vector(0))]
+    )
+    other, _ = _insert(
+        PostgresDocumentRepository(session, embedding_model="other-model"),
+        "other.pdf",
+        [("shared term", _vector(0))],
+    )
+    current, _ = _insert(repository, "current.pdf", [("shared term", _vector(0, 1))])
+
+    assert session.get(DocumentModel, current.id).embedding_model == model
+    assert [chunk.document_id for chunk in repository.search(_vector(0), 1, 0)] == [
+        current.id
+    ]
+    assert [vector.document_id for vector in repository.get_all_vector()] == [
+        current.id
+    ]
+    assert {chunk.document_id for chunk in repository.search_lexical("shared", 10)} == {
+        legacy.id,
+        other.id,
+        current.id,
+    }
+
+
+def test_reembedding_updates_only_the_selected_scope_and_preserves_citations(session):
+    from sqlalchemy import select
+
+    from app.database.collection import CollectionModel
+    from app.database.conversation import (
+        ConversationMessageChunkModel,
+        ConversationMessageModel,
+        ConversationModel,
+    )
+    from app.database.document import DocumentChunkModel, DocumentModel
+    from app.database.reembed import reembed_collection
+
+    collection = CollectionModel(id=uuid4(), name="Selected")
+    session.add(collection)
+    session.commit()
+    collection_id = collection.id
+    old = PostgresDocumentRepository(session)
+    model = "jina-ai/jina-embeddings-v5-text-small"
+    current = PostgresDocumentRepository(session, embedding_model=model)
+    outside, _ = _insert(old, "outside.pdf", [("Outside", _vector(0))])
+    matching, _ = _insert(
+        current,
+        "current.pdf",
+        [("Current", _vector(2))],
+        collection_id=collection_id,
+    )
+    document = Document(
+        name="old.pdf", content=b"%PDF", uploaded_at=None, collection_id=collection_id
+    )
+    page = DocumentPage(document_id=document.id, page_number=1, text="Existing leaf")
+    parent_id, leaf_id = uuid4(), uuid4()
+    old.insert(
+        document,
+        [page],
+        [
+            DocumentChunk(
+                id=parent_id,
+                page_id=page.id,
+                chunk_index=0,
+                text="Parent",
+                embedding=None,
+            ),
+            DocumentChunk(
+                id=leaf_id,
+                page_id=page.id,
+                chunk_index=1,
+                text=page.text,
+                embedding=_vector(0),
+                parent_id=parent_id,
+            ),
+        ],
+    )
+    conversation = ConversationModel(
+        collection_id=collection_id,
+        messages=[
+            ConversationMessageModel(
+                role="assistant",
+                content="Answer",
+                chunk_links=[
+                    ConversationMessageChunkModel(chunk_id=leaf_id, score=1.0)
+                ],
+            )
+        ],
+    )
+    session.add(conversation)
+    session.commit()
+    message_id = conversation.messages[0].id
+    session.rollback()
+
+    class Embedder:
+        def embed_many(self, texts):
+            assert texts == ["Existing leaf"]
+            return [_vector(1)]
+
+    def run():
+        return reembed_collection(
+            session.get_bind(),
+            Embedder(),
+            collection_id=collection_id,
+            embedding_model=model,
+            batch_size=1,
+        )
+
+    assert run() == 1
+    assert run() == 0
+    with Session(session.get_bind()) as reader:
+        versions = dict(
+            reader.execute(
+                select(DocumentModel.id, DocumentModel.embedding_model)
+            ).all()
+        )
+        assert versions[document.id] == model
+        assert versions[matching.id] == model
+        assert versions[outside.id] is None
+        leaf = reader.get(DocumentChunkModel, leaf_id)
+        assert list(leaf.embedding) == _vector(1)
+        assert leaf.page_id == page.id and leaf.parent_id == parent_id
+        assert reader.get(DocumentChunkModel, parent_id).embedding is None
+        assert (
+            reader.get(ConversationMessageChunkModel, (message_id, leaf_id)).score == 1
+        )
+
+
+def test_reembedding_does_not_publish_an_incomplete_document(session):
+    from app.database.document import DocumentModel
+    from app.database.reembed import reembed_collection
+
+    repo = PostgresDocumentRepository(session)
+    document, _ = _insert(
+        repo, "a.pdf", [("First", _vector(0)), ("Second", _vector(0))]
+    )
+
+    class Embedder:
+        batches = 0
+
+        def embed_many(self, texts):
+            self.batches += 1
+            if self.batches == 2:
+                raise RuntimeError("Embedding provider unavailable")
+            return [_vector(1)]
+
+    with pytest.raises(RuntimeError, match="provider unavailable"):
+        reembed_collection(
+            session.get_bind(),
+            Embedder(),
+            collection_id=None,
+            embedding_model="new-model",
+            batch_size=1,
+        )
+
+    assert session.get(DocumentModel, document.id).embedding_model is None
+    assert [list(row.vector) for row in repo.get_all_vector()] == [_vector(0)] * 2
+
+
+def test_reembedding_does_not_publish_vectors_for_changed_text(session):
+    from sqlalchemy import update
+
+    from app.database.document import DocumentChunkModel, DocumentModel
+    from app.database.reembed import reembed_collection
+
+    repo = PostgresDocumentRepository(session)
+    document, (page,) = _insert(repo, "a.pdf", [("Original", _vector(0))])
+    engine = session.get_bind()
+
+    class Embedder:
+        def embed_many(self, texts):
+            assert texts == ["Original"]
+            assert engine.pool.checkedout() == 0
+            with Session(engine) as editor, editor.begin():
+                editor.execute(
+                    update(DocumentChunkModel)
+                    .where(DocumentChunkModel.page_id == page.id)
+                    .values(text="Changed")
+                )
+            return [_vector(1)]
+
+    with pytest.raises(RuntimeError, match="changed"):
+        reembed_collection(
+            engine,
+            Embedder(),
+            collection_id=None,
+            embedding_model="new-model",
+            batch_size=1,
+        )
+
+    assert session.get(DocumentModel, document.id).embedding_model is None
+    assert list(repo.get_all_vector()[0].vector) == _vector(0)
 
 
 def test_document_graph_replacement_and_cascade(session):
@@ -180,10 +375,15 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
     from app.dependencies.chunking import get_chunking_service
     from app.dependencies.config import get_settings
     from app.dependencies.database import get_engine
-    from app.dependencies.retrieval import get_query_embedding_factory
+    from app.dependencies.retrieval import (
+        get_query_embedding_factory,
+        get_retrieval_service,
+        get_scoped_document_repository,
+    )
     from app.knowledge_graph.extraction import KnowledgeExtractor
     from app.knowledge_graph.indexing import index_document
     from app.main import app
+    from app.models.retrieval import RetrievalMode
     from app.services.chunking import ChunkingService
     from benchmarks.graph_rag import synthetic_pdf
 
@@ -203,7 +403,10 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
         embed=lambda _: _vector(0), embed_many=lambda texts: [_vector(0) for _ in texts]
     )
     settings = SimpleNamespace(
-        graph_auto_index=True, graph_retrieval_max_bytes=100_000, graph_retrieval_hops=2
+        graph_auto_index=True,
+        graph_retrieval_max_bytes=100_000,
+        graph_retrieval_hops=2,
+        embedding_model="jina-ai/jina-embeddings-v5-text-small",
     )
     for dependency, provider in {
         get_engine: lambda: engine,
@@ -240,13 +443,14 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
             == 1
         )
 
+        query = "What parts does the Nimbus Brake have?"
         for mode, channels in [("graph", ["graph"]), ("hybrid", ["vector", "graph"])]:
             saved = client.put("/agent-settings", json={"retrieval_mode": mode})
             assert saved.status_code == 200
             found = client.post(
                 "/retrieval",
                 params={"collection_id": collection_id},
-                json={"query": "What parts does the Nimbus Brake have?"},
+                json={"query": query},
             )
             assert found.status_code == 200
             result = found.json()
@@ -255,6 +459,21 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
             assert result["effective_mode"] == mode
             assert result["channels"][chunk["chunk_id"]] == channels
             assert chunk["source_spans"][0]["text"] == quote
+            with Session(engine) as control_session:
+                scope = UUID(collection_id)
+                repository = get_scoped_document_repository(
+                    scope,
+                    control_session,
+                    PostgresDocumentRepository(
+                        control_session, embedding_model=settings.embedding_model
+                    ),
+                )
+                control = get_retrieval_service(
+                    repository, engine, settings, lambda: embedding, lambda: None, scope
+                ).retrieve_mode(query, RetrievalMode(mode))
+                assert result["chunks"] == [
+                    hit.model_dump(mode="json") for hit in control.chunks
+                ]
 
 
 def test_new_agent_settings_schema_defaults_mode_and_rejects_invalid_mode(session):
@@ -340,6 +559,105 @@ def test_search_still_works_and_hnsw_index_is_usable(session):
         )
     )
     assert "ix_document_chunks_embedding_hnsw" in plan
+
+
+def test_lexical_search_scopes_exact_codes_and_preserves_leaf_spans(session):
+    from app.models.collection import CollectionCreate
+    from app.repositories.collection import CollectionRepository
+    from app.services.collection import CollectionService
+
+    collections = CollectionService(CollectionRepository(session))
+    scoped_id, foreign_id = [
+        collections.create(CollectionCreate(name=f"FTS {uuid4()}")).id for _ in range(2)
+    ]
+    first, second, foreign, parent = [UUID(int=i) for i in range(1, 5)]
+    local_repo = PostgresDocumentRepository(
+        session, collection_id=scoped_id, scoped=True
+    )
+    foreign_repo = PostgresDocumentRepository(
+        session, collection_id=foreign_id, scoped=True
+    )
+    stored = {}
+    try:
+        for repo, entries in (
+            (
+                local_repo,
+                [
+                    (second, "ART-6.2 beta", _vector(0)),
+                    (first, "ART-6.2 alpha", _vector(0)),
+                    (uuid4(), "ART-6.20", _vector(0)),
+                    (uuid4(), "ART 6.2", _vector(0)),
+                    (uuid4(), "ART-6", _vector(0)),
+                    (parent, "ART-6.2 ART-6.2", None),
+                ],
+            ),
+            (foreign_repo, [(foreign, "ART-6.2 ART-6.2", _vector(0))]),
+        ):
+            for chunk_id, phrase, embedding in entries:
+                document = Document(
+                    name=f"{chunk_id}.pdf",
+                    content=b"%PDF",
+                    uploaded_at=None,
+                    collection_id=repo.collection_id,
+                )
+                page = DocumentPage(document_id=document.id, page_number=1, text=phrase)
+                span = DocumentSourceSpan(
+                    page_id=page.id,
+                    page_number=1,
+                    start_offset=0,
+                    end_offset=len(phrase),
+                    text=phrase,
+                )
+                chunk = DocumentChunk(
+                    id=chunk_id,
+                    page_id=page.id,
+                    chunk_index=0,
+                    text=phrase,
+                    embedding=embedding,
+                    source_spans=[span],
+                )
+                stored[chunk_id] = chunk
+                repo.insert(document, [page], [chunk], commit=False)
+
+        assert local_repo.search_lexical(" ", top_k=10) == []
+        assert local_repo.search_lexical("!!!", top_k=10) == []
+        results = local_repo.search_lexical("ART-6.2", top_k=2)
+        assert [
+            chunk.chunk_id
+            for chunk in local_repo.search_lexical(
+                "Quale requisito corrisponde al codice ART-6.2?", top_k=2
+            )
+        ] == [first, second]
+        assert local_repo.search_lexical("ART-6.2 -ART-6.2", top_k=2) == []
+        assert [chunk.chunk_id for chunk in results] == [first, second]
+        assert [
+            chunk.chunk_id for chunk in local_repo.search_lexical("ART-6.2", top_k=10)
+        ] == [first, second]
+        assert [
+            chunk.chunk_id for chunk in foreign_repo.search_lexical("ART-6.2", top_k=2)
+        ] == [foreign]
+        for hit in results:
+            assert hit.text == stored[hit.chunk_id].text
+            assert hit.source_spans == stored[hit.chunk_id].source_spans
+            assert hit.parent_id is None
+
+        session.execute(text("SET LOCAL enable_seqscan = off"))
+        plan = "\n".join(
+            session.scalars(
+                text("""
+                    EXPLAIN SELECT id FROM document_chunks
+                    WHERE embedding IS NOT NULL
+                      AND to_tsvector('simple', text)
+                          @@ websearch_to_tsquery('simple', :query)
+                    """),
+                {"query": "ART-6.2"},
+            )
+        )
+        assert "ix_document_chunks_text_fts" in plan
+    finally:
+        session.rollback()
+        for collection_id in (scoped_id, foreign_id):
+            collections.delete(collection_id)
 
 
 def test_search_and_parent_lookup_preserve_cross_page_source_spans(session):

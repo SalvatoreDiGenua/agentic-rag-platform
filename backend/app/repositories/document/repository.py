@@ -39,6 +39,9 @@ class DocumentRepository(ABC):
     ) -> DocumentRetrievedChunks: ...
 
     @abstractmethod
+    def search_lexical(self, query: str, top_k: int) -> DocumentRetrievedChunks: ...
+
+    @abstractmethod
     def get_parent_chunks(
         self, parent_ids: list[UUID]
     ) -> dict[UUID, DocumentRetrievedChunk]: ...

@@ -85,14 +85,27 @@ class ValidationService:
         )
 
     def grade_relevance(
-        self, question: str, chunks: DocumentRetrievedChunks
+        self,
+        question: str,
+        chunks: DocumentRetrievedChunks,
+        *,
+        graph_passages: tuple[tuple[int, ...], ...] = (),
     ) -> RelevanceGrade:
+        passages = format_numbered_passages(chunks)
+        if graph_passages:
+            paths = "\n".join(
+                " → ".join(f"[{number}]" for number in path) for path in graph_passages
+            )
+            passages += (
+                "\n\nPassaggi associati ai cammini RDF. Verifica che il testo "
+                "sostenga ogni premessa prima di usarli insieme.\n" + paths
+            )
         grade: RelevanceGrade = self.relevance_grader.invoke(
             [
                 ("system", GRADER_SYSTEM_PROMPT),
                 (
                     "human",
-                    f"Domanda:\n{question}\n\nPassaggi:\n{format_numbered_passages(chunks)}",
+                    f"Domanda:\n{question}\n\nPassaggi:\n{passages}",
                 ),
             ]
         )

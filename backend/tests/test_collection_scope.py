@@ -60,6 +60,24 @@ def test_vector_scope_is_inside_candidate_query_before_limit():
     assert "<=>" in query
 
 
+@pytest.mark.parametrize(
+    "method,args",
+    [("search", [[1.0] * 768, 5, 0.5]), ("get_all_vector", [])],
+)
+def test_model_filter_applies_to_vectors_before_ranking(method, args):
+    session = MagicMock()
+    session.execute.return_value.mappings.return_value.all.return_value = []
+    model = "jina-ai/jina-embeddings-v5-text-small"
+    repository = PostgresDocumentRepository(session, embedding_model=model)
+    getattr(repository, method)(*args)
+    statement = session.execute.call_args.args[0]
+    query = sql(statement)
+    assert "documents.embedding_model =" in query
+    assert model in statement.compile().params.values()
+    if method == "search":
+        assert query.index("documents.embedding_model =") < query.index("LIMIT")
+
+
 def test_administrative_repository_can_list_all_documents():
     session = MagicMock()
     session.execute.return_value.mappings.return_value.all.return_value = []

@@ -2,9 +2,11 @@
 
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from threading import Event, Thread
+from time import perf_counter
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, or_, select, update
@@ -23,7 +25,11 @@ from ..knowledge_graph.checkpoints import (
 )
 from ..models.collection import CollectionMetadata
 from ..models.ontology import OntologySchema
-from ..repositories.collection import CollectionRepository
+from ..repositories.collection import (
+    BASE_SAMPLE_POLICY,
+    DIVERSE_SAMPLE_POLICY,
+    CollectionRepository,
+)
 from .collection import CollectionService
 
 logger = logging.getLogger(__name__)
@@ -40,7 +46,16 @@ class ClaimedJob:
     lease_token: UUID
 
 
-def generate(kind: str, samples: list[dict[str, str]]):
+@dataclass(frozen=True)
+class OntologySamplingTiming:
+    claim_seconds: float
+    prepare_lock_seconds: float
+    sampling_seconds: float
+
+
+def generate(
+    kind: str, samples: list[dict[str, str]], *, require_evidence: bool = False
+):
     schema = CollectionMetadata if kind == "metadata" else OntologySchema
     settings = get_settings()
     if kind == "ontology":
@@ -70,6 +85,11 @@ def generate(kind: str, samples: list[dict[str, str]]):
             f" Return at most {settings.ontology_max_classes} classes and "
             f"{settings.ontology_max_relations} relations. Prefer the core concepts over exhaustive coverage."
         )
+        if require_evidence:
+            instructions += (
+                " Include a verbatim evidence quote for every class and relation. "
+                "Omit vocabulary items the excerpts cannot support."
+            )
     result = runnable.invoke(
         [
             (
@@ -128,11 +148,13 @@ class CollectionJobRunner:
         generator=generate,
         reindexer=rebuild,
         stop_event: Event | None = None,
+        diversify_ontology_samples: bool | None = None,
     ):
         self.engine = engine
         self.generator = generator
         self.reindexer = reindexer
         self.stop_event = stop_event if stop_event is not None else Event()
+        self.diversify_ontology_samples = diversify_ontology_samples
 
     def claim(
         self, *, job_id=None, revision=None, execution_token=None
@@ -230,6 +252,7 @@ class CollectionJobRunner:
         error: str | None = None,
         continuation: bool = False,
         terminal: bool = False,
+        sample_metadata: dict[str, int | str] | None = None,
     ) -> bool:
         if self.stop_event.is_set():
             return False
@@ -267,7 +290,9 @@ class CollectionJobRunner:
                         collection.name_source = "automatic"
                 elif job.kind == "ontology":
                     CollectionService(repository).store_proposal(
-                        job.collection_id, OntologySchema.model_validate(result)
+                        job.collection_id,
+                        OntologySchema.model_validate(result),
+                        sample_metadata=sample_metadata,
                     )
                 row.status = "ready"
                 row.error = None
@@ -277,7 +302,15 @@ class CollectionJobRunner:
             setattr(collection, f"{job.kind}_error", row.error)
             return True
 
-    def run_once(self, *, job_id=None, revision=None, execution_token=None) -> bool:
+    def run_once(
+        self,
+        *,
+        job_id=None,
+        revision=None,
+        execution_token=None,
+        on_sampled: Callable[[OntologySamplingTiming], None] | None = None,
+    ) -> bool:
+        claim_started = perf_counter()
         job = self.claim(
             **(
                 {
@@ -289,13 +322,20 @@ class CollectionJobRunner:
                 else {}
             )
         )
+        claim_seconds = perf_counter() - claim_started
         if job is None:
             return False
         stop = _JobStop(self.stop_event)
         heartbeat = Thread(target=self._heartbeat_loop, args=(job, stop), daemon=True)
         heartbeat.start()
         try:
+            diversify = job.kind == "ontology" and (
+                self.diversify_ontology_samples
+                if self.diversify_ontology_samples is not None
+                else get_settings().ontology_diversify_samples
+            )
             with Session(self.engine) as session, session.begin():
+                prepare_started = perf_counter()
                 repository = CollectionRepository(session)
                 collection = repository.get(job.collection_id, lock=True)
                 row = self._current(session, job)
@@ -304,21 +344,52 @@ class CollectionJobRunner:
                 setattr(collection, f"{job.kind}_status", "processing")
                 if job.kind != "reindex" and row.attempts > MAX_ATTEMPTS:
                     raise RuntimeError("Collection job exhausted interrupted attempts.")
+                sample_started = perf_counter()
                 samples = (
-                    repository.samples(job.collection_id)
+                    repository.samples(job.collection_id, diversify=diversify)
                     if job.kind != "reindex"
                     else None
                 )
-            # All expensive work happens outside the transaction.
-            result = (
-                self.reindexer(self.engine, job.collection_id, job=job, stop_event=stop)
-                if job.kind == "reindex" and self.reindexer is rebuild
-                else self.reindexer(self.engine, job.collection_id)
-                if job.kind == "reindex"
-                else self.generator(job.kind, samples)
-            )
+                sampling_seconds = perf_counter() - sample_started
+            sample_metadata = None
+            # Model and graph work run after the transaction releases its locks.
+            if samples is None:
+                result = (
+                    self.reindexer(
+                        self.engine, job.collection_id, job=job, stop_event=stop
+                    )
+                    if self.reindexer is rebuild
+                    else self.reindexer(self.engine, job.collection_id)
+                )
+            else:
+                if job.kind == "ontology":
+                    if on_sampled is not None:
+                        on_sampled(
+                            OntologySamplingTiming(
+                                claim_seconds,
+                                sample_started - prepare_started,
+                                sampling_seconds,
+                            )
+                        )
+                    sample_metadata = {
+                        "sample_policy": DIVERSE_SAMPLE_POLICY
+                        if diversify
+                        else BASE_SAMPLE_POLICY,
+                        "sample_documents": len(
+                            {sample["document_id"] for sample in samples}
+                        ),
+                        "sample_excerpts": len(samples),
+                        "sample_characters": sum(
+                            len(sample["text"]) for sample in samples
+                        ),
+                    }
+                result = (
+                    generate(job.kind, samples, require_evidence=True)
+                    if diversify and self.generator is generate
+                    else self.generator(job.kind, samples)
+                )
             if not stop.is_set():
-                self.finish(job, result=result)
+                self.finish(job, result=result, sample_metadata=sample_metadata)
         except GraphContinuation:
             if not stop.is_set():
                 self.finish(job, continuation=True)

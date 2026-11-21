@@ -5,19 +5,25 @@ import csv
 import hashlib
 import json
 import os
+import subprocess
+from collections import defaultdict
 from collections.abc import Iterable
 from io import BytesIO
+from itertools import product
 from pathlib import Path
+from statistics import mean
+from textwrap import wrap
 from time import monotonic, perf_counter, sleep
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.knowledge_graph.rdf import ONTOLOGY_VERSION
+from app.models.agent_settings import AgentType
 from app.models.ontology import OntologySchema
 from app.models.retrieval import RetrievalMode
 from app.services.document_structure import normalize_text
@@ -38,18 +44,80 @@ class Question(BaseModel):
         "relation",
         "condition_exception",
         "insufficient_evidence",
+        "rare_term",
+        "synonym",
+        "acronym",
+        "definition",
+        "follow_up",
     ]
     query: str
     reference_answer: str
-    required_phrases: list[str] = Field(min_length=1)
+    required_phrases: list[str] = Field(default_factory=list)
     evidence: list[Reference]
     graph_path: list[str] = Field(default_factory=list)
+    family_id: str | None = None
+    split: Literal["dev", "test"] = "dev"
+    expected_abstention: bool = False
+    prior_user_turns: list[str] = Field(default_factory=list)
+    source_documents: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_answer_gold(self) -> Self:
+        if not self.expected_abstention and not self.required_phrases:
+            raise ValueError("An answerable case must specify required phrases.")
+        return self
+
+    @property
+    def annotated_documents(self) -> set[str]:
+        return {
+            *self.source_documents,
+            *(reference.document for reference in self.evidence),
+        }
+
+    @property
+    def primary_group(self) -> str | None:
+        if self.category in {"rare_term", "acronym"}:
+            return "identifiers"
+        if self.category in {
+            "synonym",
+            "multi_hop",
+            "insufficient_evidence",
+            "follow_up",
+        }:
+            return self.category
+        return None
 
 
 class Dataset(BaseModel):
     corpus: Literal["synthetic", "real"]
     documents: dict[str, list[str]] = Field(default_factory=dict)
     questions: list[Question] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_splits(self) -> Self:
+        splits = {}
+        question_ids = set()
+        for question in self.questions:
+            if question.id in question_ids:
+                raise ValueError(f"Duplicate question ID {question.id!r}.")
+            question_ids.add(question.id)
+            family = question.family_id or question.id
+            groups = [("family", family)] + [
+                ("source document", document)
+                for document in question.annotated_documents
+            ]
+            for kind, identifier in groups:
+                if (
+                    splits.setdefault((kind, identifier), question.split)
+                    != question.split
+                ):
+                    raise ValueError(
+                        f"Question {kind} {identifier!r} spans dev and test."
+                    )
+        return self
+
+
+type AnswerTransport = Literal["sync", "stream"]
 
 
 REGIMES = {
@@ -183,6 +251,17 @@ def retrieval_metrics(
     return relevant_hits / k, len(covered) / len(expected) if expected else None
 
 
+def reciprocal_rank(
+    chunks: list[list[Reference]], relevant: list[Reference]
+) -> float | None:
+    if not relevant:
+        return None
+    for rank, spans in enumerate(chunks, 1):
+        if any(_matches(span, reference) for span in spans for reference in relevant):
+            return 1 / rank
+    return 0.0
+
+
 def _chunks_to_references(chunks: list[dict]) -> list[list[Reference]]:
     return [
         [
@@ -214,6 +293,7 @@ def synthetic_pdf(pages: list[str]) -> bytes:
             NameObject("/Type"): NameObject("/Font"),
             NameObject("/Subtype"): NameObject("/Type1"),
             NameObject("/BaseFont"): NameObject("/Helvetica"),
+            NameObject("/Encoding"): NameObject("/WinAnsiEncoding"),
         }
     )
     for text in pages:
@@ -222,8 +302,14 @@ def synthetic_pdf(pages: list[str]) -> bytes:
             {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
         )
         stream = DecodedStreamObject()
-        escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-        stream.set_data(f"BT /F1 10 Tf 48 740 Td ({escaped}) Tj ET".encode("ascii"))
+        lines = [
+            line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            for line in wrap(
+                text, width=88, break_long_words=False, break_on_hyphens=False
+            )
+        ]
+        commands = " T* ".join(f"({line}) Tj" for line in lines)
+        stream.set_data(f"BT /F1 10 Tf 12 TL 48 740 Td {commands} ET".encode("cp1252"))
         page.replace_contents(stream)
     buffer = BytesIO()
     writer.write(buffer)
@@ -287,9 +373,9 @@ def _document_metrics(
     expected_version: str | None = None,
     require_graph: bool = False,
 ):
-    names = set(dataset.documents) | {
-        ref.document for q in dataset.questions for ref in q.evidence
-    }
+    names = set(dataset.documents).union(
+        *(q.annotated_documents for q in dataset.questions)
+    )
     docs = _get(
         client,
         f"/collections/{collection_id}/documents" if collection_id else "/documents",
@@ -303,7 +389,7 @@ def _document_metrics(
         path = f"/knowledge-graph/documents/{doc['id']}"
         status = _get(client, path, collection_id=collection_id)
         while (
-            status["status"] in ("indexing", "not_indexed", "stale")
+            status["status"] in ("queued", "indexing", "not_indexed", "stale")
             and monotonic() < deadline
         ):
             sleep(2)
@@ -331,57 +417,102 @@ def _document_metrics(
     return metrics
 
 
-def _answer(
-    client, question: Question, rates, *, collection_id: UUID | None = None
-) -> dict:
-    created = (
-        client.post("/conversations", params=_scope_params(collection_id))
-        .raise_for_status()
-        .json()
-    )
-    path = f"/conversations/{created['id']}"
-    started = perf_counter()
-    content, citations, done = [], [], None
-    completed_searches = {}
-    try:
-        with client.stream(
-            "POST",
-            f"{path}/messages/stream",
-            params=_scope_params(collection_id),
-            json={"query": question.query},
-        ) as response:
-            response.raise_for_status()
-            for line in response.iter_lines():
-                if not line.strip():
-                    continue
-                event = json.loads(line)
-                match event["type"]:
-                    case "content":
-                        content.append(event["delta"])
-                    case "citations":
-                        citations.extend(event["references"])
-                    case "tool_activity":
-                        step = event["step"]
-                        if step["name"] == "search_knowledge_base" and step[
-                            "status"
-                        ] in {"success", "error"}:
-                            completed_searches[step["call_id"]] = step
-                    case "done":
-                        done = event
-                    case "error":
-                        raise RuntimeError("The conversation stream returned an error.")
-        latency = (perf_counter() - started) * 1000
-    finally:
-        client.delete(path, params=_scope_params(collection_id)).raise_for_status()
+def _send_turn(client, path: str, query: str, scope: dict, transport: AnswerTransport):
+    if transport == "sync":
+        response = (
+            client.post(path, params=scope, data={"query": query})
+            .raise_for_status()
+            .json()
+        )
+        assistant = response["assistant_message"]
+        refs = [
+            ref
+            for spans in _chunks_to_references(assistant.get("resources", []))
+            for ref in spans
+        ]
+        return (
+            assistant["content"],
+            refs,
+            {
+                "verification_status": response.get("verification_status"),
+                "agent_type": assistant.get("agent_type"),
+                "token_usage": response.get("token_usage"),
+            },
+            assistant.get("tool_activity"),
+        )
+
+    content, citations, steps, done = [], [], [], None
+    with client.stream(
+        "POST", f"{path}/stream", params=scope, json={"query": query}
+    ) as response:
+        response.raise_for_status()
+        for line in response.iter_lines():
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            match event["type"]:
+                case "content":
+                    content.append(event["delta"])
+                case "citations":
+                    citations.extend(event["references"])
+                case "tool_activity":
+                    steps.append(event["step"])
+                case "done":
+                    done = event
+                case "error":
+                    raise RuntimeError("The conversation stream returned an error.")
     if done is None:
         raise RuntimeError("The conversation stream ended without a result.")
-
-    answer = "".join(content)
     refs = [
         Reference(document=c["filename"], page=c["page_number"], quote=c["text_quote"])
         for c in citations
     ]
-    recall, complete = answer_reference_metrics(refs, question.evidence)
+    return "".join(content), refs, done, steps
+
+
+def _answer(
+    client,
+    question: Question,
+    rates,
+    *,
+    collection_id: UUID | None = None,
+    transport: AnswerTransport = "stream",
+    runtime: AgentType | None = None,
+) -> dict:
+    scope = _scope_params(collection_id)
+    created = client.post("/conversations", params=scope).raise_for_status().json()
+    path = f"/conversations/{created['id']}"
+    try:
+        for query in question.prior_user_turns:
+            _, _, prior, _ = _send_turn(
+                client, f"{path}/messages", query, scope, transport
+            )
+            if runtime is not None and prior.get("agent_type") != runtime:
+                raise RuntimeError("The conversation used an unexpected runtime.")
+        started = perf_counter()
+        answer, refs, done, steps = _send_turn(
+            client, f"{path}/messages", question.query, scope, transport
+        )
+        latency = (perf_counter() - started) * 1000
+        if runtime is not None and done.get("agent_type") != runtime:
+            raise RuntimeError("The conversation used an unexpected runtime.")
+    finally:
+        client.delete(path, params=scope).raise_for_status()
+
+    refs = [
+        Reference(document=document, page=page, quote=quote)
+        for document, page, quote in dict.fromkeys(
+            (ref.document, ref.page, ref.quote) for ref in refs
+        )
+    ]
+    expected = [] if question.expected_abstention else question.evidence
+    recall, complete = answer_reference_metrics(refs, expected)
+    completed_searches = {
+        step["call_id"]: step
+        for step in steps or []
+        if step["name"] == "search_knowledge_base"
+        and step["status"] in {"success", "error"}
+    }
     traces = [
         step["result"].splitlines()[0]
         for step in completed_searches.values()
@@ -394,7 +525,7 @@ def _answer(
             if trace.startswith("Retrieval: ") and " → " in trace
         )
     )
-    usage = done.get("token_usage", {})
+    usage = done.get("token_usage")
     input_tokens, output_tokens = (
         (
             sum(model["input_tokens"] for model in usage.values()),
@@ -403,26 +534,40 @@ def _answer(
         if usage
         else (None, None)
     )
+    status = done.get("verification_status")
+    abstained = status == "insufficient_evidence" if status is not None else None
     return {
         "answer": answer,
+        "answer_transport": transport,
+        "answer_requested_agent_type": runtime,
         "answer_latency_ms": latency,
         "citation_accuracy": sum(
-            any(_matches(cite, ref) for ref in question.evidence) for cite in refs
+            any(_matches(cite, ref) for ref in expected) for cite in refs
         )
         / len(refs)
-        if refs and question.evidence
+        if refs and expected
         else None,
         "answer_citation_recall": recall,
         "answer_evidence_complete": complete,
         "answer_citations": [reference.model_dump() for reference in refs],
-        "answer_phrase_match": all(
-            _normalized(phrase) in _normalized(answer)
-            for phrase in question.required_phrases
+        "answer_phrase_match": (
+            all(
+                _normalized(phrase) in _normalized(answer)
+                for phrase in question.required_phrases
+            )
+            and bool(refs) == bool(expected)
         )
-        and (bool(refs) if question.evidence else not refs),
-        "verification_status": done.get("verification_status"),
+        if not question.expected_abstention
+        else None,
+        "verification_status": status,
+        "answer_abstained": abstained,
+        "answer_abstention_correct": (
+            abstained == question.expected_abstention if abstained is not None else None
+        ),
         "answer_retrieval_traces": traces,
-        "answer_search_tool_count": len(completed_searches),
+        "answer_search_tool_count": len(completed_searches)
+        if steps is not None
+        else None,
         "answer_effective_modes": effective_modes,
         "answer_agent_type": done.get("agent_type"),
         "answer_input_tokens": input_tokens,
@@ -445,6 +590,9 @@ def run(
     ontology_regime: str | None = None,
     expected_ontology_id: UUID | None = None,
     regimes: list[str] | None = None,
+    split: Literal["dev", "test"] | None = None,
+    answer_runtimes: list[AgentType] | None = None,
+    answer_transports: list[AnswerTransport] | None = None,
 ) -> Iterable[dict]:
     actual_regime, active_id = _collection_configuration(
         client, collection_id, ontology_regime, expected_ontology_id
@@ -467,20 +615,44 @@ def run(
                     "Selected regime does not match the active collection ontology; use separate runs after human approval."
                 )
             selected.append((mode, regime))
-    initial_mode = RetrievalMode(_get(client, "/agent-settings")["retrieval_mode"])
-    current_mode = initial_mode
+    initial = _get(client, "/agent-settings")
+    settings = {"retrieval_mode": initial["retrieval_mode"]}
+    if answer_runtimes:
+        settings["active_agent"] = initial["active_agent"]
+    previous = settings.copy()
+    variants = (
+        list(
+            product(
+                dict.fromkeys(answer_runtimes or [None]),
+                dict.fromkeys(answer_transports or ["stream"]),
+            )
+        )
+        if answers
+        else []
+    )
+
+    def update_settings(**changes) -> None:
+        changes = {
+            key: value for key, value in changes.items() if settings[key] != value
+        }
+        if changes:
+            settings.update(changes)
+            response = (
+                client.put("/agent-settings", json=changes).raise_for_status().json()
+            )
+            if any(response.get(key) != value for key, value in changes.items()):
+                raise RuntimeError("The benchmark settings did not take effect.")
+
     try:
         for mode, regime in selected:
             if collection_id and _collection_configuration(
                 client, collection_id, actual_regime, active_id
             ) != (actual_regime, active_id):
                 raise RuntimeError("Collection ontology changed during the benchmark.")
-            if mode != current_mode:
-                current_mode = mode
-                client.put(
-                    "/agent-settings", json={"retrieval_mode": mode}
-                ).raise_for_status()
+            update_settings(retrieval_mode=mode)
             for question in dataset.questions:
+                if split is not None and question.split != split:
+                    continue
                 if collection_id and _collection_configuration(
                     client, collection_id, actual_regime, active_id
                 ) != (actual_regime, active_id):
@@ -503,14 +675,23 @@ def run(
                         "The global retrieval mode changed during the benchmark."
                     )
                 chunks = retrieved["chunks"]
-                precision, recall = retrieval_metrics(
-                    _chunks_to_references(chunks), question.evidence, k
-                )
-                answer_metrics = (
-                    _answer(client, question, answer_rates, collection_id=collection_id)
-                    if answers
-                    else {}
-                )
+                hit_references = _chunks_to_references(chunks)
+                expected = [] if question.expected_abstention else question.evidence
+                precision, recall = retrieval_metrics(hit_references, expected, k)
+                evaluations = []
+                for runtime, transport in variants:
+                    if runtime is not None:
+                        update_settings(active_agent=runtime)
+                    evaluations.append(
+                        _answer(
+                            client,
+                            question,
+                            answer_rates,
+                            collection_id=collection_id,
+                            runtime=runtime,
+                            transport=transport,
+                        )
+                    )
                 if collection_id and _collection_configuration(
                     client, collection_id, actual_regime, active_id
                 ) != (actual_regime, active_id):
@@ -519,8 +700,15 @@ def run(
                     )
                 yield {
                     "question_id": question.id,
+                    "family_id": question.family_id or question.id,
+                    "split": question.split,
                     "category": question.category,
+                    "primary_group": question.primary_group,
+                    "source_documents": sorted(question.annotated_documents),
+                    "prior_user_turn_count": len(question.prior_user_turns),
+                    "expected_abstention": question.expected_abstention,
                     "mode": mode,
+                    "requested_mode": mode,
                     "regime": regime,
                     "ontology_regime": actual_regime,
                     "collection_id": str(collection_id) if collection_id else None,
@@ -530,19 +718,133 @@ def run(
                     "retrieval_metric_scope": "raw_retrieval",
                     "precision_at_k": precision,
                     "recall_at_k": recall,
+                    "reciprocal_rank": reciprocal_rank(hit_references[:k], expected),
                     "evidence_complete": recall == 1.0 if recall is not None else None,
                     "expected_graph_path": question.graph_path,
                     "retrieval_latency_ms": latency,
                     "evidence_count": len(chunks),
                     "server_latency_ms": retrieved["processing_time_ms"],
                     "retrieved_chunk_ids": [chunk["chunk_id"] for chunk in chunks],
-                    **answer_metrics,
+                    "answer_evaluations": evaluations,
+                    **(evaluations[0] if len(evaluations) == 1 else {}),
                 }
     finally:
-        if current_mode != initial_mode:
-            client.put(
-                "/agent-settings", json={"retrieval_mode": initial_mode}
-            ).raise_for_status()
+        update_settings(**previous)
+
+
+_RETRIEVAL_METRICS = {
+    "precision_at_k": "precision_at_k",
+    "recall_at_k": "recall_at_k",
+    "mrr": "reciprocal_rank",
+    "retrieval_latency_ms": "retrieval_latency_ms",
+    "server_latency_ms": "server_latency_ms",
+}
+_ANSWER_METRICS = {
+    "citation_recall": "answer_citation_recall",
+    "evidence_complete": "answer_evidence_complete",
+    "phrase_match": "answer_phrase_match",
+    "abstention_correct": "answer_abstention_correct",
+    "latency_ms": "answer_latency_ms",
+    "search_tool_count": "answer_search_tool_count",
+    "input_tokens": "answer_input_tokens",
+    "output_tokens": "answer_output_tokens",
+}
+
+
+def _metric_summary(rows: list[dict], fields: dict[str, str]) -> dict:
+    result = {"case_count": len(rows)}
+    for metric, field in fields.items():
+        values = [row[field] for row in rows if row.get(field) is not None]
+        result[metric] = {
+            "mean": mean(values) if values else None,
+            "observed": len(values),
+        }
+    return result
+
+
+def _group_summary(rows: list[dict], fields: dict[str, str]) -> dict:
+    summary = {"overall": _metric_summary(rows, fields)}
+    for field in (
+        "split",
+        "category",
+        "primary_group",
+        "family_id",
+        "expected_abstention",
+    ):
+        groups = defaultdict(list)
+        for row in rows:
+            if row.get(field) is not None:
+                groups[str(row[field])].append(row)
+        summary[f"by_{field}"] = {
+            group: _metric_summary(members, fields) for group, members in groups.items()
+        }
+    return summary
+
+
+def summarize(rows: list[dict]) -> dict:
+    by_regime = defaultdict(set)
+    for row in rows:
+        by_regime[row["regime"]].add(row["question_id"])
+    paired = set.intersection(*by_regime.values()) if by_regime else set()
+    result = {
+        "paired_question_ids": sorted(paired),
+        "by_regime": {},
+        "answers_by_regime": {},
+    }
+    for regime in by_regime:
+        matched = [
+            row
+            for row in rows
+            if row["regime"] == regime and row["question_id"] in paired
+        ]
+        result["by_regime"][regime] = _group_summary(matched, _RETRIEVAL_METRICS)
+        variants = defaultdict(list)
+        for row in matched:
+            for evaluation in row.get("answer_evaluations", []):
+                runtime = (
+                    evaluation["answer_requested_agent_type"]
+                    or evaluation["answer_agent_type"]
+                )
+                variant = f"{runtime or 'configured'}/{evaluation['answer_transport']}"
+                variants[variant].append({**row, **evaluation})
+        if variants:
+            result["answers_by_regime"][regime] = {
+                variant: _group_summary(cases, _ANSWER_METRICS)
+                for variant, cases in variants.items()
+            }
+    return result
+
+
+def _commit() -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=Path(__file__).resolve().parents[2],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return result.stdout.strip()
+
+
+def _named_model(value: str) -> tuple[str, str]:
+    role, separator, label = value.partition("=")
+    roles = {
+        "chat",
+        "embedding",
+        "reranker",
+        "ontology",
+        "extraction",
+        "grounding",
+        "planner",
+    }
+    if not separator or role not in roles or not label.strip():
+        raise argparse.ArgumentTypeError(
+            "Provide a known model role and a model label as ROLE=NAME."
+        )
+    return role, label.strip()
 
 
 def main() -> None:
@@ -562,6 +864,33 @@ def main() -> None:
         "--answers",
         action="store_true",
         help="Run the configured agent in fresh conversations.",
+    )
+    parser.add_argument(
+        "--answer-runtime",
+        type=AgentType,
+        choices=tuple(AgentType),
+        action="append",
+        help="Select a runtime for --answers. Repeat to compare runtimes.",
+    )
+    parser.add_argument(
+        "--answer-transport",
+        choices=("sync", "stream"),
+        action="append",
+        help="Select a transport for --answers. Repeat to compare transports. Default: stream.",
+    )
+    parser.add_argument(
+        "--split", choices=("dev", "test"), help="Evaluate only this fixture split."
+    )
+    parser.add_argument(
+        "--commit",
+        help="Source revision to record when Git cannot read the checkout.",
+    )
+    parser.add_argument(
+        "--model",
+        type=_named_model,
+        action="append",
+        metavar="ROLE=NAME",
+        help="Record the model used for a role as a credential-free label. Repeat for multiple roles.",
     )
     parser.add_argument("--upload-synthetic", action="store_true")
     parser.add_argument(
@@ -606,6 +935,8 @@ def main() -> None:
         "--answer-output-rate", type=float, help="Cost per million output tokens."
     )
     args = parser.parse_args()
+    if (args.answer_runtime or args.answer_transport) and not args.answers:
+        parser.error("--answer-runtime and --answer-transport require --answers.")
     if args.collection_id is None and (
         args.ontology_regime or args.expected_ontology_id or args.ontology_reference
     ):
@@ -618,6 +949,10 @@ def main() -> None:
         parser.error("Graph ontology regimes require --collection-id.")
     source = args.dataset.read_bytes()
     dataset = Dataset.model_validate_json(source)
+    if args.split and not any(
+        question.split == args.split for question in dataset.questions
+    ):
+        parser.error("The dataset has no questions in the selected split.")
     reference_source = (
         args.ontology_reference.read_bytes() if args.ontology_reference else None
     )
@@ -713,22 +1048,63 @@ def main() -> None:
                 ontology_regime=actual_regime,
                 expected_ontology_id=active_id,
                 regimes=args.regime,
+                split=args.split,
+                answer_runtimes=args.answer_runtime,
+                answer_transports=args.answer_transport,
             )
         )
+        if _get(client, "/agent-settings") != agent:
+            raise RuntimeError(
+                "The benchmark did not restore the original agent settings."
+            )
     args.output.mkdir(parents=True, exist_ok=True)
+    answer_rows = [
+        {
+            **{
+                key: row[key]
+                for key in (
+                    "question_id",
+                    "family_id",
+                    "split",
+                    "category",
+                    "primary_group",
+                    "regime",
+                    "requested_mode",
+                    "expected_abstention",
+                )
+            },
+            **evaluation,
+        }
+        for row in rows
+        for evaluation in row["answer_evaluations"]
+    ]
     report = {
         "configuration": {
             "label": args.label,
+            "commit": args.commit or _commit(),
             "corpus": dataset.corpus,
             "collection_id": str(args.collection_id) if args.collection_id else None,
             "ontology_regime": actual_regime,
             "active_ontology_id": active_id,
+            "ontology_version": stats.get("ontology_version"),
             "regimes": list(dict.fromkeys(row["regime"] for row in rows)),
             "ontology_reference_sha256": hashlib.sha256(reference_source).hexdigest()
             if reference_source
             else None,
             "top_k": args.top_k,
+            "split": args.split,
             "dataset_sha256": hashlib.sha256(source).hexdigest(),
+            "models": dict(args.model or []),
+            "local_seeds": {},  # Synthetic PDFs and benchmark metrics are deterministic.
+            "answer_runtimes": list(
+                dict.fromkeys(
+                    row["answer_requested_agent_type"] or row["answer_agent_type"]
+                    for row in answer_rows
+                )
+            ),
+            "answer_transports": list(
+                dict.fromkeys(row["answer_transport"] for row in answer_rows)
+            ),
             "agent": agent,
             "graph": stats,
             "index_rates_per_million": [args.index_input_rate, args.index_output_rate],
@@ -739,12 +1115,17 @@ def main() -> None:
         },
         "indexing": indexing,
         "results": rows,
+        "summary": summarize(rows),
         "ontology_quality": quality,
     }
     (args.output / "results.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    for name, records in (("retrieval", rows), ("indexing", indexing)):
+    for name, records in (
+        ("retrieval", rows),
+        ("indexing", indexing),
+        ("answers", answer_rows),
+    ):
         if records:
             with (args.output / f"{name}.csv").open(
                 "w", newline="", encoding="utf-8"

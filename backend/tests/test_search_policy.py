@@ -28,6 +28,48 @@ def test_first_search_uses_planned_query():
     assert prepare_search("proposed", "normal", context).variant.query == "primary"
 
 
+def test_experimental_search_uses_original_question_without_planner():
+    context, service = setup_policy(RetrievalMode.VECTOR)
+    context.single_query_plan = True
+    context.interpretation = None
+    context.original_question = "What does Article 6 require?"
+    context.routed_standalone_question = "A different topic"
+
+    retrieve_chunks("Conflicting tool query", "normal", context)
+
+    assert service.calls == [(RetrievalMode.VECTOR, context.original_question, ())]
+    assert (
+        context.evidence_question("Conflicting tool query") == context.original_question
+    )
+
+
+def test_experimental_retry_waits_for_grade_without_consuming_budget():
+    context, service = setup_policy(RetrievalMode.VECTOR, recovery="missing article")
+    context.single_query_plan = True
+    chunk = make_chunk("evidence")
+    service.results[(RetrievalMode.VECTOR, "primary")] = [chunk]
+    retrieve_chunks("x", "normal", context)
+
+    pending = prepare_search("x", "relaxed", context)
+    assert pending.stop_reason == "grading_required"
+    assert context.policy_stop_reason is None
+    assert context.search_count == 1
+
+    context.mark_graded([chunk])
+    context.record_coverage(covers_question=False, missing_aspects=[])
+    retrieve_chunks("x", "relaxed", context)
+    assert [call[1] for call in service.calls] == ["primary", "missing article"]
+
+
+def test_experimental_retry_rejects_depth_only_change():
+    context, service = setup_policy(RetrievalMode.VECTOR)
+    context.single_query_plan = True
+    retrieve_chunks("x", "normal", context)
+    retrieve_chunks("x", "relaxed", context)
+    assert [call[1] for call in service.calls] == ["primary"]
+    assert context.policy_stop_reason == "duplicate"
+
+
 def test_graph_depth_only_retry_stops_without_backend_call():
     context, service = setup_policy(RetrievalMode.GRAPH, seeds={"primary": ("a",)})
     retrieve_chunks("anything", "normal", context)

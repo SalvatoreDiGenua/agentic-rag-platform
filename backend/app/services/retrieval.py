@@ -1,7 +1,9 @@
+from __future__ import annotations
+
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -18,9 +20,14 @@ from ..repositories.document.repository import DocumentRepository
 from ..services.embedding import EmbeddingService
 from .reranker import RerankerService
 
+if TYPE_CHECKING:
+    from ..knowledge_graph.graph_retrieval import GraphPath
+
 # Con il reranker si recuperano più candidati del necessario e poi si tengono
 # i migliori `top_k` secondo il cross-encoder.
 RERANK_CANDIDATE_FACTOR = 2
+
+type RankedChannel = Literal["vector", "graph", "lexical"]
 
 
 class RetrievalOptions(BaseModel):
@@ -36,16 +43,31 @@ class RetrievalOutcome:
     graph_status: str | None = None
     channels: dict[UUID, list[RetrievalChannel]] = field(default_factory=dict)
     matched_entity_ids: tuple[str, ...] = ()
+    experimental_channels: dict[UUID, list[RankedChannel]] = field(default_factory=dict)
+    graph_paths: tuple[GraphPath, ...] = ()
+
+    @property
+    def evidence_mode(self) -> str:
+        if not self.chunks:
+            return "no_evidence"
+        channels = {
+            channel
+            for ranking in (self.experimental_channels or self.channels).values()
+            for channel in ranking
+        }
+        return (
+            "hybrid"
+            if len(channels) > 1
+            else next(iter(channels), self.effective_mode.value)
+        )
 
 
-def _fuse(vector: DocumentRetrievedChunks, graph: DocumentRetrievedChunks, top_k: int):
+def _fuse(
+    rankings: Sequence[tuple[RankedChannel, DocumentRetrievedChunks]], top_k: int
+) -> tuple[DocumentRetrievedChunks, dict[UUID, list[RankedChannel]]]:
     scores: dict[UUID, float] = {}
     chunks: dict[UUID, DocumentRetrievedChunk] = {}
-    channels: dict[UUID, list[RetrievalChannel]] = {}
-    rankings: tuple[tuple[RetrievalChannel, DocumentRetrievedChunks], ...] = (
-        ("vector", vector),
-        ("graph", graph),
-    )
+    channels: dict[UUID, list[RankedChannel]] = {}
     for channel, ranking in rankings:
         unique = {}
         for chunk in ranking:
@@ -57,13 +79,12 @@ def _fuse(vector: DocumentRetrievedChunks, graph: DocumentRetrievedChunks, top_k
     best = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], str(chunk_id)))[
         :top_k
     ]
-    return RetrievalOutcome(
+    return (
         [
             chunks[chunk_id].model_copy(update={"score": scores[chunk_id]})
             for chunk_id in best
         ],
-        RetrievalMode.HYBRID,
-        channels={chunk_id: channels[chunk_id] for chunk_id in best},
+        {chunk_id: channels[chunk_id] for chunk_id in best},
     )
 
 
@@ -94,59 +115,137 @@ class RetrievalService:
         rerank: bool = False,
         entity_ids: Sequence[str] = (),
         intent: Literal["search", "definition"] = "search",
+        lexical: bool = False,
+        rerank_after_fusion: bool = False,
+        candidate_k: int | None = None,
     ) -> RetrievalOutcome:
         options = RetrievalOptions(
             top_k=top_k, score_threshold=score_threshold, rerank=rerank
         )
+        is_hybrid = mode == RetrievalMode.HYBRID
+        experimental = is_hybrid and (
+            lexical or rerank_after_fusion or candidate_k is not None
+        )
+        if (
+            experimental
+            and candidate_k is not None
+            and not (
+                options.top_k <= candidate_k <= RERANK_CANDIDATE_FACTOR * options.top_k
+            )
+        ):
+            raise ValueError(
+                "Internal candidate limit must be between top_k and twice top_k."
+            )
+        collection_k = (
+            (candidate_k or options.top_k * RERANK_CANDIDATE_FACTOR)
+            if experimental
+            else options.top_k
+        )
         graph: DocumentRetrievedChunks = []
         status = None
         matched: tuple[str, ...] = ()
+        paths: tuple[GraphPath, ...] = ()
         if mode != RetrievalMode.VECTOR:
             retrieval = self.graph_retrieval
             if retrieval is None:
                 status = "graph_unavailable"
             elif callable(getattr(type(retrieval), "retrieve_detailed", None)):
+                leaf_options = (
+                    {"preserve_leaves": True}
+                    if experimental and isinstance(retrieval, GraphRetrieval)
+                    else {}
+                )
                 detailed = retrieval.retrieve_detailed(
-                    query, options.top_k, entity_ids=entity_ids, intent=intent
+                    query,
+                    collection_k,
+                    entity_ids=entity_ids,
+                    intent=intent,
+                    **leaf_options,
                 )
                 graph, status, matched = (
                     detailed.chunks,
                     detailed.status,
                     detailed.matched_entity_ids,
                 )
+                paths = getattr(detailed, "paths", ())
             elif callable(getattr(retrieval, "retrieve", None)):
-                graph, status = retrieval.retrieve(query, options.top_k)
+                graph, status = retrieval.retrieve(query, collection_k)
             else:
                 status = "graph_unavailable"
-        if mode == RetrievalMode.GRAPH:
-            return RetrievalOutcome(
-                graph,
-                mode,
-                status,
-                {chunk.chunk_id: ["graph"] for chunk in graph},
-                matched,
+        vector: DocumentRetrievedChunks = []
+        lexical_chunks: DocumentRetrievedChunks = []
+        if experimental:
+            vector = self._vector_candidates(
+                query, collection_k, options.score_threshold
             )
-        vector = self.retrieve(
-            query, options.top_k, options.score_threshold, options.rerank
-        )
-        if mode == RetrievalMode.HYBRID and graph and vector:
-            outcome = _fuse(vector, graph, options.top_k)
-            outcome.matched_entity_ids = matched
-            return outcome
-        if mode == RetrievalMode.HYBRID and graph:
-            return RetrievalOutcome(
-                graph,
-                RetrievalMode.GRAPH,
-                "no_vector_evidence",
-                {chunk.chunk_id: ["graph"] for chunk in graph},
-                matched,
+            if options.rerank and not rerank_after_fusion and vector:
+                reranker = self.get_reranker()
+                if reranker is not None:
+                    vector = reranker.rerank(query, vector, top_n=collection_k)
+            if lexical:
+                lexical_chunks = self.document_repository.search_lexical(
+                    query, top_k=collection_k
+                )
+        elif mode != RetrievalMode.GRAPH:
+            vector = self.retrieve(
+                query, options.top_k, options.score_threshold, options.rerank
             )
+
+        rankings: list[tuple[RankedChannel, DocumentRetrievedChunks]] = [
+            ("vector", vector),
+            ("graph", graph),
+            ("lexical", lexical_chunks),
+        ]
+        if graph and vector and not experimental:
+            status = None
+        elif is_hybrid and graph and not vector and not experimental:
+            status = "no_vector_evidence"
+
+        if lexical_chunks or (graph and vector):
+            effective_mode = RetrievalMode.HYBRID
+        elif graph or mode == RetrievalMode.GRAPH:
+            effective_mode = RetrievalMode.GRAPH
+        else:
+            effective_mode = RetrievalMode.VECTOR
+
+        if experimental or (graph and vector):
+            chunks, ranked_channels = _fuse(rankings, collection_k)
+        else:
+            channel, chunks = ("graph", graph) if graph else ("vector", vector)
+            ranked_channels = {chunk.chunk_id: [channel] for chunk in chunks}
+
+        if experimental and rerank_after_fusion and options.rerank and chunks:
+            reranker = self.get_reranker()
+            if reranker is not None:
+                chunks = reranker.rerank(query, chunks, top_n=options.top_k)
+        chunks = chunks[: options.top_k]
+        selected_ids = {chunk.chunk_id for chunk in chunks}
+        public_channels: dict[UUID, list[RetrievalChannel]] = {}
+        for chunk in chunks:
+            public = [
+                channel
+                for channel in ranked_channels[chunk.chunk_id]
+                if channel != "lexical"
+            ]
+            if public:
+                public_channels[chunk.chunk_id] = public
+
         return RetrievalOutcome(
-            vector,
-            RetrievalMode.VECTOR,
-            status,
-            {chunk.chunk_id: ["vector"] for chunk in vector},
-            matched,
+            chunks=chunks,
+            effective_mode=effective_mode,
+            graph_status=status,
+            channels=public_channels,
+            matched_entity_ids=matched,
+            experimental_channels={
+                chunk.chunk_id: ranked_channels[chunk.chunk_id] for chunk in chunks
+            }
+            if experimental
+            else {},
+            graph_paths=tuple(
+                restricted
+                for path in paths
+                if (restricted := path.restrict(selected_ids)) is not None
+            ),
         )
 
     def graph_candidates(self, query: str):
@@ -179,26 +278,30 @@ class RetrievalService:
             top_k=top_k, score_threshold=score_threshold, rerank=rerank
         )
         reranker = self.get_reranker() if options.rerank else None
-        embedding = self.get_embedding()
-        if embedding is None:
-            raise RuntimeError("Vector retrieval requires an embedding service.")
-
         # Il reranker valuta più candidati, ma restituisce solo i migliori top_k.
         candidates_k = options.top_k * (
             RERANK_CANDIDATE_FACTOR if reranker is not None else 1
         )
-        chunks = self.document_repository.search(
-            embedding=embedding.embed(query),
-            top_k=candidates_k,
-            score_threshold=options.score_threshold,
-        )
+        chunks = self._vector_candidates(query, candidates_k, options.score_threshold)
 
         if reranker is None:
             return chunks
         return reranker.rerank(query, chunks, top_n=options.top_k)
 
+    def _vector_candidates(
+        self, query: str, top_k: int, score_threshold: float
+    ) -> DocumentRetrievedChunks:
+        embedding = self.get_embedding()
+        if embedding is None:
+            raise RuntimeError("Vector retrieval requires an embedding service.")
+        return self.document_repository.search(
+            embedding=embedding.embed(query),
+            top_k=top_k,
+            score_threshold=score_threshold,
+        )
+
     def expand_parent_context(
-        self, chunks: DocumentRetrievedChunks
+        self, chunks: DocumentRetrievedChunks, *, preserve_leaves: bool = False
     ) -> DocumentRetrievedChunks:
         ranked = {chunk.chunk_id: chunk for chunk in chunks}
         parent_hits = Counter(
@@ -214,6 +317,8 @@ class RetrievalService:
         parent = self.document_repository.get_parent_chunks([parent_id]).get(parent_id)
         if parent is None:
             return chunks
+        if preserve_leaves:
+            return [*chunks, parent] if parent.chunk_id not in ranked else chunks
 
         first_hit = next(
             i for i, chunk in enumerate(chunks) if chunk.parent_id == parent_id

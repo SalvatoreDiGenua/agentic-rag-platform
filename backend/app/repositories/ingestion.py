@@ -438,7 +438,9 @@ class IngestionRepository:
             if row is None or (stop_event is not None and stop_event.is_set()):
                 return False
             PostgresDocumentRepository(
-                session, auto_graph_index=self._setting("graph_auto_index", False)
+                session,
+                auto_graph_index=self._setting("graph_auto_index", False),
+                embedding_model=self._setting("embedding_model", None),
             ).insert(document, pages, chunks, commit=False)
             # The row lock fences cancellation; recheck time/stop before commit.
             if row.lease_until <= self.clock() or (

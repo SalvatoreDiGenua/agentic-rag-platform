@@ -32,6 +32,7 @@ from ..dependencies.database import get_engine
 from ..dependencies.open_ai_model import build_open_ai_model
 from ..models.document import DocumentChunk, DocumentPage
 from ..models.ontology import OntologySchema
+from ..repositories.collection import DIVERSE_SAMPLE_POLICY
 from .checkpoints import (
     EXTRACTION_FORMAT,
     MAX_DOCUMENT_FAILURES,
@@ -43,7 +44,7 @@ from .checkpoints import (
     check_stop,
 )
 from .domain_ontology import DomainVocabulary
-from .extraction import KnowledgeExtractor
+from .extraction import ExtractionCounts, KnowledgeExtractor
 from .rdf import ONTOLOGY_VERSION
 from .repository import GraphRepository
 
@@ -67,6 +68,7 @@ class IndexScope:
     collection_id: UUID | None
     ontology_version: str
     vocabulary: DomainVocabulary | None = None
+    expand_acronym_connectors: bool = False
 
 
 def _resolve_scope(session: Session, document_id: UUID) -> IndexScope:
@@ -93,6 +95,7 @@ def _resolve_scope(session: Session, document_id: UUID) -> IndexScope:
         DomainVocabulary(
             OntologySchema.model_validate(ontology.schema_json), collection.id
         ),
+        ontology.generation_metadata.get("sample_policy") == DIVERSE_SAMPLE_POLICY,
     )
 
 
@@ -132,6 +135,7 @@ def index_document(
 ) -> Graph:
     started = perf_counter()
     extractor.token_usage = None
+    extractor.counts = ExtractionCounts()
     attempt_id = uuid4()
     model = GraphIndexAttemptModel
     values = {
@@ -159,6 +163,8 @@ def index_document(
             raise StaleGraphIndex("Graph indexing scope changed before execution.")
         check_job(session, job_fence, scope.collection_id, stop_event, lock=True)
         run_extractor = extractor.for_collection(scope.collection_id, scope.vocabulary)
+        if scope.expand_acronym_connectors:
+            run_extractor.expand_acronym_connectors = True
         work = session.get(GraphWork, document_id)
         if (
             work is None
@@ -254,7 +260,6 @@ def index_document(
 
     def finish(graph: Graph | None, *, continuation=False) -> bool:
         input_tokens, output_tokens = run_extractor.token_usage or (None, None)
-        extractor.token_usage = run_extractor.token_usage
         with Session(engine) as session, session.begin():
             current = _scope_is_current(session, document_id, scope)
             if not current:
@@ -305,6 +310,9 @@ def index_document(
         )
         finish(None)
         raise
+    finally:
+        extractor.token_usage = run_extractor.token_usage
+        extractor.counts = run_extractor.counts
     if not finish(graph):
         raise StaleGraphIndex("Graph indexing attempt is stale.")
     return graph

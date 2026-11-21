@@ -62,6 +62,28 @@ def test_start_turn_binds_original_conversation_and_last_four_prior_messages():
     assert [message.text for message in context.prior_messages] == ["2", "3", "4", "5"]
 
 
+def test_start_turn_excludes_a_concurrent_question_after_its_own_message():
+    conversation_id = uuid4()
+
+    class InterleavedRepository(FakeConversationRepository):
+        def get_messages(self, conversation_id):
+            return [
+                *super().get_messages(conversation_id),
+                _message("user", "Una seconda richiesta", conversation_id),
+            ]
+
+    history = [_message("user", "Contesto", conversation_id)]
+    context = make_context()
+    service = ConversationService(
+        InterleavedRepository(history), AgentRuntime(FakeAgent([]), context)
+    )
+
+    saved, messages = service._start_turn(conversation_id, "La domanda di questo turno")
+
+    assert [message.text for message in messages] == ["Contesto", saved.content]
+    assert [message.text for message in context.prior_messages] == ["Contesto"]
+
+
 def test_ambiguous_search_persists_clarification_without_insufficiency():
     context = make_context()
     context.search_attempted = True

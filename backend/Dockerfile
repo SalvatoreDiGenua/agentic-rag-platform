@@ -7,11 +7,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HOME=/home/appuser \
     HF_HOME=/home/appuser/.cache/huggingface
 
-# libgomp is required by ONNX Runtime / FastEmbed on slim Linux images.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 
 COPY requirements.txt ./

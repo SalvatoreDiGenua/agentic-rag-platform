@@ -4,6 +4,7 @@ from uuid import UUID
 
 from langchain_core.messages import BaseMessage
 
+from ..knowledge_graph.graph_retrieval import GraphPath
 from ..models.conversation import VerificationStatus
 from ..models.document import (
     DocumentPageDetails,
@@ -58,6 +59,10 @@ class KnowledgeBaseContext:
     search_requests: set[tuple[str, str]] = field(default_factory=set)
     search_lock: Lock = field(default_factory=Lock, repr=False, compare=False)
     model_calls: int = 0
+    routing_calls: int = 0
+    routing_duration_ms: float = 0.0
+    grading_calls: int = 0
+    grading_duration_ms: float = 0.0
     max_searches: int = 2
     # Per-request budgeting and recovery; never shared between conversations.
     grounding_checks: int = 0
@@ -77,6 +82,11 @@ class KnowledgeBaseContext:
     retrieval_mode: RetrievalMode = RetrievalMode.VECTOR
     collection_id: UUID | None = None
     query_understanding_enabled: bool = False
+    single_query_plan: bool = False
+    retrieval_lexical: bool = False
+    retrieval_rerank_after_fusion: bool = False
+    graph_paths: list[GraphPath] = field(default_factory=list)
+    supplemental_parents: dict[UUID, str] = field(default_factory=dict)
     planner: QueryUnderstandingService | None = None
     interpretation: QueryInterpretation | None = None
     original_question: str = ""
@@ -96,11 +106,31 @@ class KnowledgeBaseContext:
         original = self.original_question or supplied_question
         if self.planner_status == "success" and self.interpretation:
             substantive = self.interpretation.standalone_question
+        elif self.single_query_plan:
+            substantive = original
         else:
             substantive = (
                 self.routed_standalone_question or supplied_question or original
             )
         return format_evidence_question(original, substantive)
+
+    def supplemental_context(self, chunks: DocumentRetrievedChunks) -> str:
+        parent_ids = dict.fromkeys(chunk.parent_id for chunk in chunks)
+        remaining = 4000
+        texts = []
+        for parent_id in parent_ids:
+            if parent_id is None:
+                continue
+            text = self.supplemental_parents.get(parent_id)
+            if text and len(text) <= remaining:
+                texts.append(text)
+                remaining -= len(text) + 2
+        if not texts:
+            return ""
+        return (
+            "\n\nContesto aggiuntivo per orientarti. Fonda le affermazioni "
+            "sui passaggi citabili.\n" + "\n\n".join(texts)
+        )
 
     @property
     def has_verified_answer(self) -> bool:

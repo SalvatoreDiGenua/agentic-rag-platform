@@ -5,7 +5,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from itertools import batched
 from threading import Event
 from time import monotonic
@@ -42,6 +42,19 @@ type Name = Annotated[
 type Quote = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
 ]
+type ChunkSource = tuple[UUID, list[DocumentSourceSpan]]
+
+_ACRONYM_CONNECTORS = frozenset(
+    {"a", "an", "and", "of", "the", "di", "del", "della", "dei", "degli", "delle", "e"}
+)
+
+
+@dataclass
+class ExtractionCounts:
+    model_calls: int = 0
+    missing_quote: int = 0
+    unresolved_entity: int = 0
+    incompatible_relation: int = 0
 
 
 class ExtractedEntity(BaseModel):
@@ -147,7 +160,10 @@ def _mentions(quote: str, name: str) -> bool:
 
 
 def _resolve_acronyms(
-    entities: dict[str, Entity], evidence: dict[str, list[Evidence]]
+    entities: dict[str, Entity],
+    evidence: dict[str, list[Evidence]],
+    *,
+    expand_connectors: bool = False,
 ) -> dict[str, Entity]:
     resolved = entities.copy()
     for local_id, short in entities.items():
@@ -156,15 +172,25 @@ def _resolve_acronyms(
         candidates = {}
         for long in entities.values():
             words = re.findall(r"\w+", long.name)
-            if (
-                long.kind != short.kind
-                or len(words) < 2
-                or "".join(word[0] for word in words).upper() != short.name
-            ):
+            if long.kind != short.kind or len(words) < 2:
                 continue
-            declaration = normalize_name(f"{long.name} ({short.name})")
+            all_initials = "".join(word[0] for word in words).upper()
+            main_initials = all_initials
+            if expand_connectors:
+                main_initials = "".join(
+                    word[0]
+                    for word in words
+                    if word.casefold() not in _ACRONYM_CONNECTORS
+                ).upper()
+            if short.name not in (all_initials, main_initials):
+                continue
+            declaration = f"{long.name} ({short.name})"
             if any(
-                declaration in normalize_name(source.span.text)
+                (
+                    _mentions(source.span.text, declaration)
+                    if expand_connectors
+                    else normalize_name(declaration) in normalize_name(source.span.text)
+                )
                 for source in evidence[local_id]
             ):
                 candidates[long.uri] = long
@@ -188,6 +214,8 @@ class KnowledgeExtractor:
         slice_seconds: float = 120,
         stop_event: Event | None = None,
         check_current: Callable[[], None] | None = None,
+        reuse_identical_inputs: bool = False,
+        expand_acronym_connectors: bool = False,
     ):
         self.extractor = extractor
         self.max_concurrency = max_concurrency
@@ -200,19 +228,27 @@ class KnowledgeExtractor:
         self.slice_seconds = slice_seconds
         self.stop_event = stop_event
         self.check_current = check_current
+        self.reuse_identical_inputs = reuse_identical_inputs
+        self.expand_acronym_connectors = expand_acronym_connectors
         self.schema = _extraction_schema(vocabulary)
         self.model: BaseChatModel | None = None
         self.token_usage: tuple[int, int] | None = None
+        self.counts = ExtractionCounts()
 
     @classmethod
     def from_model(
-        cls, model: BaseChatModel, *, max_concurrency: int = 1
+        cls,
+        model: BaseChatModel,
+        *,
+        max_concurrency: int = 1,
+        reuse_identical_inputs: bool = False,
     ) -> "KnowledgeExtractor":
         instance = cls(
             model.with_structured_output(
                 ChunkExtraction, method="function_calling", include_raw=True
             ),
             max_concurrency=max_concurrency,
+            reuse_identical_inputs=reuse_identical_inputs,
         )
         instance.model = model
         return instance
@@ -229,6 +265,8 @@ class KnowledgeExtractor:
             vocabulary=vocabulary,
             collection_id=collection_id,
             slice_seconds=self.slice_seconds,
+            reuse_identical_inputs=self.reuse_identical_inputs,
+            expand_acronym_connectors=self.expand_acronym_connectors,
         )
         if self.model is not None:
             # Dynamic Pydantic classes must share identity across parsing and validation.
@@ -269,23 +307,27 @@ class KnowledgeExtractor:
         )
         deadline = monotonic() + self.slice_seconds
         with ThreadPoolExecutor(max_workers=self.max_concurrency) as executor:
-            pending = []
+            pending: list[ChunkSource] = []
             for chunk_id, spans in jobs:
                 if chunk_id in self.checkpoints:
                     check_stop(self.stop_event)
                     yield chunk_id, spans, self.checkpoints[chunk_id]
                 else:
                     pending.append((chunk_id, spans))
-            for batch in batched(pending, self.max_concurrency):
+            groups = self._pending_groups(pending)
+            for batch in batched(groups, self.max_concurrency):
                 self._check_current()
                 if monotonic() >= deadline:
                     raise GraphContinuation(
                         "Graph slice completed; more chunks remain."
                     )
-                responses = [executor.submit(self._invoke, spans) for _, spans in batch]
+                responses = [
+                    executor.submit(self._invoke, group[0][1]) for group in batch
+                ]
+                self.counts.model_calls += len(responses)
                 failure = None
                 # Preserve successful peers even if another already dispatched call fails.
-                for (chunk_id, spans), response in zip(batch, responses, strict=True):
+                for group, response in zip(batch, responses, strict=True):
                     try:
                         result = response.result()
                         usage = None
@@ -304,19 +346,33 @@ class KnowledgeExtractor:
                     except Exception as error:  # noqa: BLE001 - preserve successful already-paid peers
                         failure = failure or error
                         continue
-                    self._check_current()
-                    if self.on_validated is not None:
-                        token_pair = (
-                            (usage["input_tokens"], usage["output_tokens"])
-                            if usage
-                            else None
-                        )
-                        self.on_validated(
-                            chunk_id, result.model_dump(mode="json"), token_pair
-                        )
-                    yield chunk_id, spans, result
+                    token_pair = (
+                        (usage["input_tokens"], usage["output_tokens"])
+                        if usage
+                        else None
+                    )
+                    for chunk_id, spans in group:
+                        self._check_current()
+                        if self.on_validated is not None:
+                            self.on_validated(
+                                chunk_id, result.model_dump(mode="json"), token_pair
+                            )
+                        yield chunk_id, spans, result
+                        token_pair = None
                 if failure is not None:
                     raise failure
+
+    def _pending_groups(
+        self, pending: list[ChunkSource]
+    ) -> Iterator[list[ChunkSource]]:
+        if not self.reuse_identical_inputs:
+            yield from ([source] for source in pending)
+            return
+        groups: dict[tuple[str, ...], list[ChunkSource]] = {}
+        for source in pending:
+            key = tuple(span.text for span in source[1])
+            groups.setdefault(key, []).append(source)
+        yield from groups.values()
 
     def extract(
         self, document_id: UUID, pages: list[DocumentPage], chunks: list[DocumentChunk]
@@ -327,6 +383,7 @@ class KnowledgeExtractor:
         mentions: list[tuple[Entity, Evidence]] = []
         statements: list[tuple[Fact, Evidence]] = []
         self.token_usage = None
+        self.counts = ExtractionCounts()
         for chunk_id, spans, result in self._responses(chunks, page_by_id):
             extracted = self.schema.model_validate(result)
             check_stop(self.stop_event)
@@ -377,7 +434,11 @@ class KnowledgeExtractor:
                     )
                     entities[item.id] = entity
                     entity_sources[item.id] = sources
-            entities = _resolve_acronyms(entities, entity_sources)
+            entities = _resolve_acronyms(
+                entities,
+                entity_sources,
+                expand_connectors=self.expand_acronym_connectors,
+            )
             for local_id, entity in entities.items():
                 mentions.extend((entity, source) for source in entity_sources[local_id])
             for relation in extracted.relations:
@@ -386,12 +447,14 @@ class KnowledgeExtractor:
                     entities.get(relation.object),
                 )
                 if subject is None or object_ is None or subject.uri == object_.uri:
+                    self.counts.unresolved_entity += 1
                     continue
                 if (
                     not self.vocabulary
                     and relation.predicate == Predicate.HAS_CONCEPT
                     and object_.kind != "Concept"
                 ):
+                    self.counts.incompatible_relation += 1
                     continue
                 if self.vocabulary:
                     try:
@@ -399,6 +462,7 @@ class KnowledgeExtractor:
                             subject.kind, str(relation.predicate), object_.kind
                         )
                     except ValueError:
+                        self.counts.incompatible_relation += 1
                         continue
                 if not all(
                     any(
@@ -407,9 +471,13 @@ class KnowledgeExtractor:
                     )
                     for entity in (subject, object_)
                 ):
+                    self.counts.missing_quote += 1
+                    continue
+                sources = _evidence(document_id, chunk_id, spans, relation.quote)
+                if not sources:
+                    self.counts.missing_quote += 1
                     continue
                 fact = Fact(subject, relation.predicate, object_)
-                sources = _evidence(document_id, chunk_id, spans, relation.quote)
                 statements.extend((fact, source) for source in sources)
         return build_document_graph(
             document_id, statements, mentions=mentions, vocabulary=self.vocabulary

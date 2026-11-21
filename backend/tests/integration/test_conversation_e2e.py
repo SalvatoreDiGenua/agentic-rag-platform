@@ -165,6 +165,7 @@ def client(monkeypatch):
 
 
 def _seed_document():
+    from app.dependencies.config import get_settings
     from app.dependencies.database import get_engine
     from app.models.document import (
         Document,
@@ -176,7 +177,9 @@ def _seed_document():
 
     embedder = FakeEmbeddingService()
     with Session(get_engine()) as session:
-        repo = PostgresDocumentRepository(session)
+        repo = PostgresDocumentRepository(
+            session, embedding_model=get_settings().embedding_model
+        )
         document = Document(name="contratto.pdf", content=b"%PDF", uploaded_at=None)
         texts = [
             "Il preavviso è di trenta giorni.",

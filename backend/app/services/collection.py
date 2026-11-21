@@ -11,7 +11,11 @@ from ..database.collection import (
 from ..knowledge_graph.domain_ontology import compile_ontology
 from ..models.collection import CollectionCreate, CollectionUpdate
 from ..models.ontology import OntologyProposal, OntologySchema
-from ..repositories.collection import CollectionRepository
+from ..repositories.collection import (
+    BASE_SAMPLE_POLICY,
+    DIVERSE_SAMPLE_POLICY,
+    CollectionRepository,
+)
 
 
 class CollectionService:
@@ -133,7 +137,12 @@ class CollectionService:
         row = self.repository.ontology(collection_id, ontology_id)
         if row.status != "draft":
             raise ValueError("Only draft ontologies can be edited.")
-        self.repository.validate_evidence(collection_id, schema)
+        self.repository.validate_evidence(
+            collection_id,
+            schema,
+            required=row.generation_metadata.get("sample_policy")
+            == DIVERSE_SAMPLE_POLICY,
+        )
         row.schema_json = schema.model_dump(mode="json")
         row.turtle = compile_ontology(schema, collection_id)
         self.session.commit()
@@ -145,7 +154,12 @@ class CollectionService:
         if row.status != "draft":
             raise ValueError("Only draft ontologies can be approved.")
         schema = OntologySchema.model_validate(row.schema_json)
-        self.repository.validate_evidence(collection_id, schema)
+        self.repository.validate_evidence(
+            collection_id,
+            schema,
+            required=row.generation_metadata.get("sample_policy")
+            == DIVERSE_SAMPLE_POLICY,
+        )
         row.turtle = compile_ontology(schema, collection_id)
         self.session.execute(
             update(CollectionOntologyModel)
@@ -189,10 +203,22 @@ class CollectionService:
         return self.repository.response(collection)
 
     def store_proposal(
-        self, collection_id: UUID, schema: OntologySchema
+        self,
+        collection_id: UUID,
+        schema: OntologySchema,
+        *,
+        sample_metadata: dict[str, int | str] | None = None,
     ) -> CollectionOntologyModel:
         self.repository.get(collection_id, lock=True)
-        self.repository.validate_evidence(collection_id, schema)
+        generation_metadata = {
+            "source": "structured_model",
+            "sample_policy": BASE_SAMPLE_POLICY,
+        } | (sample_metadata or {})
+        self.repository.validate_evidence(
+            collection_id,
+            schema,
+            required=generation_metadata["sample_policy"] == DIVERSE_SAMPLE_POLICY,
+        )
         version = (
             self.session.scalar(
                 select(func.max(CollectionOntologyModel.version)).where(
@@ -206,10 +232,7 @@ class CollectionService:
             version=version,
             schema_json=schema.model_dump(mode="json"),
             turtle=compile_ontology(schema, collection_id),
-            generation_metadata={
-                "source": "structured_model",
-                "sample_policy": "even_20_documents_first_middle_last_pages_fair_36000_chars",
-            },
+            generation_metadata=generation_metadata,
         )
         self.session.add(row)
         return row

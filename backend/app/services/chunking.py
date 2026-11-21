@@ -1,6 +1,6 @@
 from collections import Counter
 from collections.abc import Callable, Sequence
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from itertools import pairwise
 from math import isfinite
 from uuid import UUID
@@ -30,7 +30,7 @@ def _token_budget(tokenizer: Tokenizer) -> tuple[Callable[[str], list[int]], int
             truncation["max_length"] - tokenizer.num_special_tokens_to_add(False),
         )
     # Measure full text, including parents longer than the embedding window,
-    # without changing the tokenizer shared by embedding requests.
+    # without mutating the shared chunking tokenizer.
     counter = Tokenizer.from_str(tokenizer.to_str())
     counter.no_truncation()
     counter.no_padding()
@@ -49,14 +49,6 @@ def _split_sentences(text: str) -> list[str]:
 
 class ChunkingService:
     @classmethod
-    def from_embedding(cls, embedding_service: EmbeddingService) -> "ChunkingService":
-        model = getattr(embedding_service, "embedding_model", None)
-        tokenizer = getattr(getattr(model, "model", None), "tokenizer", None)
-        if tokenizer is None:
-            return cls(embedding_service)
-        return cls.from_tokenizer(tokenizer, embedding_service)
-
-    @classmethod
     def from_tokenizer(
         cls, tokenizer: Tokenizer, embedding_service=None
     ) -> "ChunkingService":
@@ -65,13 +57,23 @@ class ChunkingService:
 
     def __init__(
         self,
-        embedding_service: EmbeddingService,
+        embedding_service: EmbeddingService | None,
         *,
         tokenizer: Callable[[str], Sequence[int | str]] | None = None,
         child_token_limit: int = DEFAULT_CHILD_TOKENS,
+        tokenizer_factory: Callable[[], Tokenizer] | None = None,
     ):
         self.embedding_service = embedding_service
-        self.parser = HierarchicalNodeParser.from_defaults(
+        self._tokenizer = tokenizer
+        self._child_token_limit = child_token_limit
+        self._tokenizer_factory = tokenizer_factory
+
+    @cached_property
+    def parser(self) -> HierarchicalNodeParser:
+        tokenizer, child_token_limit = self._tokenizer, self._child_token_limit
+        if self._tokenizer_factory is not None:
+            tokenizer, child_token_limit = _token_budget(self._tokenizer_factory())
+        return HierarchicalNodeParser.from_defaults(
             node_parser_ids=["parent", "leaf"],
             node_parser_map={
                 name: SentenceSplitter(
