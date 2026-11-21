@@ -5,7 +5,7 @@ from collections import defaultdict
 from unicodedata import normalize
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Integer, and_, case, func, or_, select, type_coerce
 from sqlalchemy.orm import Session
 
 from ..database.collection import CollectionModel, CollectionOntologyModel
@@ -230,19 +230,26 @@ class CollectionRepository:
         selected_count = min(20, document_count)
         if not selected_count:
             raise ValueError("Collection has insufficient extracted text.")
-        document_query = (
-            select(DocumentModel.id)
+        ranked_documents = (
+            select(
+                DocumentModel.id,
+                func.row_number()
+                .over(order_by=(DocumentModel.uploaded_at, DocumentModel.id))
+                .label("position"),
+            )
             .where(DocumentModel.collection_id == collection_id)
-            .order_by(DocumentModel.uploaded_at, DocumentModel.id)
-            .limit(1)
+            .subquery()
         )
         # At most 20 UUIDs are fetched; include both oldest and newest documents.
-        documents = [
-            document_id
-            for position in _spread(document_count, 20)
-            if (document_id := self.session.scalar(document_query.offset(position)))
-            is not None
-        ]
+        documents = self.session.scalars(
+            select(ranked_documents.c.id)
+            .where(
+                ranked_documents.c.position.in_(
+                    [i + 1 for i in _spread(document_count, 20)]
+                )
+            )
+            .order_by(ranked_documents.c.position)
+        ).all()
         document_budget = 36000 // selected_count
         samples = (
             self._diversified_samples(collection_id, documents, document_budget)
@@ -256,42 +263,46 @@ class CollectionRepository:
     def _first_middle_last_samples(
         self, documents: list[UUID], document_budget: int
     ) -> list[dict[str, str]]:
-        samples = []
-        for document_id in documents:
-            page_count = (
-                self.session.scalar(
-                    select(func.count())
-                    .select_from(DocumentPageModel)
-                    .where(DocumentPageModel.document_id == document_id)
-                )
-                or 0
+        page = DocumentPageModel
+        ranked = (
+            select(
+                page.id,
+                page.document_id,
+                func.count().over(partition_by=page.document_id).label("size"),
+                func.row_number()
+                .over(partition_by=page.document_id, order_by=page.page_number)
+                .label("position"),
             )
-            if not page_count:
-                continue
-            offsets = sorted({0, page_count // 2, page_count - 1})
-            page_budget = min(1500, document_budget // len(offsets))
-            for offset in offsets:
-                page = self.session.execute(
-                    select(
-                        DocumentPageModel.id,
-                        func.substr(DocumentPageModel.text, 1, page_budget).label(
-                            "text"
-                        ),
-                    )
-                    .where(DocumentPageModel.document_id == document_id)
-                    .order_by(DocumentPageModel.page_number)
-                    .offset(offset)
-                    .limit(1)
-                ).one_or_none()
-                if page is not None and page.text.strip():
-                    samples.append(
-                        {
-                            "document_id": str(document_id),
-                            "page_id": str(page.id),
-                            "text": page.text,
-                        }
-                    )
-        return samples
+            .where(page.document_id.in_(documents))
+            .subquery()
+        )
+        size = type_coerce(ranked.c.size, Integer)
+        # A two-page document has two distinct positions, since middle and last coincide.
+        page_budget = case(
+            (size == 1, min(1500, document_budget)),
+            (size == 2, min(1500, document_budget // 2)),
+            else_=min(1500, document_budget // 3),
+        )
+        excerpts = defaultdict(list)
+        for row in self.session.execute(
+            select(
+                ranked.c.document_id,
+                page.id,
+                func.substr(page.text, 1, page_budget).label("text"),
+            )
+            .join(ranked, ranked.c.id == page.id)
+            .where(ranked.c.position.in_((1, size // 2 + 1, size)))
+            .order_by(ranked.c.document_id, ranked.c.position)
+        ):
+            if row.text.strip():
+                excerpts[row.document_id].append(
+                    {
+                        "document_id": str(row.document_id),
+                        "page_id": str(row.id),
+                        "text": row.text,
+                    }
+                )
+        return [sample for document in documents for sample in excerpts[document]]
 
     def _diversified_samples(
         self, collection_id: UUID, documents: list[UUID], document_budget: int

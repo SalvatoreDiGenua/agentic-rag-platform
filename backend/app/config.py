@@ -98,6 +98,7 @@ class Settings(BaseSettings):
         default=False, validation_alias="GRAPH_VERIFY_PATHS"
     )
     graph_auto_index: bool = Field(default=True, validation_alias="GRAPH_AUTO_INDEX")
+    graph_index_model: str = Field(default="", validation_alias="GRAPH_INDEX_MODEL")
     graph_index_reasoning_effort: str | None = Field(
         default="low", validation_alias="GRAPH_INDEX_REASONING_EFFORT"
     )
@@ -107,6 +108,7 @@ class Settings(BaseSettings):
     graph_index_slice_seconds: int = Field(
         default=120, ge=10, le=600, validation_alias="GRAPH_INDEX_SLICE_SECONDS"
     )
+
     ingestion_max_active_jobs: int = Field(
         default=20, ge=1, le=50, validation_alias="INGESTION_MAX_ACTIVE_JOBS"
     )
@@ -143,3 +145,7 @@ class Settings(BaseSettings):
         gt=0,
         allow_inf_nan=False,
     )
+
+    @property
+    def graph_extraction_model(self) -> str:
+        return self.graph_index_model.strip() or self.omniroute_model

@@ -40,6 +40,7 @@ class DocumentGraphWorkModel(Base):
     )
     ontology_version: Mapped[str]
     extraction_format: Mapped[int]
+    extraction_model: Mapped[str | None]
     failure_count: Mapped[int] = mapped_column(default=0)
     error: Mapped[str | None] = mapped_column(Text)
     completed_chunks: Mapped[int] = mapped_column(default=0)

@@ -47,7 +47,7 @@ def test_upgrade_is_idempotent_and_records_revision(isolated_schema):
     with engine.connect() as connection:
         assert (
             MigrationContext.configure(connection).get_current_revision()
-            == "20261121_embedding_model"
+            == "20261121_graph_extraction_model"
         )
         assert set(Base.metadata.tables) <= set(inspect(connection).get_table_names())
         columns = {
@@ -102,7 +102,7 @@ def test_existing_schema_requires_adoption_and_preserves_rows(historical_schema)
         assert connection.scalar(text("SELECT current_schema()")) == schema
         assert (
             MigrationContext.configure(connection).get_current_revision()
-            == "20261121_embedding_model"
+            == "20261121_graph_extraction_model"
         )
         assert (
             connection.scalar(

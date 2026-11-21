@@ -124,6 +124,41 @@ def test_no_partial_rdf_and_resume_persists_progress(graph_db):
         assert graph_index_status(document, session, collection).status == "ready"
 
 
+def test_model_change_restarts_partial_work_and_keeps_ready_graphs(graph_db):
+    from app.knowledge_graph.checkpoints import GraphContinuation
+
+    engine, collection = graph_db
+    ready = add_document(engine, collection)
+    partial = add_document(engine, collection, 2)
+
+    def model_extractor(alias):
+        model = Mock(model_name=alias)
+        model.with_structured_output.return_value.invoke.return_value = {
+            "entities": [],
+            "relations": [],
+        }
+        extractor = KnowledgeExtractor.from_model(model)
+        extractor.slice_seconds = 10
+        return extractor
+
+    first = model_extractor("test/graph-a")
+    index_document(engine, first, ready)
+    with (
+        patch("app.knowledge_graph.extraction.monotonic", side_effect=[0, 0, 11]),
+        pytest.raises(GraphContinuation),
+    ):
+        index_document(engine, first, partial)
+
+    second = model_extractor("test/graph-b")
+    assert reindex_collection(engine, collection, second) == [partial]
+    assert second.model.with_structured_output.return_value.invoke.call_count == 2
+    assert reindex_collection(engine, collection, second) == []
+
+    with Session(engine) as session:
+        assert session.get(DocumentKnowledgeGraphModel, ready) is not None
+        assert session.get(DocumentKnowledgeGraphModel, partial) is not None
+
+
 def test_failed_sibling_does_not_starve_four_slice_sibling(graph_db):
     from app.database.graph_checkpoint import DocumentGraphWorkModel
     from app.knowledge_graph.checkpoints import GraphCollectionFailed, GraphContinuation

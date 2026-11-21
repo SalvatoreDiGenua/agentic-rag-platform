@@ -275,6 +275,10 @@ class KnowledgeExtractor:
             )
         return configured
 
+    @property
+    def model_name(self) -> str | None:
+        return getattr(self.model, "model_name", None)
+
     def _check_current(self):
         check_stop(self.stop_event)
         if self.check_current is not None:

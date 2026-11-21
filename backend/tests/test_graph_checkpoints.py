@@ -315,6 +315,39 @@ def test_index_benchmark_totals_model_usage_once_per_slice(monkeypatch):
     assert result["span_recall"] == 1.0
 
 
+@pytest.mark.parametrize("override", [None, "", "  provider/graph-model  "])
+def test_extractor_uses_independent_model_setting(monkeypatch, override):
+    from app.config import Settings
+    from app.knowledge_graph import indexing
+
+    monkeypatch.delenv("GRAPH_INDEX_MODEL", raising=False)
+    if override is not None:
+        monkeypatch.setenv("GRAPH_INDEX_MODEL", override)
+    settings = Settings(
+        _env_file=None,
+        OMNIROUTE_URL="http://local/v1/chat/completions",
+        OMNIROUTE_API_KEY="unit-test",
+        OMNIROUTE_MODEL="chat-model",
+        ONTOLOGY_MODEL="ontology-model",
+        OPEN_AI_URL="http://local/v1",
+        POSTGRES_HOST="localhost",
+        POSTGRES_PORT=5432,
+        POSTGRES_DB="unit-test",
+        POSTGRES_USER="unit-test",
+        POSTGRES_PASSWORD="unit-test",
+    )
+    monkeypatch.setattr(indexing, "get_settings", lambda: settings)
+
+    extractor = indexing._make_extractor()
+
+    assert extractor.model.model_name == (
+        "provider/graph-model" if override else "chat-model"
+    )
+    assert extractor.model.reasoning_effort == "low"
+    assert settings.omniroute_model == "chat-model"
+    assert settings.ontology_model == "ontology-model"
+
+
 def test_cli_resumes_slices_and_processes_siblings(monkeypatch):
     from rdflib import Graph
 

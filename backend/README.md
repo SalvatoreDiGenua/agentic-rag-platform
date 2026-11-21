@@ -203,9 +203,24 @@ mostrano disponibilità e stato. `POST /knowledge-graph/documents/{id}/reindex`
 avvia una nuova indicizzazione. `GRAPH_RETRIEVAL_HOPS` imposta uno o due
 passaggi, con default due. `GRAPH_RETRIEVAL_MAX_BYTES` limita la dimensione
 complessiva degli snapshot caricati in memoria, con default 4 MiB.
-`GRAPH_INDEX_REASONING_EFFORT` regola il ragionamento per la sola estrazione
-del grafo, con default `low`. `GRAPH_INDEX_MAX_CONCURRENCY` limita le chiamate
-parallele al gateway per documento, con default 3.
+
+Imposta `GRAPH_INDEX_MODEL` in `backend/.env` con l’alias esatto di OmniRoute.
+Il modello deve supportare le risposte strutturate tramite chiamata a funzione.
+Se il valore è vuoto, l’estrazione usa `OMNIROUTE_MODEL`. La proposta
+dell’ontologia usa `ONTOLOGY_MODEL`. In Compose, applica una modifica al file
+ricreando backend e worker con `docker compose up -d backend worker`. Al primo
+aggiornamento del codice, aggiungi `--build` per applicare anche la migrazione.
+
+Il nuovo alias si applica ai prossimi job. Alla ripresa di un’indicizzazione,
+il worker ricrea i checkpoint associati a un alias diverso o privo di
+provenienza. Gli snapshot già pronti restano consultabili. Per rigenerarne
+uno, usa l’endpoint di reindicizzazione con `force=true`. Per confrontare
+modelli specifici usa alias diretti del provider. Gli alias dinamici `auto/*`
+delegano la scelta di ogni richiesta a OmniRoute.
+
+`GRAPH_INDEX_REASONING_EFFORT` regola il ragionamento dell’estrattore con
+default `low`. `GRAPH_INDEX_MAX_CONCURRENCY` limita le chiamate parallele al
+gateway per documento, con default 5.
 
 ### Prova via API
 

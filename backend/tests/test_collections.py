@@ -764,7 +764,9 @@ def test_staged_upload_preserves_manual_metadata_and_obeys_graph_setting(service
     assert result.keywords == ["manual"]
 
 
-def test_samples_cover_newest_of_many_documents_with_fair_bounded_excerpts(service):
+def test_samples_cover_newest_of_many_documents_with_fair_bounded_excerpts(
+    service, engine
+):
     collection = service.create(CollectionCreate())
     document_ids = []
     for index in range(25):
@@ -789,7 +791,17 @@ def test_samples_cover_newest_of_many_documents_with_fair_bounded_excerpts(servi
                 )
             )
     service.session.commit()
-    samples = service.repository.samples(collection.id)
+    queries = []
+
+    def count_queries(_connection, _cursor, statement, *_args):
+        queries.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        samples = service.repository.samples(collection.id)
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+    assert len(queries) <= 5
     selected = {sample["document_id"] for sample in samples}
     expected = {str(document_ids[index * 24 // 19]) for index in range(20)}
     assert selected == expected

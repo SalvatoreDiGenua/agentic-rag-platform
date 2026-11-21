@@ -21,9 +21,10 @@ def test_migrations_are_packaged_and_render_frozen_baseline_without_database():
     assert "CREATE INDEX ix_document_chunks_text_fts" in sql
     assert "USING gin (to_tsvector('simple', text)) WHERE embedding IS NOT NULL" in sql
     assert "ALTER TABLE documents ADD COLUMN embedding_model VARCHAR;" in sql
+    assert "ALTER TABLE document_graph_work ADD COLUMN extraction_model VARCHAR;" in sql
     assert (
         ScriptDirectory.from_config(config).get_current_head()
-        == "20261121_embedding_model"
+        == "20261121_graph_extraction_model"
     )
 
 

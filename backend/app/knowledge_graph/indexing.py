@@ -136,6 +136,7 @@ def index_document(
     started = perf_counter()
     extractor.token_usage = None
     extractor.counts = ExtractionCounts()
+    extraction_model = extractor.model_name
     attempt_id = uuid4()
     model = GraphIndexAttemptModel
     values = {
@@ -170,6 +171,7 @@ def index_document(
             work is None
             or work.ontology_version != scope.ontology_version
             or work.extraction_format != EXTRACTION_FORMAT
+            or work.extraction_model != extraction_model
         ):
             session.execute(
                 delete(Checkpoint).where(Checkpoint.document_id == document_id)
@@ -179,6 +181,7 @@ def index_document(
                 session.add(work)
             work.ontology_version = scope.ontology_version
             work.extraction_format = EXTRACTION_FORMAT
+            work.extraction_model = extraction_model
             work.failure_count = 0
             work.error = None
             work.completed_chunks = 0
@@ -364,7 +367,12 @@ def _make_extractor() -> KnowledgeExtractor:
     indexing_settings = settings.model_copy(
         update={"llm_reasoning_effort": settings.graph_index_reasoning_effort}
     )
-    model = build_open_ai_model(indexing_settings, timeout=45, max_retries=1)
+    model = build_open_ai_model(
+        indexing_settings,
+        model=settings.graph_extraction_model,
+        timeout=45,
+        max_retries=1,
+    )
     extractor = KnowledgeExtractor.from_model(
         model, max_concurrency=settings.graph_index_max_concurrency
     )
@@ -408,6 +416,11 @@ def reindex_collection(
     """Rebuild only incompatible collection snapshots, reusing stored chunks."""
     from ..database.knowledge_graph import DocumentKnowledgeGraphModel
 
+    extraction_model = (
+        extractor.model_name
+        if extractor is not None
+        else get_settings().graph_extraction_model
+    )
     with Session(engine) as session:
         check_job(session, job_fence, collection_id, stop_event)
         collection = session.get(CollectionModel, collection_id)
@@ -424,6 +437,7 @@ def reindex_collection(
                 GraphWork.ontology_version,
                 GraphWork.extraction_format,
                 GraphWork.failure_count,
+                GraphWork.extraction_model,
             )
             .outerjoin(snapshot, snapshot.document_id == DocumentModel.id)
             .outerjoin(
@@ -446,6 +460,7 @@ def reindex_collection(
             work_version,
             work_format,
             failures,
+            work_model,
         ) in rows:
             reset = work_version != version or work_format != EXTRACTION_FORMAT
             eligible = (
@@ -457,7 +472,11 @@ def reindex_collection(
                 or (work_version is not None and reset)
             )
             if eligible:
-                if not reset and (failures or 0) >= MAX_DOCUMENT_FAILURES:
+                if (
+                    not reset
+                    and work_model == extraction_model
+                    and (failures or 0) >= MAX_DOCUMENT_FAILURES
+                ):
                     exhausted = True
                 else:
                     document_ids.append(identifier)
