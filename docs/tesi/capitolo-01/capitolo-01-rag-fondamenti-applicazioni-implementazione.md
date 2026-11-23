@@ -1,8 +1,8 @@
 # Capitolo 1 - Retrieval-Augmented Generation: fondamenti, applicazioni e implementazione
 
-Per rispondere a una domanda su una procedura occorre trovare il passaggio che la descrive e, in alcuni casi, cercare altrove le condizioni in cui si applica. Un'interfaccia conversazionale riunisce la ricerca dei passaggi e la stesura della risposta. In fase di valutazione, si verifica prima se il sistema ha trovato le informazioni pertinenti e poi se le ha usate correttamente.
+Per rispondere a una domanda su una procedura bisogna trovare il passaggio che la descrive e, talvolta, cercare altrove le condizioni in cui si applica. Un'interfaccia conversazionale unisce questa ricerca alla stesura della risposta. Per valutarla occorre controllare sia i passaggi trovati sia il modo in cui sono stati usati.
 
-La Retrieval-Augmented Generation (RAG) usa i passaggi recuperati da fonti esterne come contesto per il modello che genera la risposta. Dopo aver presentato i principi e le applicazioni del RAG, il capitolo segue i due flussi di una pipeline documentale vettoriale. L'indicizzazione estrae il testo, lo suddivide e rappresenta i segmenti come vettori. Quando arriva una domanda, il sistema cerca i passaggi candidati, li riordina e seleziona quelli da fornire al modello. Questa configurazione serve da riferimento per le estensioni a grafo e agentiche.
+La Retrieval-Augmented Generation (RAG) fornisce al modello generativo passaggi recuperati da fonti esterne. Il capitolo ne presenta i principi e le applicazioni, poi segue il percorso dei documenti in una pipeline vettoriale: estrazione del testo, suddivisione in segmenti e indicizzazione dei relativi vettori. Quando arriva una domanda, il sistema cerca i passaggi candidati, li riordina e sceglie quali fornire al modello. Questa pipeline è il punto di partenza per le estensioni a grafo e agentiche.
 
 ## 1.1 Large Language Model, conoscenza parametrica e limiti nella consultazione documentale
 
@@ -17,9 +17,9 @@ p_\theta(y_1,\ldots,y_T\mid x)
 
 dove \(\theta\) rappresenta i parametri del modello. Questa formulazione descrive la generazione condizionata su un contesto; non costituisce, da sola, una verifica della verità delle frasi generate. Brown et al. hanno mostrato che un modello autoregressivo può svolgere diversi compiti attraverso istruzioni ed esempi forniti nel contesto, senza aggiornamenti dei parametri durante l'esecuzione di ciascun compito [2].
 
-Le informazioni apprese attraverso l'addestramento vengono spesso indicate come conoscenza parametrica. Questa conoscenza è distribuita nei pesi del modello e non offre necessariamente un collegamento esplicito fra ogni affermazione generata e un documento identificabile. L'accesso a questa conoscenza differisce quindi dalla consultazione di un archivio nel quale ogni record conserva una fonte e una versione.
+Le informazioni apprese durante l'addestramento sono spesso chiamate conoscenza parametrica. Sono distribuite nei pesi del modello e non c'è necessariamente un collegamento esplicito fra ogni affermazione generata e un documento identificabile. In un archivio, invece, ogni record conserva una fonte e una versione.
 
-Le informazioni apprese dal modello e i documenti che l'utente vuole consultare possono divergere. Manuali interni, procedure aggiornate e documenti caricati dopo l'addestramento non diventano automaticamente accessibili al modello. Anche una risposta plausibile basata sulla conoscenza generale può risultare insufficiente se la domanda riguarda una sola raccolta. L'applicazione deve quindi fornire al modello le informazioni accessibili al momento della richiesta e tenere traccia delle fonti usate.
+Ciò che il modello ha appreso può divergere dai documenti che l'utente vuole consultare. Manuali interni, procedure aggiornate e documenti caricati dopo l'addestramento non gli diventano automaticamente accessibili. Se la domanda riguarda una raccolta specifica, una risposta plausibile basata sulla conoscenza generale può essere insufficiente. L'applicazione deve allora fornire le informazioni accessibili al momento della richiesta e tenere traccia delle fonti usate.
 
 ## 1.2 Il paradigma RAG: recupero delle evidenze e generazione condizionata
 
@@ -35,7 +35,7 @@ q\longrightarrow R(q,\mathcal{Z})\longrightarrow\mathcal{C}(q),
 \hat{a}=G_\theta\bigl(q,\mathcal{C}(q)\bigr).
 \]
 
-Questa notazione definisce \(R\) come procedura di recupero, \(G_\theta\) come generatore e \(\hat{a}\) come risposta generata. Si tratta di uno schema funzionale della pipeline, e non della formulazione probabilistica completa del modello originale proposto da Lewis et al.
+Nello schema, \(R\) è la procedura di recupero, \(G_\theta\) il generatore e \(\hat{a}\) la risposta generata. La notazione descrive il funzionamento della pipeline, senza riprodurre la formulazione probabilistica completa del modello di Lewis et al.
 
 L'indicizzazione prepara la raccolta per il recupero. Le domande successive riusano gli indici, che vengono aggiornati quando cambia la raccolta. Il §1.3 mostra i componenti che realizzano i due flussi.
 
@@ -49,13 +49,13 @@ La Figura 1.1 illustra un'architettura modulare con due percorsi che utilizzano 
 
 _Figura 1.1. Architettura logica di un RAG documentale vettoriale. L'indicizzazione rende ricercabili i segmenti e associa a ciascuno i riferimenti alla fonte. All'interrogazione, il servizio di risposta usa l'indice per costruire il contesto fornito al generatore. Elaborazione originale._
 
-Il servizio di risposta codifica la domanda nello spazio vettoriale dei segmenti indicizzati o delega questa operazione al servizio di ricerca. Il componente di recupero usa il vettore della domanda per selezionare i passaggi candidati, che l'applicazione riceve con i rispettivi riferimenti. Il servizio può filtrare o riordinare i passaggi prima di preparare il contesto per il modello linguistico. L'applicazione usa i riferimenti conservati durante il recupero per rendere consultabili le fonti dalla risposta. Stabilire se le fonti sostengano le singole affermazioni richiede una verifica ulteriore [4].
+Il servizio di risposta codifica la domanda nello spazio vettoriale dei segmenti indicizzati, oppure affida la codifica al servizio di ricerca. Dal vettore della domanda il componente di recupero seleziona i passaggi candidati e li restituisce con i rispettivi riferimenti. Prima di preparare il contesto per il modello linguistico, l'applicazione può filtrarli o riordinarli. I riferimenti permettono al lettore di consultare le fonti dalla risposta; per stabilire se sostengano le singole affermazioni serve un'ulteriore verifica [4].
 
 Una realizzazione commerciale può usare **Azure AI Search** per mantenere l'indice con testo, vettori e metadati e **Azure OpenAI** per calcolare gli embedding e generare la risposta. In questa configurazione il servizio applicativo coordina le chiamate: invia la domanda al servizio di ricerca, costruisce il contesto dai risultati e lo passa al modello. Azure AI Search permette anche di combinare ricerca testuale e vettoriale nella stessa interrogazione. In questo caso il termine _ibrido_ riguarda i due segnali usati per selezionare i passaggi [16].
 
 ## 1.4 Applicazioni: question answering documentale, assistenti aziendali, manuali tecnici e consultazione di corpus specialistici
 
-Una prima applicazione del RAG è il question answering documentale: l'utente formula una domanda e riceve una risposta costruita su uno o più passaggi della raccolta. Rispetto alla semplice restituzione di documenti, l'interfaccia conversazionale richiede al sistema di selezionare le informazioni pertinenti e presentarle nel formato richiesto. Nei compiti che prevedono citazioni è necessario valutare anche se i riferimenti sostengano le affermazioni e se coprano il contenuto della risposta; il lavoro di Gao et al. su ALCE considera esplicitamente queste dimensioni [4].
+Nel question answering documentale, l'utente formula una domanda e riceve una risposta costruita su uno o più passaggi della raccolta. L'interfaccia conversazionale seleziona le informazioni pertinenti e le presenta nel formato richiesto, anziché limitarsi a restituire documenti. Quando la risposta include citazioni, occorre verificare se i riferimenti sostengano le affermazioni e coprano il contenuto: Gao et al. considerano entrambe le dimensioni nel lavoro su ALCE [4].
 
 Un assistente aziendale può essere progettato per interrogare procedure, documentazione di prodotto o istruzioni operative. Per ogni raccolta vanno definiti i permessi di accesso, le versioni consultabili e le responsabilità di aggiornamento. Anche un documento pertinente può risultare inutilizzabile se l'utente non può accedervi o se la versione è superata. La selezione deve quindi applicare i vincoli documentali prima di costruire il contesto del modello.
 
@@ -63,7 +63,7 @@ Nei manuali tecnici, il contenuto utile può trovarsi in elementi strutturalment
 
 La raccolta sul regolamento europeo sull'intelligenza artificiale (AI Act) presente nel repository è candidata alla sperimentazione. Comprende testi normativi, orientamenti e capitoli del codice di buone pratiche sui modelli di IA per finalità generali. Il capitolo 5 descrive la selezione dei documenti per le prove. La raccolta permette di formulare domande su definizioni, ruoli e condizioni distribuiti fra più fonti. Se la domanda chiede di confrontare due documenti, la risposta deve attribuire ogni informazione al documento da cui proviene e tenere conto della natura, della data e della funzione delle fonti.
 
-Il protocollo sperimentale deve verificare se l'utente riesce a identificare la raccolta interrogata e a ritrovare il passaggio citato nella fonte corretta. Deve anche controllare se il sistema segnala quando i documenti disponibili non bastano a rispondere. La fluidità della risposta, da sola, non consente di valutare né la tracciabilità né il riconoscimento dell'insufficienza documentale.
+Il protocollo sperimentale deve verificare se l'utente riconosce la raccolta interrogata e ritrova il passaggio citato nella fonte corretta. Deve inoltre controllare se il sistema segnala che i documenti disponibili non bastano a rispondere. La sola fluidità della risposta non permette di valutare la tracciabilità delle fonti o il riconoscimento di una documentazione insufficiente.
 
 ## 1.5 RAG, ricerca tradizionale, fine-tuning e contesto lungo: obiettivi e differenze
 
@@ -86,13 +86,13 @@ Anche quando un testo rientra nella finestra disponibile, resta da verificare co
 
 _Tabella 1.1. Confronto funzionale degli approcci. Le righe descrivono operazioni e criteri di verifica, non alternative mutuamente esclusive né una graduatoria delle prestazioni._
 
-Il confronto sperimentale richiede un obiettivo comune. Localizzare una pagina e sintetizzare più passaggi con citazioni, per esempio, richiedono criteri di valutazione diversi.
+Per confrontare gli approcci occorre definire il compito. Localizzare una pagina e sintetizzare più passaggi con citazioni, per esempio, richiedono criteri di valutazione diversi.
 
 ## 1.6 La pipeline di indicizzazione: estrazione, normalizzazione, metadati e chunking
 
 L'indicizzazione trasforma i documenti originali in una rappresentazione interrogabile. Nell'estrazione del testo dai PDF occorre controllare l'ordine di lettura. Colonne, intestazioni, tabelle e note possono alterare la sequenza dei passaggi estratti. Un PDF acquisito come immagine richiede inoltre un passaggio di riconoscimento ottico dei caratteri, o OCR, quando non contiene uno strato testuale utilizzabile.
 
-Ricomporre una parola spezzata a fine riga può aiutare la ricerca. Numeri, segni e struttura richiedono più attenzione perché rimuoverli può alterare formule, elenchi e riferimenti. Le regole di normalizzazione dipendono quindi dal tipo di documento e vanno controllate su casi rappresentativi.
+Ricomporre una parola spezzata a fine riga può aiutare la ricerca. Con numeri, segni e struttura del testo serve più cautela: eliminarli può alterare formule, elenchi e riferimenti. Le regole di normalizzazione dipendono dal tipo di documento e vanno controllate su casi rappresentativi.
 
 La ricomposizione modifica il testo usato per calcolare la rappresentazione vettoriale, o _embedding_, del passaggio. Le posizioni dei caratteri, dette _offset_, possono allora differire tra il testo normalizzato e quello estratto dalla pagina originale. Per mostrare e verificare la citazione, l'applicazione deve poter ricondurre gli intervalli del testo indicizzato alla pagina di origine. La sezione 1.7 descriverà come si costruiscono e si confrontano gli embedding.
 
@@ -108,7 +108,7 @@ L'aggiornamento della raccolta completa il ciclo di indicizzazione. Quando un do
 
 ## 1.7 Embedding, similarità semantica, vector store e ricerca approssimata
 
-Un embedding rappresenta un contenuto attraverso un vettore numerico. Nel recupero testuale, la vicinanza fra il vettore della domanda e quello di un passaggio serve a stimare la pertinenza del passaggio. Sentence-BERT, proposto da Reimers e Gurevych, rappresenta le frasi con vettori confrontabili mediante similarità coseno [9]. Per la ricerca documentale resta da verificare se le rappresentazioni scelte portano ai passaggi utili per rispondere.
+Un embedding rappresenta un contenuto con un vettore numerico. Nel recupero testuale, la vicinanza fra il vettore della domanda e quello di un passaggio aiuta a stimarne la pertinenza. Sentence-BERT, proposto da Reimers e Gurevych, produce vettori di frase confrontabili mediante similarità coseno [9]. Nella ricerca documentale bisogna poi verificare se i passaggi trovati siano utili per rispondere.
 
 Nell'architettura a due encoder, domanda e passaggi vengono rappresentati separatamente. Indicando con \(f_Q\) e \(f_Z\) le funzioni di codifica, si ottengono i vettori \(\mathbf{u}=f_Q(q)\) e \(\mathbf{v}_j=f_Z(z_j)\). I due encoder possono condividere componenti o essere distinti, secondo il modello adottato. Dense Passage Retrieval usa encoder dedicati a domande e passaggi e confronta le rappresentazioni mediante prodotto scalare [5]. Il vantaggio operativo è poter calcolare in anticipo i vettori dei passaggi, lasciando all'interrogazione la codifica della domanda e la ricerca.
 
@@ -132,11 +132,11 @@ Per valutare l'indice si confrontano i vicini approssimati con quelli di una ric
 
 ## 1.8 Recupero top-k, soglie, reranking e costruzione del contesto
 
-Il recupero top-k seleziona fino a \(k\) candidati secondo l'ordinamento del retriever. Con una ricerca approssimata, i risultati possono differire da quelli della ricerca esaustiva. Il parametro \(k\) esprime una quantità di risultati da considerare, non il numero di evidenze necessario a rispondere. Se nessun segmento contiene la risposta, un ordinamento può comunque restituire dei candidati. Se la risposta richiede più fonti, un valore troppo piccolo può escludere un passaggio necessario anche quando l'indice lo contiene.
+Il recupero top-k seleziona fino a \(k\) candidati secondo l'ordinamento del retriever; con una ricerca approssimata, i risultati possono differire da quelli della ricerca esaustiva. Il parametro \(k\) indica quanti risultati considerare, non quante evidenze servano per rispondere. L'ordinamento può restituire candidati anche se nessuno contiene la risposta. Quando occorrono più fonti, un valore troppo piccolo può escludere un passaggio necessario pur presente nell'indice.
 
 Una soglia sul punteggio permette di scartare candidati poco vicini secondo la misura adottata. La soglia va scelta sul compito e sul modello: lo stesso valore numerico non conserva necessariamente il proprio significato dopo un cambio di encoder, metrica o corpus. Il protocollo sperimentale registra il valore di k e le soglie. Per scegliere questi parametri si usano domande distinte da quelle riservate alla valutazione finale.
 
-Il riordinamento, o _reranking_, introduce un secondo stadio. Una ricerca iniziale individua un insieme di candidati; un modello successivo valuta più attentamente ciascuna coppia domanda-passaggio. Nel reranking con BERT descritto da Nogueira e Cho, domanda e passaggio sono elaborati congiuntamente per stimarne la rilevanza [11]. Questa architettura, comunemente indicata come cross-encoder, si distingue dalla codifica separata usata nel primo recupero. La valutazione congiunta richiede lavoro aggiuntivo per ogni coppia, motivo per cui viene applicata a un insieme già selezionato.
+Il riordinamento, o _reranking_, aggiunge un secondo stadio al recupero. La prima ricerca individua i candidati; un altro modello valuta ciascuna coppia domanda-passaggio. Nel reranking con BERT descritto da Nogueira e Cho, domanda e passaggio vengono elaborati insieme per stimarne la rilevanza [11]. La codifica congiunta del cross-encoder differisce da quella separata usata nel primo recupero. Poiché ogni coppia richiede un'elaborazione aggiuntiva, il modello viene applicato ai soli candidati già selezionati.
 
 Si possono distinguere il numero \(k_c\) di candidati iniziali e il numero \(k_f\) di risultati conservati dopo il riordinamento, con \(k_f\leq k_c\). Il reranker cambia l'ordine o la selezione all'interno di quell'insieme: non può recuperare un passaggio che il primo stadio non gli ha fornito. Anche il suo punteggio può avere scala e significato diversi da quelli dell'indice vettoriale e non deve essere trattato automaticamente come una probabilità calibrata.
 
@@ -155,7 +155,7 @@ Il generatore deve poter distinguere domanda, istruzioni, fonti e riferimenti. P
 
 ## 1.9 Chunking gerarchico e recupero del contesto padre
 
-Una strategia per costruire il contesto consiste nel recuperare segmenti brevi ed espanderli attraverso la struttura del documento. La stessa porzione di testo può infatti avere una dimensione adatta alla ricerca e una dimensione diversa adatta alla lettura. Un segmento breve può essere specifico rispetto alla domanda, ma omettere il titolo, il soggetto o le condizioni espresse nel paragrafo precedente. Un segmento molto ampio può contenere queste informazioni insieme a materiale non necessario. Il chunking gerarchico consente di organizzare esplicitamente più livelli di contesto.
+Per costruire il contesto si possono recuperare segmenti brevi e poi espanderli seguendo la struttura del documento. Il testo più adatto alla ricerca non ha sempre l'estensione necessaria per essere letto e interpretato. Un segmento breve può essere pertinente alla domanda, ma lasciare fuori il titolo, il soggetto o le condizioni del paragrafo precedente. Uno molto ampio include anche materiale superfluo. Il chunking gerarchico organizza questi diversi livelli di contesto.
 
 In una gerarchia padre-figli, un segmento padre contiene una porzione di documento e i segmenti figli ne rappresentano parti più piccole. Una pipeline può indicizzare i figli per individuare i passaggi più specifici e, dopo il recupero, risalire al padre per fornire un contesto più ampio al generatore. L'unità usata per cercare e quella effettivamente consegnata al modello vengono così separate.
 
@@ -171,7 +171,7 @@ Per valutare l'espansione, il protocollo registra sia i chunk recuperati sia il 
 
 ## 1.10 Limiti: evidenze incomplete, risposte prive di supporto e difficoltà delle domande relazionali
 
-Un errore nella risposta può insorgere prima della generazione. Il documento potrebbe mancare dalla raccolta, oppure il testo pertinente potrebbe essere stato estratto male. Il chunking può separare una condizione dalla regola e il recupero può escludere un passaggio. Anche con le informazioni nel contesto, il modello può interpretarle erroneamente. Considerare tutti questi casi come problemi di generazione rende più difficile individuare la componente da correggere.
+Un errore nella risposta può avere origine prima della generazione: il documento manca dalla raccolta, il testo pertinente è stato estratto male, il chunking ha separato una condizione dalla regola oppure il recupero ha escluso un passaggio. Il modello può anche interpretare male le informazioni presenti nel contesto. Per individuare la componente da correggere bisogna distinguere queste cause.
 
 Occorre distinguere la pertinenza di un passaggio dalla sufficienza dell'insieme recuperato. Una domanda può chiedere una definizione e le relative esclusioni, mentre i risultati contengono soltanto la definizione. I passaggi disponibili sono pertinenti, ma coprono solo una parte della richiesta. Il sistema può allora cercare ulteriori evidenze oppure limitare esplicitamente la risposta alla parte documentata.
 
@@ -179,7 +179,7 @@ Anche con evidenze sufficienti, il generatore può produrre affermazioni non sos
 
 La valutazione del RAG richiede misure su più componenti. Ragas propone una valutazione automatizzata che considera dimensioni del recupero e della generazione [13]. Per una tesi sperimentale, il protocollo deve specificare quali aspetti siano misurati attraverso annotazioni, quali tramite regole e quali mediante un modello valutatore. Il giudizio di un LLM è a sua volta un output da controllare, soprattutto quando viene usato per sostenere conclusioni sulla fedeltà delle risposte.
 
-Le strategie correttive cercano di rendere il processo sensibile all'esito del recupero e alla qualità del testo generato. Self-RAG, per esempio, studia un modello che apprende a recuperare e criticare il proprio output mediante specifici token di riflessione [14]. Self-RAG interviene anche sull'addestramento e va distinto dalle pipeline che aggiungono soltanto un controllo finale. Architettura, addestramento e controlli effettivi devono essere descritti separatamente.
+Le strategie correttive mirano a tenere conto dell'esito del recupero e della qualità del testo generato. Self-RAG, per esempio, studia un modello che apprende a recuperare e a criticare il proprio output mediante specifici token di riflessione [14]. Self-RAG interviene anche sull'addestramento; le pipeline che aggiungono soltanto un controllo finale operano in fase di esecuzione. Nella descrizione di un sistema occorre distinguere architettura, addestramento e controlli effettivi.
 
 Nelle domande relazionali, alcuni passaggi intermedi possono occupare posizioni basse nel ranking della domanda iniziale. L'effetto del recupero a grafo sulla qualità della risposta va misurato.
 

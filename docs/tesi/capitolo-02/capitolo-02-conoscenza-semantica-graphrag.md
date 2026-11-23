@@ -1,14 +1,14 @@
 # Capitolo 2 - Rappresentazione semantica della conoscenza e GraphRAG
 
-Quale requisito è associato alla categoria di una procedura? Per rispondere può servire un passaggio che identifica la categoria e un altro che la collega al requisito. Il recupero vettoriale del capitolo precedente cerca i passaggi più vicini alla domanda nello spazio degli embedding. Un grafo può affiancare questa ricerca rendendo espliciti i legami fra procedura, categoria e requisito.
+Per sapere quale requisito è associato alla categoria di una procedura può servire un passaggio che identifica la categoria e un altro che la collega al requisito. Il recupero vettoriale descritto nel capitolo precedente cerca i passaggi più vicini alla domanda nello spazio degli embedding. Un grafo può affiancare questa ricerca ed esplicitare i legami fra procedura, categoria e requisito.
 
-Per costruire il grafo occorre decidere quando due menzioni indicano la stessa entità, come rappresentare le relazioni e a quali passaggi ricondurle. RDF, RDFS e OWL intervengono nella rappresentazione dei dati e nel ragionamento su di essi. Il capitolo distingue l'inferenza, l'interrogazione e il recupero a grafo, poi esamina due approcci GraphRAG. Il primo esplora le relazioni attorno alle entità citate nella domanda. Il secondo usa sintesi di comunità per rispondere a domande sull'intera raccolta. La fusione del recupero locale con quello vettoriale introduce la discussione sull'orchestrazione agentica.
+La costruzione del grafo richiede decisioni sull'identità delle entità, sulla rappresentazione delle relazioni e sui passaggi da cui derivano. RDF, RDFS e OWL forniscono gli strumenti per rappresentare i dati e ragionare su di essi. Dopo aver distinto inferenza, interrogazione e recupero a grafo, il capitolo esamina due approcci GraphRAG: la ricerca delle relazioni attorno alle entità citate nella domanda e l'uso di sintesi di comunità per domande sull'intera raccolta. La fusione del recupero locale con quello vettoriale prepara la discussione sull'orchestrazione agentica.
 
 ## 2.1 Dal testo alla conoscenza strutturata: entità, relazioni e identificazione
 
 La frase «La procedura Aurora appartiene alla categoria Procedure critiche, per la quale è prevista una revisione periodica» è tratta da un esempio inventato a scopo didattico. Nel grafo, una relazione collega Aurora alla categoria e un'altra collega la categoria al requisito della revisione periodica.
 
-Nel testo compare una menzione, cioè un'espressione che rimanda a un oggetto. L'oggetto a cui rimanda è l'entità. «Aurora», «procedura Aurora» e «questa procedura» possono indicare lo stesso oggetto, ma l'associazione va stabilita nel contesto. Due procedure di organizzazioni diverse potrebbero invece condividere il nome. Eliminare maiuscole e spazi superflui aiuta il confronto delle stringhe, ma non risolve da solo l'identità.
+Una menzione è un'espressione del testo che rimanda a un oggetto, detto entità. «Aurora», «procedura Aurora» e «questa procedura» possono indicare lo stesso oggetto, ma l'associazione va stabilita nel contesto: due procedure di organizzazioni diverse potrebbero condividere il nome. Eliminare maiuscole e spazi superflui aiuta a confrontare le stringhe; per stabilire l'identità servono altri elementi.
 
 Si immagini ora una seconda fonte che usi lo stesso nome per una procedura amministrativa ordinaria. Un'unificazione basata solo su «Aurora» potrebbe trasferire il requisito della prima procedura alla seconda. In questo esempio, l'errore nasce durante la costruzione del grafo, quando due procedure omonime vengono rappresentate dallo stesso nodo. È quindi utile conservare etichetta, descrizione, ambito e fonte della decisione di collegamento, oltre a un identificatore stabile.
 
@@ -24,7 +24,7 @@ Resource Description Framework (RDF) rappresenta le informazioni attraverso trip
 t=(s,p,o),\qquad G=\{t_1,\ldots,t_n\}.
 \]
 
-Nella formula, s, p e o rappresentano i tre elementi della tripla; G indica il grafo mentre n corrisponde al numero di triple che lo costituiscono. La sequenza con cui vengono scritte nel file non definisce un ordine di esecuzione.
+Nella formula, s, p e o sono i tre elementi della tripla, G indica il grafo e n il numero di triple. L'ordine in cui queste sono scritte nel file non definisce una sequenza di esecuzione.
 
 Un Internationalized Resource Identifier (IRI) identifica una risorsa. L'etichetta leggibile non coincide necessariamente con l'identificatore: due risorse possono avere etichette uguali mantenendo IRI diversi. Un letterale rappresenta invece un valore, eventualmente dotato di tipo o indicazione linguistica. I nodi anonimi consentono di rappresentare risorse senza assegnare loro un IRI; quando è necessario citare e aggiornare un oggetto nel tempo, la scelta di un identificatore esplicito facilita la gestione applicativa [1].
 
@@ -67,7 +67,7 @@ La lettura usuale di OWL segue l'assunzione di mondo aperto: ciò che non è not
 
 ## 2.4 Knowledge Graph, interrogazioni SPARQL e provenienza documentale
 
-La presente tesi utilizza un Knowledge Graph (KG) per rappresentare entità e relazioni attraverso uno schema interpretabile, collegandole alle evidenze. Tale definizione consente modelli differenti da RDF nonché schemi formulati in linguaggi ontologici distinti.
+In questa tesi, un Knowledge Graph (KG) rappresenta entità e relazioni secondo uno schema interpretabile e le collega alle evidenze. La definizione comprende anche modelli diversi da RDF e schemi formulati in altri linguaggi ontologici.
 
 SPARQL permette di interrogare grafi RDF mediante schemi di triple contenenti variabili. Una query `SELECT` restituisce associazioni di valori alle variabili che soddisfano lo schema richiesto [6]. Sul grafo del listato 2.1, la domanda «quale requisito è associato alla categoria di Aurora?» può essere tradotta così:
 
@@ -85,13 +85,13 @@ WHERE {
 
 Il risultato della query identifica il requisito associato alla categoria di Aurora. Per stabilire in quali condizioni si applichi alla procedura serve una regola esplicita, verificata sulle fonti. Anche una query sintatticamente valida può rispondere a un'altra domanda o tralasciare una condizione essenziale.
 
-Per documentare la risposta, ogni arco recuperato dovrebbe essere associato al passaggio da cui deriva e alla versione del documento che lo contiene. Quando più fonti sostengono la stessa relazione, occorre poter conservare separatamente l'identità della relazione e le singole attestazioni. Si può così distinguere una conferma indipendente dalla duplicazione del documento o dalla ripetizione dello stesso passaggio.
+Per documentare la risposta, ogni arco recuperato dovrebbe rimandare al passaggio da cui deriva e alla versione del documento che lo contiene. Se più fonti sostengono la stessa relazione, l'identità della relazione va conservata separatamente dalle singole attestazioni. In questo modo una conferma indipendente resta distinguibile dalla duplicazione del documento o dalla ripetizione dello stesso passaggio.
 
 PROV-O offre un modello di provenienza basato su entità, attività e agenti, con relazioni che descrivono uso, generazione e derivazione [7]. Un'applicazione può usarlo per collegare un artefatto estratto al documento e all'attività che lo ha prodotto. La provenienza resta però una descrizione dell'origine: il fatto che una relazione sia stata estratta da una pagina non garantisce che quella pagina la sostenga. Alla rintracciabilità deve affiancarsi il controllo del contenuto, soprattutto per negazioni, condizioni e citazioni attribuite a terzi.
 
 ## 2.5 Ontologie generiche e di dominio; schema, istanze e versionamento
 
-Un'ontologia definisce il vocabolario e gli assiomi con cui si descrivono le conoscenze. Nel caso qui considerato, lo schema definisce le classi e le proprietà previste per l'estrazione. Le istanze rappresentano gli oggetti e le relazioni ricavati dai documenti. RDF può esprimere entrambi i livelli. Un aggiornamento del documento può cambiare le istanze, lasciando intatto il significato delle proprietà. Se cambia il significato di una proprietà, alcune istanze già estratte possono diventare inadeguate.
+Un'ontologia definisce il vocabolario e gli assiomi con cui si descrivono le conoscenze. Nel caso qui considerato, lo schema specifica le classi e le proprietà previste per l'estrazione, mentre le istanze rappresentano gli oggetti e le relazioni ricavati dai documenti. RDF può esprimere entrambi i livelli. Un aggiornamento del documento può cambiare le istanze senza modificare il significato delle proprietà; se cambia quest'ultimo, alcune istanze già estratte possono diventare inadeguate.
 
 Uno schema generico può prevedere categorie ampie, come Entità, Documento e Concetto, e relazioni quali «parte di» o «richiede». Lo stesso schema si può usare con raccolte diverse. Una proprietà generica può però riunire significati che per il compito vanno tenuti distinti. Nel nostro esempio, «richiede» potrebbe indicare una prescrizione associata a una categoria, un prerequisito tecnico o una raccomandazione: trattarli allo stesso modo renderebbe ambigua la risposta.
 
@@ -126,7 +126,7 @@ Un tipo attribuito in modo errato può condurre a una conclusione formalmente va
 
 La validazione controlla se il grafo rispetta i vincoli applicativi. SHACL esprime condizioni mediante un grafo di shape e produce risultati di validazione sul grafo dei dati. Fra i vincoli disponibili vi sono conteggi minimi o massimi e controlli sui valori [9]. Si potrebbe richiedere, per esempio, che ogni attestazione possieda almeno un riferimento alla fonte. Il superamento del vincolo dimostra la presenza strutturale del riferimento, non la correttezza del contenuto citato.
 
-L'inferenza ricava conseguenze dalle premesse. La validazione SHACL controlla i vincoli sul grafo. Il riscontro sulle fonti verifica se i passaggi sostengono i fatti. In questo capitolo SHACL è un riferimento concettuale per la validazione. L'analisi non presuppone che il prototipo implementi un validatore SHACL.
+Inferenza, validazione e riscontro sulle fonti rispondono a domande diverse. L'inferenza ricava conseguenze dalle premesse; SHACL controlla i vincoli sul grafo, mentre il confronto con le fonti accerta se i passaggi sostengono i fatti. Qui SHACL è un riferimento concettuale per la validazione: l'analisi non presuppone che il prototipo implementi un validatore SHACL.
 
 ## 2.7 GraphRAG basato su entity-relation retrieval e attraversamento multi-hop
 
@@ -144,7 +144,7 @@ L'indice h conta gli stadi di espansione. Un hop corrisponde all'attraversamento
 
 **Figura 2.1.** Percorso illustrativo Aurora → categoria critica → revisione periodica. Le frecce continue rappresentano relazioni del dominio; quelle tratteggiate collegano le relazioni alle rispettive evidenze. Il percorso suggerisce quali passaggi consultare e non costituisce, da solo, una regola di applicabilità del requisito.
 
-Con due hop si può ricostruire il percorso dalla procedura al requisito passando per la categoria. Per formulare la risposta, il generatore deve poter consultare i passaggi da cui derivano entrambe le relazioni. Gli archi orientano la scelta dei passaggi da esaminare. Il testo originale consente di verificare l'affermazione e recuperare eventuali condizioni omesse nel grafo.
+Con due hop si può risalire dalla procedura al requisito attraverso la categoria. Per formulare la risposta, il generatore deve poter consultare i passaggi da cui derivano entrambe le relazioni: gli archi guidano la scelta dei testi da esaminare, nei quali verificare l'affermazione e ritrovare eventuali condizioni omesse nel grafo.
 
 L'attraversamento è distinto dall'inferenza logica. Seguire il percorso da Aurora alla categoria e dalla categoria al requisito non autorizza a inserire una relazione diretta «Aurora richiede il requisito». Il primo procedimento cerca informazioni connesse; il secondo richiederebbe una regola aggiuntiva e premesse adeguate. Anche il numero di hop va interpretato con questa cautela: un'espansione più profonda può aumentare la copertura ma anche introdurre nodi generici e consumare il budget disponibile.
 
@@ -156,9 +156,9 @@ Una domanda circoscritta a un'entità e una richiesta sui temi prevalenti dell'i
 
 Per le domande globali su raccolte estese, Edge et al. confrontano configurazioni basate su diversi livelli della gerarchia delle comunità con altri metodi di recupero e sintesi [10]. I risultati riguardano le raccolte e le configurazioni esaminate nello studio. Le prestazioni sul corpus AI Act e sul prototipo richiedono una valutazione dedicata.
 
-La differenza progettuale può essere chiarita sull'esempio ricorrente. Per sapere quale requisito compare accanto alla categoria di Aurora, è possibile cercare pochi collegamenti e risalire ai testi. Per descrivere come i requisiti siano distribuiti fra molte categorie, una rappresentazione aggregata potrebbe risultare utile. Questa utilità dipenderebbe però da quali informazioni vengono conservate nelle sintesi e dalla domanda posta. La presenza di una gerarchia di comunità non assicura che un'eccezione rara resti visibile.
+Nell'esempio di Aurora, si possono cercare pochi collegamenti per trovare il requisito associato alla categoria e risalire ai testi. Una domanda sulla distribuzione dei requisiti fra molte categorie potrebbe invece trarre beneficio da una rappresentazione aggregata. L'utilità dipende dalle informazioni conservate nelle sintesi e dalla domanda posta: anche con una gerarchia di comunità, un'eccezione rara può andare persa.
 
-Le sintesi dipendono dalle fonti. Quando cambia un documento, occorre individuare le estrazioni e le aggregazioni che ne dipendono. Una sintesi rimasta alla versione precedente può portare a una risposta incoerente con il corpus corrente. Per verificare gli aggiornamenti occorre tenere distinti il passaggio originale, la relazione estratta e la sintesi generata. Il costo degli aggiornamenti andrebbe misurato con esperimenti dedicati.
+Quando cambia un documento, occorre individuare quali estrazioni e aggregazioni aggiornare. Una sintesi rimasta alla versione precedente può portare a una risposta incoerente con il corpus corrente. Il controllo degli aggiornamenti richiede di tenere distinti il passaggio originale, la relazione estratta e la sintesi generata; il relativo costo andrebbe misurato con esperimenti dedicati.
 
 | Approccio | Organizzazione del recupero | Materiale da verificare |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ Le sintesi dipendono dalle fonti. Quando cambia un documento, occorre individuar
 
 ## 2.9 Hybrid GraphRAG e fusione dei ranking mediante RRF
 
-Nel presente lavoro, Hybrid GraphRAG indica la combinazione del recupero vettoriale con il recupero locale a grafo. Il canale vettoriale seleziona passaggi in base alla rappresentazione della domanda. Il grafo può aggiungere evidenze individuate seguendo le relazioni. Per combinarli occorre riportare entrambi a unità confrontabili. Se il canale vettoriale restituisce chunk e quello a grafo restituisce fatti, questi ultimi devono essere collegati ai chunk di provenienza prima di fondere i risultati a livello di passaggio.
+In questo lavoro, Hybrid GraphRAG combina il recupero vettoriale con quello locale a grafo. Il canale vettoriale seleziona passaggi in base alla rappresentazione della domanda; il grafo può aggiungere evidenze trovate seguendo le relazioni. La fusione richiede unità confrontabili: se un canale restituisce chunk e l'altro fatti, questi ultimi vanno ricondotti ai chunk di provenienza prima di unire i risultati a livello di passaggio.
 
 I punteggi dei due canali possono avere scale e significati differenti. Reciprocal Rank Fusion (RRF), proposta da Cormack, Clarke e Büttcher, combina gli ordinamenti usando le posizioni anziché richiedere punteggi originali direttamente confrontabili [11]. Per liste troncate, una forma applicativa è:
 
@@ -197,7 +197,7 @@ Nel prototipo, la funzione `_fuse` deduplica i chunk per identificatore all'inte
 
 ## 2.10 Architetture logiche dei sistemi GraphRAG
 
-Nelle architetture considerate in questo capitolo il grafo affianca l'archivio dei segmenti introdotto nella Figura 1.1. Durante l'indicizzazione, la pipeline estrae le entità e le relazioni, risolve le identità e registra il collegamento fra i fatti estratti e i passaggi di origine. Tale collegamento permette di tornare al testo da un risultato del grafo (§2.4). La variante a comunità prepara anche le sintesi a partire dalla struttura del grafo [10]. La scelta degli artefatti da costruire dipende dal percorso disponibile quando arriva la domanda.
+Nelle architetture considerate, il grafo affianca l'archivio dei segmenti introdotto nella Figura 1.1. Durante l'indicizzazione, la pipeline estrae entità e relazioni, risolve le identità e collega i fatti estratti ai passaggi di origine, ai quali si può così tornare da un risultato del grafo (§2.4). La variante a comunità prepara anche le sintesi a partire dalla struttura del grafo [10]. Gli artefatti da costruire dipendono dal percorso di interrogazione previsto.
 
 ![Architetture logiche GraphRAG con indicizzazione e tre percorsi di interrogazione](assets/figura-02-02-architetture-graphrag.png)
 
@@ -223,11 +223,11 @@ La rappresentazione a grafo rende espliciti collegamenti che un ranking di segme
 
 I costi iniziano prima della domanda: occorre definire lo schema, estrarre le informazioni, risolvere le identità e costruire i collegamenti alle fonti. Aggiornamenti del corpus o dell'ontologia possono richiedere nuove elaborazioni. Il recupero a grafo comporta espansione, applicazione dei filtri e risoluzione dei riferimenti. In modalità ibrida, queste operazioni si affiancano al recupero vettoriale. Il costo va misurato per ciascuna modalità.
 
-Anche la granularità influenza il confronto. Una relazione può comparire in più documenti, mentre più relazioni possono provenire dallo stesso chunk. Contare gli archi non equivale a contare le evidenze indipendenti. Per un confronto fra modalità servono pertanto unità definite, lo stesso corpus di riferimento e una registrazione di ciò che raggiunge effettivamente il generatore. Una maggiore quantità di contesto non dimostra, da sola, una maggiore copertura della domanda.
+La granularità incide sul confronto: una relazione può comparire in più documenti e più relazioni possono provenire dallo stesso chunk. Il numero di archi non coincide quindi con quello delle evidenze indipendenti. Per confrontare le modalità servono unità definite, lo stesso corpus e una registrazione del testo effettivamente fornito al generatore. La quantità di contesto, da sola, non misura quanto sia coperta la domanda.
 
 I casi di valutazione dovrebbero separare domande risolvibili con un singolo passaggio, domande che richiedono collegamenti e richieste per le quali mancano evidenze. Per ricondurre un errore alla componente che lo ha prodotto, conviene distinguere i problemi di identificazione dalle relazioni errate e registrare quando si perde il riferimento alla fonte o una condizione d'uso. Il protocollo e le misure effettive saranno definiti nel capitolo sperimentale.
 
-Una distinzione introdotta dall'ontologia di dominio è utile se conserva informazioni richieste e l'estrazione riesce ad applicarla con sufficiente affidabilità. Il numero di classi e la profondità della gerarchia descrivono lo schema. Per valutare l'utilità delle distinzioni introdotte occorre misurare come cambiano il recupero delle evidenze, gli errori e le risorse impiegate.
+Una distinzione dell'ontologia di dominio è utile quando conserva informazioni richieste e l'estrazione riesce ad applicarla con sufficiente affidabilità. Il numero di classi e la profondità della gerarchia descrivono lo schema; per valutarne l'utilità bisogna misurare gli effetti sul recupero delle evidenze, sugli errori e sulle risorse impiegate.
 
 Il capitolo successivo esamina come un agente usa lo stato e gli strumenti per decidere quando consultare il grafo. Le verifiche e le condizioni di arresto guidano la scelta di cercare ancora o limitare la risposta quando le evidenze sono incomplete.
 
