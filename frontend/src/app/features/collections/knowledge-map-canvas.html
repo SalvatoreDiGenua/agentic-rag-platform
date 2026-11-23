@@ -79,13 +79,13 @@
       <mat-icon fontIcon="map" />
     </button>
   </div>
+  <span class="canvas-counts">
+    {{
+      'knowledgeMap.counts'
+        | transloco: { nodes: nodes().length, edges: edges().length }
+    }}
+  </span>
 </div>
-<p class="canvas-counts">
-  {{
-    'knowledgeMap.counts'
-      | transloco: { nodes: nodes().length, edges: edges().length }
-  }}
-</p>
 <div
   #viewport
   class="graph-viewport"
@@ -129,9 +129,6 @@
     </div>
   }
 </div>
-<p class="canvas-hint">
-  {{
-    (overview() ? 'knowledgeMap.overviewHint' : 'knowledgeMap.panHint')
-      | transloco
-  }}
-</p>
+@if (overview()) {
+  <p class="canvas-hint">{{ 'knowledgeMap.overviewHint' | transloco }}</p>
+}

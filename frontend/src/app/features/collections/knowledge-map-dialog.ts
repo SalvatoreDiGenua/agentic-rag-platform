@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { BehaviorSubject, catchError, map, of, switchMap } from 'rxjs';
 import {
@@ -29,7 +29,7 @@ export interface KnowledgeMapDialogData {
     MatIconModule,
     MatFormFieldModule,
     MatInputModule,
-    MatProgressBarModule,
+    MatTooltipModule,
     TranslocoPipe,
     KnowledgeMapCanvas,
   ],
@@ -83,6 +83,46 @@ export class KnowledgeMapDialog {
         )
       : [];
   });
+  readonly otherSourceNames = computed(() => {
+    const item = this.selected()?.item;
+    if (!item) return [];
+    const cited = new Set(
+      item.evidence.map((evidence) => evidence.document_id),
+    );
+    const sources = new Set(item.document_ids);
+    return (this.model()?.documents ?? [])
+      .filter(({ id }) => sources.has(id) && !cited.has(id))
+      .map(({ name }) => name);
+  });
+  readonly selectedSources = computed(() => {
+    const item = this.selected()?.item;
+    const quotes = item?.evidence ?? [];
+    if (this.view() === 'documents')
+      return { label: 'knowledgeMap.sources', quotes };
+    if (
+      quotes.length ||
+      item?.kind !== 'schema_relation' ||
+      !('predicate' in item)
+    ) {
+      return { label: 'knowledgeMap.ontologySources', quotes };
+    }
+    const examples = new Map<string, (typeof quotes)[number]>();
+    for (const edge of this.model()?.edges ?? []) {
+      if (edge.predicate !== item.predicate) continue;
+      for (const source of edge.evidence) {
+        const key = JSON.stringify([
+          source.document_id,
+          source.page_number,
+          source.quote,
+        ]);
+        examples.set(key, source);
+      }
+    }
+    return {
+      label: 'knowledgeMap.ontologyExamples',
+      quotes: [...examples.values()].slice(0, 3),
+    };
+  });
 
   constructor() {
     this.requests
@@ -132,11 +172,6 @@ export class KnowledgeMapDialog {
   }
   select(type: 'node' | 'edge', id: string): void {
     this.selection.set({ type, id });
-  }
-  documentName(id: string): string {
-    return (
-      this.model()?.documents.find((document) => document.id === id)?.name ?? id
-    );
   }
   private genericClassName(id: string): string {
     const namespace =

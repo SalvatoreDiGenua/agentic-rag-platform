@@ -301,7 +301,13 @@ describe('KnowledgeMapDialog', () => {
     });
     await fixture.whenStable();
     expect(element.textContent).toContain('Partial view');
-    expect(element.textContent).toContain('Some snapshots unavailable');
+    const notes = element.querySelector<HTMLDetailsElement>(
+      '.map-notices details',
+    )!;
+    expect(notes.open).toBe(false);
+    notes.querySelector('summary')!.click();
+    expect(notes.open).toBe(true);
+    expect(notes.textContent).toContain('Some snapshots unavailable');
     expect(element.textContent).toContain('No extracted knowledge available');
     expect(component.error()).toBe(false);
     fixture.destroy();
@@ -331,6 +337,8 @@ describe('KnowledgeMapDialog', () => {
     expect(inspector.textContent).toContain('Physical page 4');
     expect(inspector.textContent).toContain('<script>plain text</script>');
     expect(inspector.querySelector('script')).toBeNull();
+    expect(inspector.textContent?.match(/Energy\.pdf/g)).toHaveLength(1);
+    expect(inspector.textContent).not.toContain('https://example.org/supports');
     expect(
       element.querySelector('.sr-only[aria-live="polite"]')?.textContent,
     ).toContain('supports');
@@ -338,6 +346,12 @@ describe('KnowledgeMapDialog', () => {
     await fixture.whenStable();
     expect(component.selection()).toBeNull();
     expect(element.textContent).toContain('No matching');
+    element.querySelector<HTMLButtonElement>('.map-state button')!.click();
+    await fixture.whenStable();
+    expect(component.search()).toBe('');
+    expect(document.activeElement).toBe(
+      element.querySelector('input[type="search"]'),
+    );
     component.setSearch('supports');
     await fixture.whenStable();
     expect(component.graph().nodes).toHaveLength(2);
@@ -346,9 +360,11 @@ describe('KnowledgeMapDialog', () => {
     http.verify();
   });
 
-  it('separates active approved declarations from assertions and preserves disabled document scope', async () => {
+  it('hides the document filter in ontology view and restores its previous value', async () => {
     const { fixture, component, http, element } = create();
     http.expectOne(url).flush(graph);
+    component.selectDocument('doc-b');
+    http.expectOne(`${url}?document_id=doc-b`).flush(graph);
     component.setSearch('Battery');
     component.select('node', 'battery');
     component.setView('ontology');
@@ -359,9 +375,7 @@ describe('KnowledgeMapDialog', () => {
       'class-a',
       'class-b',
     ]);
-    expect(
-      (element.querySelector('select') as HTMLSelectElement).disabled,
-    ).toBe(true);
+    expect(element.querySelector('select')).toBeNull();
     expect(element.textContent).toContain('revision 3');
     component.select('edge', 'schema-relation');
     await fixture.whenStable();
@@ -369,10 +383,49 @@ describe('KnowledgeMapDialog', () => {
       'Approved parent class',
     );
     expect(element.querySelector('aside')?.textContent).toContain(
-      'Approved schema declaration',
+      english.knowledgeMap.noOntologyEvidence,
     );
     expect(element.querySelector('aside blockquote')).toBeNull();
     component.setView('documents');
+    await fixture.whenStable();
+    expect(element.querySelector('select')?.value).toBe('doc-b');
+    fixture.destroy();
+    http.verify();
+  });
+
+  it('prefers verified ontology citations and labels same-predicate document examples separately', async () => {
+    const { fixture, component, http, element } = create(false);
+    const example = graph.edges[0].evidence[0];
+    const direct = {
+      ...example,
+      page_number: 9,
+      quote: 'Quoted by the approved proposal.',
+    };
+    const edge = {
+      ...graph.ontology_edges[0],
+      kind: 'schema_relation',
+      predicate: graph.edges[0].predicate,
+    };
+    http.expectOne(url).flush({
+      ...graph,
+      ontology_edges: [edge, { ...edge, id: 'direct', evidence: [direct] }],
+    });
+    component.select('edge', edge.id);
+    await fixture.whenStable();
+    expect(element.querySelector('aside h4')?.textContent).toContain(
+      english.knowledgeMap.ontologyExamples,
+    );
+    expect(element.querySelector('aside blockquote')?.textContent).toContain(
+      example.quote,
+    );
+    component.select('edge', 'direct');
+    await fixture.whenStable();
+    expect(element.querySelector('aside h4')?.textContent).toContain(
+      english.knowledgeMap.ontologySources,
+    );
+    expect(element.querySelector('aside blockquote')?.textContent).toContain(
+      direct.quote,
+    );
     fixture.destroy();
     http.verify();
   });

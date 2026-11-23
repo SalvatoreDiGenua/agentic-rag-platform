@@ -4,11 +4,12 @@ import json
 import re
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from itertools import batched
 from uuid import UUID
 
 from fastapi import HTTPException
 from rdflib import RDF, RDFS, Graph, Literal, URIRef
-from sqlalchemy import Connection, Engine, func, select
+from sqlalchemy import Connection, Engine, Text, Uuid, column, func, select, values
 
 from ..config import Settings
 from ..database.collection import CollectionModel, CollectionOntologyModel
@@ -23,7 +24,7 @@ from ..models.graph_visualization import (
     GraphEvidence,
     GraphNode,
 )
-from ..models.ontology import OntologySchema
+from ..models.ontology import OntologyEvidence, OntologySchema
 from .checkpoints import EXTRACTION_FORMAT
 from .domain_ontology import DomainVocabulary
 from .rdf import KG, ONTOLOGY_VERSION, Predicate
@@ -172,9 +173,70 @@ def _direct_evidence(graph: Graph, subject, document: GraphDocument, pages):
     return _merge_evidence([], result)
 
 
-def _ontology_view(vocabulary: DomainVocabulary | None):
+def _proposal_sources(
+    connection: Connection, collection_id: UUID, schema: OntologySchema
+):
+    references = {
+        (source.document_id, source.page_id, source.quote)
+        for item in [*schema.classes, *schema.relations]
+        for source in item.evidence
+    }
+    verified = {}
+    for batch in batched(sorted(references), PAGE_BATCH):
+        cited = (
+            values(
+                column("document_id", Uuid),
+                column("page_id", Uuid),
+                column("quote", Text),
+            )
+            .data(list(batch))
+            .cte("cited")
+        )
+        page = DocumentPageModel
+        document = DocumentModel
+        statement = (
+            select(document.id, document.name, page.id, page.page_number, cited.c.quote)
+            .select_from(cited)
+            .join(
+                page,
+                (page.id == cited.c.page_id)
+                & (page.document_id == cited.c.document_id),
+            )
+            .join(document, document.id == page.document_id)
+            .where(
+                document.collection_id == collection_id,
+                page.page_number > 0,
+                func.strpos(page.text, cited.c.quote) > 0,
+            )
+        )
+        for document_id, name, page_id, number, quote in connection.execute(statement):
+            verified[(document_id, page_id, quote)] = GraphEvidence(
+                document_id=document_id,
+                document_name=name,
+                page_number=number,
+                quote=quote,
+            )
+    return verified
+
+
+def _ontology_view(connection: Connection, vocabulary: DomainVocabulary | None):
     if vocabulary is None:
         return [], []
+    verified = _proposal_sources(
+        connection, vocabulary.collection_id, vocabulary.schema
+    )
+
+    def sources_for(references: list[OntologyEvidence]) -> list[GraphEvidence]:
+        return _merge_evidence(
+            [],
+            [
+                verified[key]
+                for source in references
+                if (key := (source.document_id, source.page_id, source.quote))
+                in verified
+            ],
+        )
+
     nodes = {
         str(KG.Entity): GraphNode(
             id=str(KG.Entity),
@@ -190,14 +252,15 @@ def _ontology_view(vocabulary: DomainVocabulary | None):
     for item in vocabulary.schema.classes:
         source = str(vocabulary.class_uri(item.id))
         target = str(vocabulary.class_uri(item.parent_id or "Entity"))
+        evidence = sources_for(item.evidence)
         nodes[source] = GraphNode(
             id=source,
             label=item.label,
             description=item.description,
             kind="class",
             class_ids=[],
-            document_ids=[],
-            evidence=[],
+            document_ids=sorted({citation.document_id for citation in evidence}),
+            evidence=evidence,
         )
         edges.append(
             GraphEdge(
@@ -218,6 +281,7 @@ def _ontology_view(vocabulary: DomainVocabulary | None):
             str(vocabulary.class_uri(item.range)),
         )
         predicate = str(vocabulary.predicate_uri(item.id))
+        evidence = sources_for(item.evidence)
         edges.append(
             GraphEdge(
                 id=edge_id(source, predicate, target),
@@ -227,8 +291,8 @@ def _ontology_view(vocabulary: DomainVocabulary | None):
                 description=item.description,
                 kind="schema_relation",
                 predicate=predicate,
-                document_ids=[],
-                evidence=[],
+                document_ids=sorted({citation.document_id for citation in evidence}),
+                evidence=evidence,
             )
         )
     return sorted(nodes.values(), key=lambda item: item.id), sorted(
@@ -418,7 +482,7 @@ def _read_visualization(
         _merge(nodes, doc_nodes)
         _merge(edges, doc_edges)
     observed_nodes, observed_edges, capped = _bounded_graph(nodes, edges)
-    ontology_nodes, ontology_edges = _ontology_view(vocabulary)
+    ontology_nodes, ontology_edges = _ontology_view(connection, vocabulary)
     if capped:
         warnings.append("graph_limit_reached")
     return CollectionGraphVisualization(

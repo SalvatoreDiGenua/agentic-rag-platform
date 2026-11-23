@@ -10,8 +10,8 @@
   gap: 2px;
 }
 .canvas-toolbar {
-  justify-content: space-between;
   gap: 4px 12px;
+  margin-bottom: 6px;
 }
 .canvas-toolbar button {
   min-width: 44px;
@@ -30,14 +30,14 @@
   line-height: 20px;
 }
 .canvas-counts {
-  margin: 4px 0 10px;
+  margin-inline-start: auto;
 }
 .canvas-hint {
   margin: 10px 0 0;
 }
 .graph-viewport {
   position: relative;
-  height: 520px;
+  height: var(--knowledge-map-viewport-height, 520px);
   overflow: hidden;
   border: 1px solid var(--sys-outline-strong);
   border-radius: 8px;
@@ -70,9 +70,6 @@ button:focus-visible {
 }
 @media (max-width: 767px) {
   .graph-viewport {
-    height: 380px;
-  }
-  .canvas-toolbar {
-    justify-content: flex-start;
+    height: var(--knowledge-map-viewport-height, 380px);
   }
 }

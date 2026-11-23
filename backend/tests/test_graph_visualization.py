@@ -23,6 +23,7 @@ from sqlalchemy import (
     Uuid,
     create_engine,
     event,
+    text,
 )
 
 from app.api import knowledge_graph as api
@@ -99,6 +100,7 @@ def store():
         1,
         lambda value: len(value.encode()) if value is not None else None,
     )
+    raw.create_function("strpos", 2, lambda value, quote: value.find(quote) + 1)
     raw.close()
     metadata.create_all(engine)
     with engine.connect() as connection:
@@ -596,6 +598,58 @@ def test_ontology_labels_descriptions_hierarchy_and_declarations_have_no_provena
         for item in [*result.ontology_nodes, *result.ontology_edges]
     )
     assert result.nodes == result.edges == [] and result.ontology_version == str(active)
+
+
+def test_ontology_view_returns_only_verified_proposal_quotes_across_document_filters(
+    store,
+):
+    store.connection.execute(text("ALTER TABLE document_pages ADD COLUMN text TEXT"))
+    document = add_document(store, name="Manuale")
+    filtered_document = add_document(store, name="Altro PDF")
+    outside = add_document(store, collection=uuid4())
+    quote = "A motor supplies power to a bicycle."
+
+    def add_page(document_id):
+        page = uuid4()
+        store.connection.execute(
+            text(
+                "INSERT INTO document_pages (id, document_id, page_number, text) "
+                "VALUES (:page, :doc, 4, :text)"
+            ),
+            {"page": page.hex, "doc": document_id.hex, "text": quote},
+        )
+        return str(page)
+
+    page, outside_page = add_page(document), add_page(outside)
+    data = schema().model_dump(mode="json")
+    source = {"document_id": str(document), "page_id": page, "quote": quote}
+    data["relations"][0]["evidence"] = [
+        source,
+        source,
+        {**source, "quote": "Changed text"},
+        {**source, "document_id": str(filtered_document)},
+        {**source, "document_id": str(outside), "page_id": outside_page},
+    ]
+    data["classes"][1]["evidence"] = [source]
+    approve(store, schema_json=data)
+    result = read(store, filtered_document)
+    relation = next(
+        edge for edge in result.ontology_edges if edge.kind == "schema_relation"
+    )
+    assert relation.document_ids == [document]
+    assert [item.model_dump() for item in relation.evidence] == [
+        {
+            "document_id": document,
+            "document_name": "Manuale",
+            "page_number": 4,
+            "quote": quote,
+        }
+    ]
+    bicycle = next(node for node in result.ontology_nodes if node.label == "Bicicletta")
+    assert bicycle.evidence == relation.evidence
+    assert all(
+        not edge.evidence for edge in result.ontology_edges if edge.kind == "subclass"
+    )
 
 
 def test_approved_domain_assertions_use_schema_labels_and_exact_current_namespace(
