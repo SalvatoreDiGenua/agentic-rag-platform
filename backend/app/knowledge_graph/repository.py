@@ -6,11 +6,12 @@ from threading import Lock
 from uuid import UUID
 
 from rdflib import Graph
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import Select, and_, case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from ..database.collection import CollectionModel, CollectionOntologyModel
 from ..database.document import DocumentModel
 from ..database.knowledge_graph import DocumentKnowledgeGraphModel
 from .rdf import ONTOLOGY_VERSION
@@ -22,6 +23,16 @@ class GraphCorpusTooLarge(ValueError):
 
 class GraphScopeUnavailable(ValueError):
     pass
+
+
+def select_approved_ontology(
+    collection_id: UUID, ontology_id: UUID
+) -> Select[tuple[CollectionOntologyModel]]:
+    return select(CollectionOntologyModel).where(
+        CollectionOntologyModel.id == ontology_id,
+        CollectionOntologyModel.collection_id == collection_id,
+        CollectionOntologyModel.status == "approved",
+    )
 
 
 _SnapshotSources = tuple[tuple[UUID, str], ...]
@@ -118,7 +129,7 @@ class GraphRepository:
         )
 
     def get(self, document_id: UUID) -> Graph | None:
-        version, _ = self._ontology()
+        version, _ = self.active_ontology()
         query = select(DocumentKnowledgeGraphModel.asserted_turtle).where(
             DocumentKnowledgeGraphModel.document_id == document_id,
             DocumentKnowledgeGraphModel.ontology_version == version,
@@ -138,7 +149,7 @@ class GraphRepository:
         """Load a fresh graph unless the read-only retrieval path opts into reuse."""
         if self.scoped and self.collection_id is None:
             return Graph()
-        version, ontology = self._ontology()
+        version, ontology = self.active_ontology()
         ontology_bytes = len(ontology.encode("utf-8")) if ontology else 0
         if ontology_bytes > max_bytes:
             raise GraphCorpusTooLarge
@@ -190,10 +201,10 @@ class GraphRepository:
             sources.append((document_id, turtle))
         return tuple(sources)
 
-    def _ontology(self) -> tuple[str, str | None]:
+    def active_ontology(self) -> tuple[str, str | None]:
+        """Return the snapshot version and Turtle for this repository's scope."""
         if not self.scoped or self.collection_id is None:
             return ONTOLOGY_VERSION, None
-        from ..database.collection import CollectionModel, CollectionOntologyModel
 
         collection = self.session.scalar(
             select(CollectionModel)
@@ -205,11 +216,7 @@ class GraphRepository:
         if collection.active_ontology_id is None:
             return ONTOLOGY_VERSION, None
         ontology = self.session.scalar(
-            select(CollectionOntologyModel).where(
-                CollectionOntologyModel.id == collection.active_ontology_id,
-                CollectionOntologyModel.collection_id == self.collection_id,
-                CollectionOntologyModel.status == "approved",
-            )
+            select_approved_ontology(self.collection_id, collection.active_ontology_id)
         )
         if ontology is None:
             raise GraphScopeUnavailable("graph_incompatible")

@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from rdflib import RDF, RDFS, Graph, Literal, URIRef
@@ -27,8 +27,8 @@ from sqlalchemy import (
 )
 
 from app.api import knowledge_graph as api
+from app.config import get_settings
 from app.dependencies.auth import require_user
-from app.dependencies.config import get_settings
 from app.dependencies.database import get_engine
 from app.knowledge_graph import visualization as view
 from app.knowledge_graph.checkpoints import EXTRACTION_FORMAT
@@ -42,6 +42,7 @@ from app.knowledge_graph.rdf import (
     Predicate,
     build_document_graph,
 )
+from app.knowledge_graph.repository import GraphScopeUnavailable
 from app.models.document import DocumentSourceSpan
 from app.models.graph_visualization import GraphDocument
 from app.models.ontology import OntologySchema
@@ -252,9 +253,8 @@ def test_empty_collection_and_unknown_scope(store):
         == []
     )
     assert result.total_documents == 0
-    with pytest.raises(HTTPException) as error:
+    with pytest.raises(GraphScopeUnavailable, match="collection_not_found"):
         view._read_visualization(store.connection, SimpleNamespace(), uuid4(), None)
-    assert error.value.status_code == 404
 
 
 def test_selected_document_ownership_and_no_foreign_or_independent_facts(store):
@@ -263,9 +263,8 @@ def test_selected_document_ownership_and_no_foreign_or_independent_facts(store):
     independent = uuid4()
     insert(store, "documents", id=independent, collection_id=None, name="Independent")
     for document in [foreign, independent, uuid4()]:
-        with pytest.raises(HTTPException) as error:
+        with pytest.raises(GraphScopeUnavailable, match="document_not_found"):
             read(store, document)
-        assert error.value.status_code == 404
     result = read(store)
     assert [doc.id for doc in result.documents] == [own]
     assert all(item.document_ids == [own] for item in [*result.nodes, *result.edges])
@@ -288,9 +287,8 @@ def test_only_approved_current_version_and_ontology_filter_is_stable(store):
 
 def test_draft_active_pointer_is_not_an_approved_ontology(store):
     approve(store, status="draft")
-    with pytest.raises(HTTPException) as error:
+    with pytest.raises(GraphScopeUnavailable, match="graph_incompatible"):
         read(store)
-    assert error.value.status_code == 409
 
 
 @pytest.mark.parametrize(
@@ -301,6 +299,7 @@ def test_draft_active_pointer_is_not_an_approved_ontology(store):
         (None, 0, None, None, "not_indexed", False),
         ("failed", 0, None, "1", "failed", True),
         ("indexing", 1, None, "1", "indexing", True),
+        ("indexing", 12, None, "1", "indexing", True),
         ("indexing", 13, None, "1", "stale", True),
         ("failed", 0, EXTRACTION_FORMAT - 1, "1", "queued", True),
     ],
@@ -809,3 +808,27 @@ def test_api_auth_operation_and_exact_required_contract(monkeypatch, store):
         == expected
     )
     assert client.get(path, params={"document_id": "bad-uuid"}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "code,status,detail",
+    [
+        ("collection_not_found", 404, "Collection not found"),
+        ("document_not_found", 404, "Document not found"),
+        ("graph_incompatible", 409, "Collection ontology is unavailable"),
+    ],
+)
+def test_visualization_api_translates_scope_errors(monkeypatch, code, status, detail):
+    app = FastAPI()
+    app.include_router(api.router)
+    app.dependency_overrides[get_engine] = lambda: None
+    app.dependency_overrides[get_settings] = lambda: None
+
+    def unavailable(*args):
+        raise GraphScopeUnavailable(code)
+
+    monkeypatch.setattr(api, "get_collection_visualization", unavailable)
+    with TestClient(app) as client:
+        response = client.get(f"/collections/{uuid4()}/visualization")
+    assert response.status_code == status
+    assert response.json() == {"detail": detail}

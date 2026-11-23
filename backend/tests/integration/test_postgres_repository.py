@@ -371,9 +371,9 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
 
     from fastapi.testclient import TestClient
 
+    from app.config import get_settings
     from app.dependencies.auth import require_user
     from app.dependencies.chunking import get_chunking_service
-    from app.dependencies.config import get_settings
     from app.dependencies.database import get_engine
     from app.dependencies.retrieval import (
         get_query_embedding_factory,

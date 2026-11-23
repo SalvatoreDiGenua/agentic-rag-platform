@@ -2,8 +2,7 @@ from functools import lru_cache
 
 from langchain_openai import ChatOpenAI
 
-from ..config import Settings
-from .config import get_settings
+from ..config import Settings, get_settings
 
 
 def build_open_ai_model(

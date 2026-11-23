@@ -437,7 +437,7 @@ def test_real_pipeline_stage_boundaries_have_no_checked_out_connection(
     monkeypatch.setattr("app.services.pdf_extractor.PdfReader", lambda _: reader)
     monkeypatch.setattr("app.services.pdf_extractor._extract_page_text", extract_page)
     monkeypatch.setattr(
-        "app.dependencies.embedding.get_embedding_service", lambda: Embedder()
+        "app.services.embedding.get_embedding_service", lambda: Embedder()
     )
     monkeypatch.setattr(
         "app.services.ingestion.get_embedding_tokenizer", lambda: tokenizer

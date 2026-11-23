@@ -274,10 +274,6 @@ class ConversationService:
     def exists(self, conversation_id: UUID) -> bool:
         return self.repository.exists(conversation_id=conversation_id)
 
-    def exsist(self, conversation_id: UUID) -> bool:
-        """Deprecated spelling, kept for compatibility with older callers."""
-        return self.exists(conversation_id)
-
     def _extract_agent_response(
         self,
         messages: list[BaseMessage],

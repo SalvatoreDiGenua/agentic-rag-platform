@@ -2,19 +2,22 @@
 
 Run: docker compose run --rm backend python -m app.database.check_connection
 """
+
 import sys
 
 from sqlalchemy import text
 
-from ..dependencies.config import get_settings
-from ..dependencies.database import get_engine
+from ..config import get_settings
+from .connection import get_engine
 
 
 def main() -> int:
     try:
         settings = get_settings()
-    except Exception as exc:
-        print(f"Database configuration invalid ({type(exc).__name__}).", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - report only the exception type
+        print(
+            f"Database configuration invalid ({type(exc).__name__}).", file=sys.stderr
+        )
         return 2
 
     print(
@@ -28,7 +31,9 @@ def main() -> int:
                 text("SELECT current_database(), current_user")
             ).one()
             vector_installed = connection.execute(
-                text("SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname = 'vector')")
+                text(
+                    "SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname = 'vector')"
+                )
             ).scalar_one()
             tables = connection.execute(
                 text(
@@ -41,7 +46,7 @@ def main() -> int:
         print(f"pgvector extension: {'installed' if vector_installed else 'MISSING'}")
         print(f"Core tables present: {tables}/2")
         return 0
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - redact driver errors at the CLI boundary
         # Avoid printing full DSNs and secrets from chained DB exceptions.
         print(
             f"Connection FAILED ({type(exc).__name__}). "

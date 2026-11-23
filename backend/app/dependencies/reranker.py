@@ -2,8 +2,8 @@ from functools import lru_cache
 
 import httpx
 
+from ..config import get_settings
 from ..services.reranker import OmniRouteRerankerService, RerankerService
-from .config import get_settings
 
 
 @lru_cache

@@ -8,7 +8,8 @@ from pypdf import PdfWriter
 
 from app.errors import DocumentTooLargeError, InvalidDocumentError
 from app.models.document import Document
-from app.services.document import MAX_DOCUMENT_BYTES, DocumentService
+from app.pdf_upload import MAX_DOCUMENT_BYTES
+from app.services.document import DocumentService
 from app.services.pdf_extractor import PdfExtractorService
 
 

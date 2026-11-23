@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -8,7 +8,7 @@ from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..database.document import DocumentModel
 from ..database.graph_checkpoint import (
     DocumentGraphExtractionCheckpointModel as Checkpoint,
@@ -20,10 +20,10 @@ from ..database.knowledge_graph import (
     DocumentKnowledgeGraphModel,
     GraphIndexAttemptModel,
 )
-from ..dependencies.config import get_settings
 from ..dependencies.database import get_engine, get_session
 from ..dependencies.scope import get_collection_scope
 from ..knowledge_graph.checkpoints import EXTRACTION_FORMAT
+from ..knowledge_graph.index_status import resolve_index_status
 from ..knowledge_graph.repository import GraphRepository, GraphScopeUnavailable
 from ..knowledge_graph.visualization import get_collection_visualization
 from ..models.graph_visualization import CollectionGraphVisualization
@@ -44,7 +44,16 @@ def get_collection_graph_visualization(
     settings: Annotated[Settings, Depends(get_settings)],
     document_id: UUID | None = None,
 ) -> CollectionGraphVisualization:
-    return get_collection_visualization(engine, settings, collection_id, document_id)
+    try:
+        return get_collection_visualization(
+            engine, settings, collection_id, document_id
+        )
+    except GraphScopeUnavailable as error:
+        status, detail = {
+            "collection_not_found": (404, "Collection not found"),
+            "document_not_found": (404, "Document not found"),
+        }.get(str(error), (409, "Collection ontology is unavailable"))
+        raise HTTPException(status, detail) from None
 
 
 class GraphIndexStatus(BaseModel):
@@ -88,7 +97,7 @@ def _ontology(session: Session, collection_id: UUID | None) -> tuple[str, str | 
     try:
         return GraphRepository(
             session, collection_id=collection_id, scoped=True
-        )._ontology()
+        ).active_ontology()
     except GraphScopeUnavailable:
         raise HTTPException(409, "Collection ontology is unavailable") from None
 
@@ -149,21 +158,18 @@ def graph_index_status(
     )
     attempt = session.get(GraphIndexAttemptModel, document_id)
     work = session.get(GraphWork, document_id)
-    available = snapshot_version == version
-    state = (
-        "ready"
-        if available
-        else "stale"
-        if snapshot_version is not None
-        else "not_indexed"
+    state, available = resolve_index_status(
+        version,
+        snapshot_version,
+        now=datetime.now(UTC),
+        attempt_version=attempt.ontology_version if attempt is not None else None,
+        attempt_status=attempt.status if attempt is not None else None,
+        started_at=attempt.started_at if attempt is not None else None,
+        work_version=work.ontology_version if work is not None else None,
+        extraction_format=work.extraction_format if work is not None else None,
     )
     stats = {}
     if attempt is not None and attempt.ontology_version == version:
-        state = attempt.status
-        if state == "indexing" and datetime.now(UTC) - attempt.started_at > timedelta(
-            minutes=12
-        ):
-            state = "stale"
         stats = {
             name: getattr(attempt, name)
             for name in (
@@ -181,7 +187,6 @@ def graph_index_status(
             error=work.error,
         )
         if work.extraction_format != EXTRACTION_FORMAT:
-            state = "queued"
             stats.update(completed_chunks=0, total_chunks=None, error=None)
     return GraphIndexStatus(
         document_id=document_id,

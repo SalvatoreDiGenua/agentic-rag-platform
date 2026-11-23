@@ -7,6 +7,7 @@ from huggingface_hub.errors import LocalEntryNotFoundError
 from pydantic import SecretStr
 from tokenizers import Tokenizer
 
+from ..config import get_settings
 from ..constants import VECTOR_DIMENSIONS
 
 _TOKENIZER_REPO = "Xenova/paraphrase-multilingual-mpnet-base-v2"
@@ -120,3 +121,17 @@ class EmbeddingService:
                 raise ValueError("Embedding vector has an invalid value.")
             vectors[index] = vector
         return vectors
+
+
+def get_embedding_tokenizer() -> Tokenizer:
+    return load_embedding_tokenizer(get_settings().chunking_tokenizer_path)
+
+
+@lru_cache
+def get_embedding_service() -> EmbeddingService:
+    settings = get_settings()
+    return EmbeddingService(
+        base_url=settings.open_ai_url,
+        api_key=settings.omniroute_api_key,
+        model=settings.embedding_model,
+    )

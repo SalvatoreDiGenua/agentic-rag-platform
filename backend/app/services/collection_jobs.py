@@ -13,10 +13,8 @@ from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from ..config import get_settings
 from ..database.collection import CollectionJobModel
-from ..dependencies.config import get_settings
-from ..dependencies.database import get_engine
-from ..dependencies.open_ai_model import build_open_ai_model
 from ..knowledge_graph.checkpoints import (
     GraphCollectionFailed,
     GraphContinuation,
@@ -31,6 +29,7 @@ from ..repositories.collection import (
     CollectionRepository,
 )
 from .collection import CollectionService
+from .open_ai_model import build_open_ai_model
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
@@ -422,11 +421,3 @@ class CollectionJobRunner:
             stop.set()
             heartbeat.join(timeout=2)
         return True
-
-
-def queue_metadata(collection_id: UUID, *, explicit: bool = False) -> None:
-    """Post-upload hook uses its own short-lived session."""
-    with Session(get_engine()) as session:
-        CollectionService(CollectionRepository(session)).queue_metadata(
-            collection_id, explicit=explicit
-        )

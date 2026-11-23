@@ -123,7 +123,7 @@ def create_fixture(engine, relations, documents):
 
 def read_baseline(repo, max_bytes):
     """Same two statements and byte checks as the original scoped loader."""
-    version, ontology = repo._ontology()
+    version, ontology = repo.active_ontology()
     ontology_bytes = len(ontology.encode("utf-8")) if ontology else 0
     if ontology_bytes > max_bytes:
         raise GraphCorpusTooLarge
@@ -155,7 +155,7 @@ def measure(engine, collection_id, mode):
     sample = {}
     graphs, evidence = [], []
     orig_load = GraphRepository.load_corpus
-    orig_ontology = GraphRepository._ontology
+    orig_ontology = GraphRepository.active_ontology
     orig_search = retrieval_module.search_evidence
 
     def time_read(call, *args, **kwargs):
@@ -180,7 +180,7 @@ def measure(engine, collection_id, mode):
             with (
                 patch.object(
                     GraphRepository,
-                    "_ontology",
+                    "active_ontology",
                     lambda repo: time_read(orig_ontology, repo),
                 ),
                 patch.object(

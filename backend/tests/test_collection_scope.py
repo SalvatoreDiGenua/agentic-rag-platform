@@ -88,7 +88,7 @@ def test_administrative_repository_can_list_all_documents():
 def test_graph_snapshot_filters_collection_before_candidate_enumeration(monkeypatch):
     session = MagicMock()
     session.execute.return_value = []
-    monkeypatch.setattr(GraphRepository, "_ontology", lambda _: ("1", None))
+    monkeypatch.setattr(GraphRepository, "active_ontology", lambda _: ("1", None))
     repository = GraphRepository(session, collection_id=uuid4(), scoped=True)
     repository.load_corpus(max_bytes=1000)
     session.execute.assert_called_once()

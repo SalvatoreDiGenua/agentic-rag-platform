@@ -12,8 +12,8 @@ from alembic.migration import MigrationContext
 from sqlalchemy import MetaData, inspect, text
 from sqlalchemy.schema import BLANK_SCHEMA
 
-from ..dependencies.database import get_engine
 from . import initialize_db  # noqa: F401 (register pgvector's reflection types)
+from .connection import get_engine
 
 MIGRATIONS = Path(__file__).parents[2] / "migrations"
 BASELINE = "20261113_baseline"

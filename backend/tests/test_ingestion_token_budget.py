@@ -13,7 +13,7 @@ from app.services.ingestion import IngestionProcessor
 
 
 def test_worker_embeds_complete_leaves_with_runtime_token_budget(monkeypatch):
-    import app.dependencies.embedding as dependencies
+    import app.services.embedding as dependencies
 
     tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
     tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()

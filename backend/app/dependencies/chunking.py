@@ -2,9 +2,9 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from ..services import embedding
 from ..services.chunking import ChunkingService
 from ..services.embedding import EmbeddingService
-from . import embedding
 
 
 def get_chunking_service(

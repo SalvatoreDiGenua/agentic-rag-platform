@@ -23,6 +23,7 @@ from ...models.document import (
     DocumentVector,
     DocumentVectors,
 )
+from ..collection import CollectionRepository
 from .repository import DocumentRepository
 
 _IDENTIFIER = re.compile(
@@ -93,12 +94,9 @@ class PostgresDocumentRepository(DocumentRepository):
             if self.scoped and document.collection_id != self.collection_id:
                 raise ValueError("Document must belong to the selected collection")
             if document.collection_id is not None:
-                from ...repositories.collection import CollectionRepository
-                from ...services.collection import CollectionService
-
                 # Lock and enqueue before flushing the document: FK locks must
                 # follow the collection lock used by approval and deletion.
-                CollectionService(CollectionRepository(self.session)).stage_upload(
+                CollectionRepository(self.session).stage_upload(
                     document.collection_id, auto_graph_index=self.auto_graph_index
                 )
             pages = {

@@ -5,12 +5,13 @@ from threading import Event, Thread
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..config import get_settings
 from ..constants import EMBED_BATCH_SIZE
-from ..dependencies.embedding import get_embedding_tokenizer
 from ..errors import DocumentCapacityError, InvalidDocumentError, NoIndexableTextError
 from ..models.document import Document
 from ..repositories.ingestion import IngestionRepository
 from .chunking import ChunkingService
+from .embedding import get_embedding_tokenizer
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ class IngestionProcessor:
             raise NoIndexableTextError("This PDF has no searchable text.")
         check()
         progress("embedding", 0, sum(chunk.id not in parents for chunk in chunks))
-        from ..dependencies.embedding import get_embedding_service
+        from .embedding import get_embedding_service
 
         chunker.embedding_service = get_embedding_service()
         check()
@@ -84,8 +85,6 @@ class IngestionProcessor:
 class IngestionJobRunner:
     def __init__(self, engine, *, settings=None, processor_factory=None):
         if settings is None:
-            from ..dependencies.config import get_settings
-
             settings = get_settings()
         self.repository = IngestionRepository(engine, settings=settings)
         self.processor_factory = processor_factory or (

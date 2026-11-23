@@ -124,9 +124,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
-    from ..dependencies.config import get_settings
-    from ..dependencies.database import get_engine
-    from ..dependencies.embedding import get_embedding_service
+    from ..config import get_settings
+    from ..services.embedding import get_embedding_service
+    from .connection import get_engine
 
     settings = get_settings()
     updated = reembed_collection(

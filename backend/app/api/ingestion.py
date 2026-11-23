@@ -3,41 +3,21 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.routing import APIRoute
 
+from .. import pdf_upload
 from ..dependencies.ingestion import get_ingestion_repository
+from ..errors import DocumentTooLargeError, InvalidDocumentError
 from ..models.ingestion import IngestionAcceptedItem, IngestionBatchResult, IngestionJob
 from ..repositories.ingestion import (
     IngestionCapacity,
     IngestionConflict,
     IngestionRepository,
 )
-
-MAX_FILE_BYTES = 20 * 1024 * 1024
-MAX_BATCH_BYTES = 50 * 1024 * 1024
-MAX_BODY_BYTES = MAX_BATCH_BYTES + 1024 * 1024
+from .document_upload import BulkUploadRoute, require_batch_size
 
 
-class IngestionUploadRoute(APIRoute):
-    def get_route_handler(self):
-        handler = super().get_route_handler()
-
-        async def bounded(request: Request):
-            received = 0
-
-            async def receive():
-                nonlocal received
-                message = await request.receive()
-                received += len(message.get("body", b""))
-                if received > MAX_BODY_BYTES:
-                    raise HTTPException(
-                        413, "Upload body exceeds the 50 MiB batch limit."
-                    )
-                return message
-
-            return await handler(Request(request.scope, receive))
-
-        return bounded
+class IngestionUploadRoute(BulkUploadRoute):
+    body_limit_detail = "Upload body exceeds the 50 MiB batch limit."
 
 
 router = APIRouter(
@@ -63,8 +43,12 @@ async def _call(method, *args, **kwargs):
     operation_id="enqueue_ingestion_jobs",
 )
 async def enqueue_ingestion_jobs(
-    files: Annotated[list[UploadFile], File(min_length=1, max_length=10)],
-    idempotency_keys: Annotated[list[UUID], Form(min_length=1, max_length=10)],
+    files: Annotated[
+        list[UploadFile], File(min_length=1, max_length=pdf_upload.MAX_BATCH_FILES)
+    ],
+    idempotency_keys: Annotated[
+        list[UUID], Form(min_length=1, max_length=pdf_upload.MAX_BATCH_FILES)
+    ],
     collection_id: UUID | None = None,
     repository: IngestionRepository = Depends(get_ingestion_repository),
 ) -> IngestionBatchResult:
@@ -72,33 +56,30 @@ async def enqueue_ingestion_jobs(
         idempotency_keys
     ):
         raise HTTPException(422, "Provide one distinct idempotency key for each file.")
-    if sum(file.size or 0 for file in files) > MAX_BATCH_BYTES:
-        raise HTTPException(413, "PDF files exceed the 50 MiB batch limit.")
+    require_batch_size(sum(file.size or 0 for file in files))
     # Validate/read the entire bounded batch before any durable admission.
     prepared = []
     total = 0
     for file in files:
-        content = await file.read(MAX_FILE_BYTES + 1)
+        content = await file.read(pdf_upload.MAX_DOCUMENT_BYTES + 1)
         total += len(content)
-        if total > MAX_BATCH_BYTES:
-            raise HTTPException(413, "PDF files exceed the 50 MiB batch limit.")
+        require_batch_size(total)
         prepared.append((file.filename or "", content))
     items = []
     for (filename, content), key in zip(prepared, idempotency_keys, strict=True):
-        if len(content) > MAX_FILE_BYTES:
+        try:
+            pdf_upload.validate_pdf_content(content)
+            pdf_upload.validate_pdf_filename(filename)
+        except DocumentTooLargeError as exc:
             items.append(
                 IngestionAcceptedItem(
                     filename=filename,
                     error_code="file_too_large",
-                    error="PDF exceeds the 20 MiB upload limit.",
+                    error=str(exc),
                 )
             )
             continue
-        if (
-            not filename
-            or not filename.lower().endswith(".pdf")
-            or not content.startswith(b"%PDF-")
-        ):
+        except InvalidDocumentError:
             items.append(
                 IngestionAcceptedItem(
                     filename=filename,

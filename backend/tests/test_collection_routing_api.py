@@ -10,9 +10,9 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from app.api.conversations import router
+from app.config import get_settings
 from app.dependencies.auth import require_user
 from app.dependencies.collection_routing import get_collection_routing_service
-from app.dependencies.config import get_settings
 from app.models.conversation_start import StartConversationResult
 from app.security.sessions import COOKIE_NAME, create_session
 

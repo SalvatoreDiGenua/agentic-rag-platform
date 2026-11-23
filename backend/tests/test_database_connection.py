@@ -1,10 +1,11 @@
 """Database connection URL must preserve passwords with special characters."""
+
 from types import SimpleNamespace
 
 from pydantic import SecretStr
 from sqlalchemy.engine import URL
 
-from app.dependencies.database import _get_database_url
+from app.database.connection import database_url
 
 
 def test_url_uses_container_db_hostname_and_port():
@@ -15,7 +16,7 @@ def test_url_uses_container_db_hostname_and_port():
         postgres_password=SecretStr("simple-password"),
         postgres_db="agentic_rag",
     )
-    url = _get_database_url(settings)
+    url = database_url(settings)
 
     assert isinstance(url, URL)
     assert url.drivername == "postgresql+psycopg"
@@ -33,7 +34,7 @@ def test_url_preserves_special_characters_in_password():
         postgres_password=SecretStr(password),
         postgres_db="demo",
     )
-    url = _get_database_url(settings)
+    url = database_url(settings)
 
     assert url.password == password
     assert url.username == "demo"

@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -14,6 +15,21 @@ from app.models.document import (
 )
 from app.models.validation import GroundingVerdict, RelevanceGrade
 from app.services.validation import ValidationService
+
+
+class FakeConversationRepository:
+    def __init__(self, history=None):
+        self.messages = list(history or [])
+
+    def add_message(self, conversation_id, message):
+        saved = message.model_copy(
+            update={"id": uuid4(), "created_at": datetime.now(UTC)}
+        )
+        self.messages.append(saved)
+        return saved
+
+    def get_messages(self, conversation_id):
+        return list(self.messages)
 
 
 def make_chunk(

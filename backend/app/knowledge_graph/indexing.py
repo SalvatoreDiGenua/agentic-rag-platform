@@ -17,8 +17,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from ..config import get_settings
 from ..database import conversation  # noqa: F401  (register ORM relationships)
-from ..database.collection import CollectionModel, CollectionOntologyModel
+from ..database.collection import CollectionModel
+from ..database.connection import get_engine
 from ..database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
 from ..database.graph_checkpoint import (
     DocumentGraphExtractionCheckpointModel as Checkpoint,
@@ -27,12 +29,10 @@ from ..database.graph_checkpoint import (
     DocumentGraphWorkModel as GraphWork,
 )
 from ..database.knowledge_graph import GraphIndexAttemptModel
-from ..dependencies.config import get_settings
-from ..dependencies.database import get_engine
-from ..dependencies.open_ai_model import build_open_ai_model
 from ..models.document import DocumentChunk, DocumentPage
 from ..models.ontology import OntologySchema
 from ..repositories.collection import DIVERSE_SAMPLE_POLICY
+from ..services.open_ai_model import build_open_ai_model
 from .checkpoints import (
     EXTRACTION_FORMAT,
     MAX_DOCUMENT_FAILURES,
@@ -46,7 +46,7 @@ from .checkpoints import (
 from .domain_ontology import DomainVocabulary
 from .extraction import ExtractionCounts, KnowledgeExtractor
 from .rdf import ONTOLOGY_VERSION
-from .repository import GraphRepository
+from .repository import GraphRepository, select_approved_ontology
 
 logger = logging.getLogger(__name__)
 INDEX_ERRORS = (
@@ -82,12 +82,10 @@ def _resolve_scope(session: Session, document_id: UUID) -> IndexScope:
         raise LookupError("Collection not found.")
     if collection.active_ontology_id is None:
         return IndexScope(collection.id, ONTOLOGY_VERSION)
-    ontology = session.get(CollectionOntologyModel, collection.active_ontology_id)
-    if (
-        ontology is None
-        or ontology.collection_id != collection.id
-        or ontology.status != "approved"
-    ):
+    ontology = session.scalar(
+        select_approved_ontology(collection.id, collection.active_ontology_id)
+    )
+    if ontology is None:
         raise ValueError("Collection active ontology is invalid.")
     return IndexScope(
         collection.id,

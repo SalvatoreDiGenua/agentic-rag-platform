@@ -1,8 +1,8 @@
+from fastapi import Depends
+
+from ..config import Settings, get_settings
 from ..services.llm import LLMService
 from ..services.omniroute_llm import OmnirouteLLMService
-from fastapi import Depends
-from ..config import Settings
-from ..dependencies.config import get_settings
 
 
 def get_llm_service(settings: Settings = Depends(get_settings)) -> LLMService:

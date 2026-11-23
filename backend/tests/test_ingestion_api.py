@@ -88,7 +88,7 @@ def test_key_shape_rejected_before_admission(api):
 
 def test_batch_bytes_rejected_before_any_file_is_accepted(api):
     client, repository = api
-    with patch("app.api.ingestion.MAX_BATCH_BYTES", 10):
+    with patch("app.pdf_upload.MAX_BATCH_BYTES", 10):
         response = client.post(
             "/ingestion/jobs",
             data={"idempotency_keys": [str(uuid4()), str(uuid4())]},
@@ -96,6 +96,27 @@ def test_batch_bytes_rejected_before_any_file_is_accepted(api):
         )
     assert response.status_code == 413
     repository.enqueue.assert_not_called()
+
+
+def test_oversized_file_is_a_per_file_error_even_with_an_invalid_name(api):
+    client, repository = api
+    repository.enqueue.return_value = dto()
+    with patch("app.pdf_upload.MAX_DOCUMENT_BYTES", 8):
+        response = client.post(
+            "/ingestion/jobs",
+            data={"idempotency_keys": [str(uuid4()), str(uuid4())]},
+            files=[
+                ("files", ("oversized.txt", b"non-PDF bytes")),
+                ("files", ("valid.PDF", b"%PDF-1.7")),
+            ],
+        )
+
+    assert response.status_code == 202
+    oversized, valid = response.json()["items"]
+    assert oversized["error_code"] == "file_too_large"
+    assert oversized["error"] == "PDF exceeds the 20 MiB upload limit."
+    assert valid["job"] is not None
+    assert repository.enqueue.call_count == 1
 
 
 def test_idempotency_conflict_is_per_file_and_quota_is_429(api):

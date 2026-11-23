@@ -13,10 +13,9 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database.collection import CollectionModel
-from app.dependencies.config import get_settings
 from app.dependencies.database import get_engine
-from app.dependencies.embedding import get_embedding_service
 from app.dependencies.reranker import get_reranker_service
 from app.dependencies.retrieval import (
     get_retrieval_service,
@@ -25,6 +24,7 @@ from app.dependencies.retrieval import (
 from app.knowledge_graph.rdf import ONTOLOGY_VERSION
 from app.models.retrieval import RetrievalMode
 from app.repositories.document.postgres import PostgresDocumentRepository
+from app.services.embedding import get_embedding_service
 from app.services.retrieval import RERANK_CANDIDATE_FACTOR, RetrievalService
 
 from .graph_rag import (

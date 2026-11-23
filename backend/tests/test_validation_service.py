@@ -7,8 +7,9 @@ from langchain_openai import ChatOpenAI
 from pydantic import ValidationError
 
 from app.config import Settings
-from app.dependencies import open_ai_model, validation
+from app.dependencies import validation
 from app.models.validation import RelevanceGrade
+from app.services import open_ai_model
 from tests.helpers import make_chunk, make_validation_service
 
 

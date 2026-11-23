@@ -1,7 +1,7 @@
 import threading
+from datetime import UTC, datetime
 from types import SimpleNamespace
-from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -13,10 +13,10 @@ from app.dependencies.conversation import (
     get_conversation_service,
 )
 from app.dependencies.document import get_document_service
-from app.dependencies.embedding import get_embedding_service
 from app.dependencies.reranker import get_reranker_service
 from app.dependencies.scope import get_collection_scope
 from app.models.conversation import Conversation, ConversationMessage
+from app.services.embedding import get_embedding_service
 
 
 def test_retrieval_mode_is_only_configurable_in_agent_settings():
@@ -54,17 +54,17 @@ class RecordingConversationService:
                 verification_status="not_required", verified_claims=[]
             )
         )
-        self.exsist_thread = None
+        self.exists_thread = None
         self.agent_thread = None
         self.messages = []
 
     def exists(self, conversation_id):
-        self.exsist_thread = threading.get_ident()  # eseguito sull'event loop
+        self.exists_thread = threading.get_ident()
         return self.exists_value
 
     def add_message_with_agent(self, conversation_id, content):
         self.agent_thread = threading.get_ident()  # deve essere un thread del pool
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         def msg(role, text):
             return ConversationMessage(
@@ -85,7 +85,7 @@ class RecordingConversationService:
     def get(self, conversation_id):
         return Conversation(
             id=conversation_id,
-            created_at=datetime.now(timezone.utc),
+            created_at=datetime.now(UTC),
             messages=self.messages,
         )
 
@@ -124,7 +124,9 @@ def _client(conversation_service, document_service):
     ("method", "path", "status", "body"),
     [
         ("POST", "", 201, "conversation"),
+        ("POST", "?collection_id={scope}", 201, "conversation"),
         ("GET", "", 200, "list"),
+        ("GET", "?collection_id={scope}", 200, "list"),
         ("GET", "/{id}", 200, "conversation"),
         ("GET", "/{missing}", 404, "missing"),
         ("DELETE", "/{id}", 200, "deleted"),
@@ -132,11 +134,25 @@ def _client(conversation_service, document_service):
     ],
 )
 def test_conversation_crud_works_without_loading_models(method, path, status, body):
-    saved = Conversation(id=uuid4(), created_at=datetime.now(timezone.utc))
+    scope = uuid4() if "{scope}" in path else None
+    saved = Conversation(id=uuid4(), created_at=datetime.now(UTC), collection_id=scope)
     missing_id = uuid4()
+    scope_calls = []
+
+    def create(collection_id=None):
+        scope_calls.append(collection_id)
+        return saved
+
+    def get_all(collection_id=None):
+        scope_calls.append(collection_id)
+        return [saved]
+
+    def resolve_scope(collection_id: UUID | None = None):
+        return collection_id
+
     repository = SimpleNamespace(
-        create=lambda: saved,
-        get_all=lambda: [saved],
+        create=create,
+        get_all=get_all,
         get=lambda conversation_id: saved if conversation_id == saved.id else None,
         delete=lambda conversation_id: conversation_id == saved.id,
     )
@@ -148,12 +164,13 @@ def test_conversation_crud_works_without_loading_models(method, path, status, bo
     app.include_router(conversations.router, prefix="/conversations")
     app.dependency_overrides[get_conversation_repository] = lambda: repository
     # Scope resolution uses its own DB session, independently of the repository.
-    app.dependency_overrides[get_collection_scope] = lambda: None
+    app.dependency_overrides[get_collection_scope] = resolve_scope
     app.dependency_overrides[get_embedding_service] = fail_if_model_is_needed
     app.dependency_overrides[get_reranker_service] = fail_if_model_is_needed
 
     response = TestClient(app).request(
-        method, "/conversations" + path.format(id=saved.id, missing=missing_id)
+        method,
+        "/conversations" + path.format(id=saved.id, missing=missing_id, scope=scope),
     )
 
     assert response.status_code == status
@@ -167,6 +184,8 @@ def test_conversation_crud_works_without_loading_models(method, path, status, bo
             "not_deleted": False,
         }[body]
     )
+    if not path.startswith("/"):
+        assert scope_calls == [scope]
 
 
 def test_blocking_work_runs_off_the_event_loop():
@@ -193,7 +212,7 @@ def test_blocking_work_runs_off_the_event_loop():
     assert document_service.inserted == ["doc.pdf"]
     assert conversation_service.agent_thread != document_service.loop_thread
     assert document_service.insert_thread != document_service.loop_thread
-    assert conversation_service.exsist_thread != document_service.loop_thread
+    assert conversation_service.exists_thread != document_service.loop_thread
 
 
 def test_unknown_conversation_returns_404_before_ingesting_the_file():

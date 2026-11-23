@@ -17,7 +17,7 @@ def test_chunking_dependency_loads_tokenizer_only_when_needed(monkeypatch):
         return tokenizer
 
     monkeypatch.setattr(
-        "app.dependencies.embedding.get_embedding_tokenizer", load_tokenizer
+        "app.services.embedding.get_embedding_tokenizer", load_tokenizer
     )
     service = get_chunking_service(object())
     assert tokenizer_requests == []

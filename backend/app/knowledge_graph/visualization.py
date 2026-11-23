@@ -2,12 +2,11 @@
 
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from hashlib import sha256
 from itertools import batched
 from uuid import UUID
 
-from fastapi import HTTPException
 from rdflib import RDF, RDFS, Graph, Literal, URIRef
 from sqlalchemy import Connection, Engine, Text, Uuid, column, func, select, values
 
@@ -25,9 +24,10 @@ from ..models.graph_visualization import (
     GraphNode,
 )
 from ..models.ontology import OntologyEvidence, OntologySchema
-from .checkpoints import EXTRACTION_FORMAT
 from .domain_ontology import DomainVocabulary
+from .index_status import resolve_index_status
 from .rdf import KG, ONTOLOGY_VERSION, Predicate
+from .repository import GraphScopeUnavailable, select_approved_ontology
 
 MAX_DOCUMENTS = 200
 MAX_BYTES = 4 * 1024 * 1024
@@ -65,16 +65,16 @@ def _merge_evidence(first, second):
 
 
 def _status(row, version: str, now: datetime) -> GraphDocument:
-    available = row.snapshot_version == version
-    status = (
-        "ready" if available else "stale" if row.snapshot_version else "not_indexed"
+    status, available = resolve_index_status(
+        version,
+        row.snapshot_version or None,
+        now=now,
+        attempt_version=row.attempt_version,
+        attempt_status=row.attempt_status,
+        started_at=row.started_at,
+        work_version=row.work_version,
+        extraction_format=row.extraction_format,
     )
-    if row.attempt_version == version:
-        status = row.attempt_status
-        if status == "indexing" and now - row.started_at > timedelta(minutes=12):
-            status = "stale"
-    if row.work_version == version and row.extraction_format != EXTRACTION_FORMAT:
-        status = "queued"
     return GraphDocument(
         id=row.id, name=row.name, status=status, snapshot_available=available
     )
@@ -114,7 +114,7 @@ def _catalog(connection: Connection, collection_id: UUID, document_id: UUID | No
             query.where(DocumentModel.id == document_id)
         ).first()
         if selected is None:
-            raise HTTPException(404, "Document not found")
+            raise GraphScopeUnavailable("document_not_found")
         rows = sorted(
             [*rows[: MAX_DOCUMENTS - 1], selected], key=lambda row: (row.name, row.id)
         )
@@ -416,23 +416,21 @@ def _read_visualization(
         )
     ).first()
     if collection is None:
-        raise HTTPException(404, "Collection not found")
+        raise GraphScopeUnavailable("collection_not_found")
     ontology_id, ontology_number, vocabulary = None, None, None
     warnings = []
     if collection.active_ontology_id is not None:
         ontology = connection.execute(
-            select(
+            select_approved_ontology(
+                collection_id, collection.active_ontology_id
+            ).with_only_columns(
                 CollectionOntologyModel.id,
                 CollectionOntologyModel.version,
                 CollectionOntologyModel.schema_json,
-            ).where(
-                CollectionOntologyModel.id == collection.active_ontology_id,
-                CollectionOntologyModel.collection_id == collection_id,
-                CollectionOntologyModel.status == "approved",
             )
         ).first()
         if ontology is None:
-            raise HTTPException(409, "Collection ontology is unavailable")
+            raise GraphScopeUnavailable("graph_incompatible")
         ontology_id, ontology_number = ontology.id, ontology.version
         try:
             vocabulary = DomainVocabulary(
@@ -442,7 +440,8 @@ def _read_visualization(
             warnings.append("invalid_approved_ontology")
     version = str(ontology_id) if ontology_id else ONTOLOGY_VERSION
     rows, total = _catalog(connection, collection_id, document_id)
-    documents = [_status(row, version, datetime.now(UTC)) for row in rows]
+    now = datetime.now(UTC)
+    documents = [_status(row, version, now) for row in rows]
     nodes, edges = {}, {}
     budget = max(0, min(MAX_BYTES, settings.graph_retrieval_max_bytes))
     used, truncated = 0, False

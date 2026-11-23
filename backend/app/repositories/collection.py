@@ -2,13 +2,18 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from datetime import UTC, datetime
 from unicodedata import normalize
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import Integer, and_, case, func, or_, select, type_coerce
 from sqlalchemy.orm import Session
 
-from ..database.collection import CollectionModel, CollectionOntologyModel
+from ..database.collection import (
+    CollectionJobModel,
+    CollectionModel,
+    CollectionOntologyModel,
+)
 from ..database.document import DocumentModel, DocumentPageModel
 from ..models.collection import Collection
 from ..models.collection_routing import CollectionRoutingCandidate
@@ -128,6 +133,52 @@ class CollectionRepository:
         if row is None:
             raise LookupError("Collection not found.")
         return row
+
+    def locked_job(self, collection_id: UUID, kind: str) -> CollectionJobModel | None:
+        return self.session.scalar(
+            select(CollectionJobModel)
+            .where(
+                CollectionJobModel.collection_id == collection_id,
+                CollectionJobModel.kind == kind,
+            )
+            .with_for_update()
+        )
+
+    def stage_job(self, collection: CollectionModel, kind: str) -> None:
+        """Replace a queued revision in the caller's locked collection transaction."""
+        job = self.locked_job(collection.id, kind)
+        if job is None:
+            job = CollectionJobModel(collection_id=collection.id, kind=kind)
+            self.session.add(job)
+        job.revision = uuid4()
+        job.status = "pending"
+        job.lease_token = None
+        job.lease_until = None
+        job.available_at = datetime.now(UTC)
+        job.attempts = 0
+        job.error = None
+        setattr(collection, f"{kind}_status", "pending")
+        setattr(collection, f"{kind}_error", None)
+
+    def stage_metadata(
+        self, collection: CollectionModel, *, explicit: bool = False
+    ) -> None:
+        if explicit or set(collection.manual_fields) != {
+            "name",
+            "description",
+            "keywords",
+        }:
+            self.stage_job(collection, "metadata")
+
+    def stage_upload(self, collection_id: UUID, *, auto_graph_index: bool) -> None:
+        """Stage upload work in the caller's document transaction; never commit."""
+        # Acquire the collection lock before any pending document rows flush.
+        # Approval, deletion and other upload enqueues use the same lock order.
+        with self.session.no_autoflush:
+            collection = self.get(collection_id, lock=True)
+            self.stage_metadata(collection)
+            if auto_graph_index:
+                self.stage_job(collection, "reindex")
 
     def response(self, row: CollectionModel) -> Collection:
         count = self.session.scalar(

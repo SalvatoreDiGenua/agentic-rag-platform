@@ -2,8 +2,6 @@
 
 from sqlalchemy import text
 
-from ..dependencies.database import get_engine
-
 # Register the models with Base.metadata before creating their tables.
 from . import (  # noqa: F401
     agent_settings,
@@ -15,6 +13,7 @@ from . import (  # noqa: F401
     knowledge_graph,
 )
 from .base import Base
+from .connection import get_engine
 
 
 def create_tables() -> None:

@@ -16,11 +16,11 @@ from loguru import logger
 from openai import OpenAIError
 from pydantic import BaseModel, Field
 
-from ..dependencies.open_ai_model import get_open_ai_model
 from ..models.conversation import AgentToolStep
 from ..models.document import DocumentRetrievedChunks
 from ..models.types import NonEmptyString
 from ..services.chunk_utils import looks_truncated
+from ..services.open_ai_model import get_open_ai_model
 from ..services.validation import format_numbered_passages
 from .context import KnowledgeBaseContext
 from .middleware.answer_language import last_user_text

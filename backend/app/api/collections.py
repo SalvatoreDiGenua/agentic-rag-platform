@@ -11,22 +11,16 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
 
 from ..dependencies.collection import get_collection_service
 from ..dependencies.document import get_document_service
 from ..models.collection import Collection, CollectionCreate, CollectionUpdate
 from ..models.document import DocumentBulkUploadResult, DocumentSummary
 from ..models.ontology import OntologyProposal, OntologySchema
+from ..pdf_upload import MAX_BATCH_FILES
 from ..services.collection import CollectionService
 from ..services.document import DocumentService
-from .documents import (
-    MAX_BULK_FILE_BYTES,
-    MAX_BULK_FILES,
-    NDJSON,
-    BulkUploadRoute,
-    _bulk_results,
-)
+from .document_upload import NDJSON, BulkUploadRoute, bulk_upload_response
 
 router = APIRouter(tags=["collections"])
 bulk_router = APIRouter(route_class=BulkUploadRoute)
@@ -75,23 +69,6 @@ def list_documents(collection_id: UUID, service: CollectionServiceDep):
     return invoke(service.documents, collection_id)
 
 
-class ScopedUploadService:
-    def __init__(self, service: DocumentService, collection_id: UUID):
-        self.service = service
-        self.collection_id = collection_id
-
-    async def to_domain_document(self, file):
-        document = await self.service.to_domain_document(file)
-        return (
-            document.model_copy(update={"collection_id": self.collection_id})
-            if document
-            else None
-        )
-
-    def insert(self, document):
-        return self.service.insert(document)
-
-
 @bulk_router.post(
     "/{collection_id}/documents",
     response_model=list[DocumentBulkUploadResult],
@@ -101,28 +78,14 @@ async def upload_documents(
     collection_id: UUID,
     request: Request,
     response: Response,
-    files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_BULK_FILES)],
+    files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_BATCH_FILES)],
     document_service: DocumentServiceDep,
     service: CollectionServiceDep,
 ):
     await run_in_threadpool(invoke, service.get, collection_id)
-    if sum(file.size or 0 for file in files) > MAX_BULK_FILE_BYTES:
-        raise HTTPException(
-            status_code=413, detail="PDF files exceed the 50 MiB batch limit."
-        )
-    results = _bulk_results(files, ScopedUploadService(document_service, collection_id))
-    if request.headers.get("accept") == NDJSON:
-        return StreamingResponse(
-            (result.model_dump_json() + "\n" async for result in results),
-            media_type=NDJSON,
-            headers={
-                "Vary": "Accept",
-                "Cache-Control": "no-store",
-                "X-Accel-Buffering": "no",
-            },
-        )
-    response.headers["Vary"] = "Accept"
-    return [result async for result in results]
+    return await bulk_upload_response(
+        request, response, files, document_service, collection_id=collection_id
+    )
 
 
 router.include_router(bulk_router)

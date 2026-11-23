@@ -25,9 +25,10 @@ from app.database.document import DocumentModel, DocumentPageModel
 from app.dependencies.collection import get_collection_service
 from app.dependencies.document import get_document_service
 from app.models.collection import CollectionCreate, CollectionMetadata, CollectionUpdate
-from app.models.document import DocumentUploadResult
+from app.models.document import Document, DocumentUploadResult
 from app.models.ontology import OntologySchema
 from app.repositories.collection import CollectionRepository
+from app.repositories.document.postgres import PostgresDocumentRepository
 from app.services import collection_jobs
 from app.services.collection import CollectionService
 from app.services.collection_jobs import MAX_ATTEMPTS, CollectionJobRunner
@@ -726,16 +727,18 @@ def test_repeated_interruption_exhausts_retry_without_another_model_call(
 def test_staged_upload_rolls_back_document_jobs_and_collection_states(service):
     collection = service.create(CollectionCreate())
     document_id = uuid4()
-    service.stage_upload(collection.id, auto_graph_index=True)
-    service.session.add(
-        DocumentModel(
+    PostgresDocumentRepository(service.session, auto_graph_index=True).insert(
+        Document(
             id=document_id,
             name="failed.pdf",
             content=b"%PDF",
             collection_id=collection.id,
-        )
+            uploaded_at=None,
+        ),
+        [],
+        [],
+        commit=False,
     )
-    service.session.flush()
     assert len(service.session.scalars(select(CollectionJobModel)).all()) == 2
     assert service.session.get(DocumentModel, document_id) is not None
     # Simulate the document/chunk persistence failure after work was staged.
@@ -751,10 +754,10 @@ def test_staged_upload_preserves_manual_metadata_and_obeys_graph_setting(service
     collection = service.create(
         CollectionCreate(name="Manual", description="Manual", keywords=["manual"])
     )
-    service.stage_upload(collection.id, auto_graph_index=False)
+    service.repository.stage_upload(collection.id, auto_graph_index=False)
     service.session.commit()
     assert service.session.scalars(select(CollectionJobModel)).all() == []
-    service.stage_upload(collection.id, auto_graph_index=True)
+    service.repository.stage_upload(collection.id, auto_graph_index=True)
     service.session.commit()
     jobs = service.session.scalars(select(CollectionJobModel)).all()
     assert [job.kind for job in jobs] == ["reindex"]
