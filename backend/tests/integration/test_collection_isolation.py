@@ -8,7 +8,8 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine, select, text
+from rdflib import RDFS, URIRef
+from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
@@ -36,7 +37,7 @@ from app.knowledge_graph.rdf import (
     Predicate,
     build_document_graph,
 )
-from app.knowledge_graph.repository import GraphRepository
+from app.knowledge_graph.repository import GraphRepository, GraphScopeUnavailable
 from app.models.collection import CollectionCreate
 from app.models.collection_routing import ConversationRoutingTrace
 from app.models.conversation import ConversationMessage
@@ -644,3 +645,177 @@ def test_graph_statistics_and_loading_apply_combined_ontology_byte_budget(corpus
         GraphRepository(session, collection_id=a.id, scoped=True).load_corpus(
             max_bytes=snapshot_bytes + 1
         )
+
+
+def test_scoped_graph_reads_completeness_and_payload_from_one_snapshot(corpus):
+    engine, session, collection, _, documents = corpus
+    with Session(engine) as writer:
+        second = DocumentModel(
+            id=uuid4(), collection_id=collection.id, name="Second", content=b"%PDF"
+        )
+        writer.add(second)
+        writer.flush()
+        second_id = second.id
+        writer.add(
+            DocumentKnowledgeGraphModel(
+                document_id=second_id,
+                ontology_version="1",
+                asserted_turtle='<urn:second> <urn:predicate> "second" .',
+            )
+        )
+        writer.commit()
+
+    removed = False
+
+    def remove_snapshot_after_first_graph_select(
+        conn, cursor, statement, parameters, context, executemany
+    ):
+        nonlocal removed
+        if (
+            not removed
+            and statement.lstrip().startswith("SELECT")
+            and "document_knowledge_graphs" in statement
+        ):
+            removed = True
+            with Session(engine) as writer:
+                row = writer.get(DocumentKnowledgeGraphModel, second_id)
+                assert row is not None
+                writer.delete(row)
+                writer.commit()
+
+    repository = GraphRepository(session, collection_id=collection.id, scoped=True)
+    event.listen(
+        engine, "after_cursor_execute", remove_snapshot_after_first_graph_select
+    )
+    try:
+        graph = repository.load_corpus(max_bytes=100_000)
+    finally:
+        event.remove(
+            engine, "after_cursor_execute", remove_snapshot_after_first_graph_select
+        )
+    assert (URIRef("urn:second"), URIRef("urn:predicate"), None) in graph
+    assert session.get(DocumentKnowledgeGraphModel, documents[0][0].id) is not None
+    with pytest.raises(GraphScopeUnavailable, match="graph_incompatible"):
+        repository.load_corpus(max_bytes=100_000)
+
+
+def test_graph_retrieval_reuses_current_scoped_snapshot_across_readers(corpus):
+    engine, session, a, b, documents = corpus
+
+    def retrieval(collection_id, max_bytes=100_000):
+        return GraphRetrieval(
+            engine,
+            max_bytes=max_bytes,
+            hops=2,
+            collection_id=collection_id,
+            scoped=True,
+        )
+
+    def read(run_search=False):
+        reader = retrieval(a.id)
+        if run_search:
+            chunks, status = reader.retrieve("Risk provider", 10)
+            assert status is None
+            assert {chunk.document_id for chunk in chunks} == {documents[0][0].id}
+        graph, status = reader._snapshot()
+        assert status is None
+        return graph
+
+    with ThreadPoolExecutor(max_workers=4) as readers:
+        graphs = list(readers.map(read, [True] * 8))
+    original = graphs[0]
+    assert original and all(graph is original for graph in graphs)
+    assert retrieval(b.id)._snapshot()[0] is not original
+    assert retrieval(a.id, max_bytes=1)._snapshot() == (None, "corpus_limit")
+
+    document = documents[0][0]
+    snapshot = session.get(DocumentKnowledgeGraphModel, document.id)
+    old_turtle = snapshot.asserted_turtle
+    assert "Risk provider" in old_turtle
+    new_turtle = old_turtle.replace("Risk provider", "Risk reviewer")
+    assert len(new_turtle) == len(old_turtle)
+    snapshot.asserted_turtle = new_turtle
+    session.commit()
+    replacement = read()
+    assert replacement is not original
+    assert "Risk reviewer" in {
+        str(label) for label in replacement.objects(None, RDFS.label)
+    }
+    assert "Risk provider" in {
+        str(label) for label in original.objects(None, RDFS.label)
+    }
+
+    generic = GraphRepository(session, collection_id=a.id, scoped=True)
+    mutable_graph = generic.load_corpus(max_bytes=100_000)
+    mutable_graph.remove((None, None, None))
+    assert replacement and read() is replacement
+    assert generic.load_corpus(max_bytes=100_000)
+
+    service = CollectionService(CollectionRepository(session))
+    proposal = service.store_proposal(a.id, schema())
+    session.commit()
+    service.approve(a.id, proposal.id)
+    assert retrieval(a.id)._snapshot() == (None, "graph_incompatible")
+    snapshot = session.get(DocumentKnowledgeGraphModel, document.id)
+    snapshot.ontology_version = str(proposal.id)
+    session.commit()
+    changed_ontology = read()
+    assert changed_ontology is not replacement
+    assert read() is changed_ontology
+
+    session.delete(session.get(DocumentKnowledgeGraphModel, document.id))
+    session.commit()
+    assert retrieval(a.id)._snapshot() == (None, "graph_incompatible")
+    session.add(
+        DocumentKnowledgeGraphModel(
+            document_id=document.id,
+            ontology_version=str(proposal.id),
+            asserted_turtle=old_turtle,
+        )
+    )
+    session.commit()
+    restored = read()
+    assert restored is not changed_ontology
+    assert "Risk provider" in {
+        str(label) for label in restored.objects(None, RDFS.label)
+    }
+
+
+def test_graph_cache_checks_utf8_size_on_every_reader(corpus):
+    from app.knowledge_graph.repository import GraphCorpusTooLarge
+
+    engine, session, collection, _, documents = corpus
+    snapshot = session.get(DocumentKnowledgeGraphModel, documents[0][0].id)
+    original = snapshot.asserted_turtle
+    # Leave only one graph statement so exceeding the limit does not require
+    # parsing a large RDF fixture. The extra octets are in a valid comment.
+    prefix = '<urn:big> <urn:predicate> "yes" .\n#'
+    snapshot.asserted_turtle = prefix + "é" * (2 * 1024 * 1024)
+    size = len(snapshot.asserted_turtle.encode("utf-8"))
+    assert len(snapshot.asserted_turtle) < 4 * 1024 * 1024 < size
+    session.commit()
+
+    def read(max_bytes):
+        return GraphRetrieval(
+            engine,
+            collection_id=collection.id,
+            scoped=True,
+            max_bytes=max_bytes,
+            hops=1,
+        )._snapshot()
+
+    first, status = read(size)
+    assert status is None and (URIRef("urn:big"), None, None) in first
+    second, status = read(size)
+    assert status is None and second is not first
+    assert read(size - 1) == (None, "corpus_limit")
+
+    snapshot.asserted_turtle = original
+    session.commit()
+    exact_limit = len(original.encode("utf-8"))
+    current, status = read(exact_limit)
+    assert status is None and current is not None
+    assert read(exact_limit)[0] is current
+    assert read(exact_limit - 1) == (None, "corpus_limit")
+    with pytest.raises(GraphCorpusTooLarge):
+        GraphRepository(session).load_corpus(max_bytes=exact_limit)

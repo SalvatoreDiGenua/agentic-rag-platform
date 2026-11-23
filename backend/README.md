@@ -13,23 +13,33 @@ Per eseguire solo FastAPI sulla macchina host, avvia PostgreSQL dalla root.
 docker compose up -d --wait db
 ```
 
-Da `backend/`, crea l’ambiente Python. L’esempio usa PowerShell.
+Da `backend/`, installa `uv` 0.9.26 e sincronizza l’ambiente Python 3.13.
+`pyproject.toml` dichiara le dipendenze e `uv.lock` fissa le versioni usate
+in sviluppo, in CI e nell’immagine Docker. Per il solo runtime, usa `--no-dev`
+al posto di `--group dev`.
+
+```sh
+uv sync --locked --python 3.13 --group dev
+```
+
+In PowerShell attiva l’ambiente e prepara la configurazione.
 
 ```powershell
-py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Su Linux e macOS, usa `python3.13 -m venv .venv` e `source .venv/bin/activate`.
-Il file dei requisiti è UTF-16 e include pacchetti Windows. Installa gli altri
-con lo stesso filtro usato in Docker e CI.
+Su Linux e macOS esegui `source .venv/bin/activate` e
+`cp -n .env.example .env`.
+
+Per gli ambienti che usano `pip`, crea un ambiente con `py -3.13 -m venv .venv`
+su Windows o `python3.13 -m venv .venv` su Linux e macOS. Attivalo con i comandi
+sopra. Su Windows installa con `python -m pip install -r requirements.txt`.
+Su Linux e macOS filtra i due pacchetti Windows dal manifest UTF-16.
 
 ```sh
 python -c 'from pathlib import Path; lines = Path("requirements.txt").read_text(encoding="utf-16").splitlines(); Path(".venv/requirements-linux.txt").write_text(chr(10).join(line for line in lines if not line.startswith(("pywin32==", "win32_setctime=="))) + chr(10))'
 python -m pip install -r .venv/requirements-linux.txt
-cp -n .env.example .env
 ```
 
 Configura il gateway in `.env`, quindi esegui da `backend/`.
@@ -42,6 +52,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 Swagger è su [localhost:8000/docs](http://localhost:8000/docs) e lo schema
 OpenAPI su [localhost:8000/openapi.json](http://localhost:8000/openapi.json).
+Il worker si avvia con `python -m app.jobs`. RDFLib carica lo store `Oxigraph`
+tramite il plugin `oxrdflib`, installato con le dipendenze runtime.
 
 | Configurazione                                                                                     | Uso                                                                                                                                                                                                              |
 | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -389,11 +401,12 @@ riprendere dai documenti ancora da aggiornare.
 
 ### Test
 
-Da `backend/` con l’ambiente Python attivo.
+Da `backend/` con l’ambiente Python attivo. Usa il gruppo `dev` con `uv`.
+Se hai preparato l’ambiente con `pip`, esegui prima
+`python -m pip install -r requirements-dev.txt`.
 
 ```sh
 python -m pytest -q tests --ignore=tests/integration
-python -m pip install -r requirements-dev.txt
 python -m ruff format --check app tests
 ```
 

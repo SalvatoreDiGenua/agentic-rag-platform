@@ -1,38 +1,40 @@
 import uuid
 from pathlib import Path
-import matplotlib.pyplot as plt
+
 import numpy as np
-from sklearn.decomposition import PCA
-from ..models.document import DocumentRetrievedChunks, DocumentVectors
 from adjustText import adjust_text
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
+from sklearn.decomposition import PCA
+
+from ..models.document import DocumentRetrievedChunks, DocumentVectors
 
 
 class EmbeddingVisualizationService:
-
     def create_matrix(
         self,
         document_vectors: DocumentVectors,
     ) -> np.ndarray:
-        vectors = [document_vector.vector for document_vector in document_vectors]
-        matrix = np.array(vectors)
-
-        pca = PCA(n_components=2)
-
-        return pca.fit_transform(matrix)
+        return self._project([item.vector for item in document_vectors])
 
     def create_matrix_with_query(
         self,
         document_vectors: DocumentVectors,
         query_embedding: list[float],
     ) -> np.ndarray:
-        vectors = [document_vector.vector for document_vector in document_vectors]
+        vectors = [item.vector for item in document_vectors]
         vectors.append(query_embedding)
+        return self._project(vectors)
 
-        matrix = np.array(vectors)
-
-        pca = PCA(n_components=2)
-
-        return pca.fit_transform(matrix)
+    @staticmethod
+    def _project(vectors: list[list[float]]) -> np.ndarray:
+        if len(vectors) < 2:
+            return np.zeros((len(vectors), 2))
+        matrix = np.asarray(vectors)
+        if matrix.shape[1] == 1:
+            values = matrix[:, 0]
+            return np.column_stack((values - values.mean(), np.zeros(len(values))))
+        return PCA(n_components=2).fit_transform(matrix)
 
     def plot(
         self,
@@ -40,19 +42,14 @@ class EmbeddingVisualizationService:
         document_vectors: DocumentVectors,
         retrieved_chunks: DocumentRetrievedChunks,
     ) -> Path:
-        retrieved_chunks_by_key = {
-            (
-                chunk.document_name,
-                chunk.page_id,
-                chunk.chunk_id,
-            ): chunk
-            for chunk in retrieved_chunks
-        }
+        retrieved_chunks_by_id = {chunk.chunk_id: chunk for chunk in retrieved_chunks}
 
         document_coordinates = coordinates[:-1]
         query_coordinate = coordinates[-1]
 
-        fig, ax = plt.subplots(figsize=(12, 8))
+        fig = Figure(figsize=(12, 8))
+        FigureCanvasAgg(fig)
+        ax = fig.subplots()
 
         # Tutti i chunk
         ax.scatter(  # type: ignore
@@ -71,13 +68,7 @@ class EmbeddingVisualizationService:
             document_coordinates,
             document_vectors,
         ):
-            key = (
-                document_vector.document_name,
-                document_vector.page_number,
-                document_vector.chunk_index,
-            )
-
-            retrieved_chunk = retrieved_chunks_by_key.get(key)
+            retrieved_chunk = retrieved_chunks_by_id.get(document_vector.chunk_id)
 
             if retrieved_chunk is None:
                 continue
@@ -208,7 +199,5 @@ class EmbeddingVisualizationService:
             dpi=150,
             bbox_inches="tight",
         )
-
-        plt.close(fig)
 
         return output_path

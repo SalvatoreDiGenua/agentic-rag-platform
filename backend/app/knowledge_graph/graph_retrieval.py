@@ -422,7 +422,9 @@ class GraphRetrieval:
                             session,
                             collection_id=self.collection_id,
                             scoped=self.scoped,
-                        ).load_corpus(max_bytes=self.max_bytes)
+                        ).load_corpus(
+                            max_bytes=self.max_bytes, reuse_read_only_snapshot=True
+                        )
                     if not self._graph:
                         self._snapshot_status = "not_indexed"
                 except GraphCorpusTooLarge:

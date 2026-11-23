@@ -4,16 +4,17 @@ import hashlib
 import importlib.metadata
 import json
 import os
-import resource
 from io import BytesIO
 from pathlib import Path
 from time import perf_counter
 from uuid import UUID
 
+from matplotlib import get_data_path
 from PIL import Image, ImageDraw, ImageFont
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
+from app.errors import DocumentCapacityError, InvalidDocumentError
 from app.models.document import Document, DocumentPage
 from app.services.chunking import ChunkingService
 from app.services.pdf_extractor import PdfExtractorService
@@ -111,7 +112,7 @@ def fixtures():
     yield "table", digital_pdf([(table, 0)]), {1: ["Rotor", "Brake", "42", "18"]}
     image = Image.new("RGB", (1654, 2339), "white")
     font = ImageFont.truetype(
-        "/usr/local/lib/python3.13/site-packages/matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf",
+        Path(get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf",
         42,
     )
     draw = ImageDraw.Draw(image)
@@ -132,45 +133,15 @@ def fixtures():
     )
 
 
-def run_case(converter, name, content, expected):
-    from docling_core.types.io import DocumentStream
-
-    document_id = UUID(bytes=hashlib.sha256(content).digest()[:16])
-    document = Document(
-        id=document_id, name=name + ".pdf", content=content, uploaded_at=None
-    )
-    start = perf_counter()
-    try:
-        previous = PdfExtractorService().extract(document)
-        baseline = {"seconds": perf_counter() - start, "pages": len(previous)}
-    except ValueError:
-        baseline = {"seconds": perf_counter() - start, "no_text": True}
-    events = []
-    start = perf_counter()
-    result = converter.convert(
-        DocumentStream(name=document.name, stream=BytesIO(content)),
-        progress_callback=lambda event: events.append(event.kind),
-    )
-    elapsed = perf_counter() - start
-    pages = []
-    for number in sorted(result.document.pages):
-        text = result.document.export_to_text(
-            page_no=number, traverse_pictures=True
-        ).strip()
-        if text:
-            pages.append(
-                DocumentPage(document_id=document_id, page_number=number, text=text)
-            )
-    mapped = {page.page_number: page for page in pages}
-    checks = {
-        str(number): all(
-            marker.casefold() in " ".join(mapped[number].text.split()).casefold()
-            for marker in markers
-        )
-        if number in mapped
-        else False
+def page_metrics(name, pages, expected):
+    mapped = {
+        page.page_number: " ".join(page.text.split()).casefold() for page in pages
+    }
+    marker_results = {
+        str(number): [marker.casefold() in mapped.get(number, "") for marker in markers]
         for number, markers in expected.items()
     }
+    checks = {number: all(results) for number, results in marker_results.items()}
     chunks = ChunkingService(None).chunk(pages, embed=False)
     by_id = {page.id: page for page in pages}
     spans_valid = bool(chunks) and all(
@@ -189,10 +160,74 @@ def run_case(converter, name, content, expected):
         for chunk in chunks
     )
     order_valid = None
-    if name == "two_columns" and all(checks.values()):
-        text = " ".join(mapped[1].text.split())
-        positions = [text.index(marker) for marker in expected[1]]
+    if name == "two_columns" and checks.get("1"):
+        positions = [mapped[1].index(marker.casefold()) for marker in expected[1]]
         order_valid = positions == sorted(positions)
+    return {
+        "nonblank_page_numbers": sorted(mapped),
+        "marker_checks": checks,
+        "markers_recovered": sum(sum(results) for results in marker_results.values())
+        if expected
+        else None,
+        "markers_expected": sum(map(len, expected.values())) if expected else None,
+        "reading_order_valid": order_valid,
+        "source_spans_valid": spans_valid,
+        "span_count": sum(len(chunk.source_spans) for chunk in chunks),
+        "chunks": len(chunks),
+    }
+
+
+def run_baseline(name, content, expected):
+    document = Document(
+        id=UUID(bytes=hashlib.sha256(content).digest()[:16]),
+        name=name + ".pdf",
+        content=content,
+        uploaded_at=None,
+    )
+    start = perf_counter()
+    try:
+        pages = PdfExtractorService().extract(document)
+    except InvalidDocumentError as error:
+        # A textless PDF is a normal comparison case. Parse and limit failures
+        # remain visible instead of being reported as failed text recovery.
+        if isinstance(error, DocumentCapacityError) or error.__cause__ is not None:
+            raise
+        elapsed = perf_counter() - start
+        return {
+            "seconds": elapsed,
+            "pages": 0,
+            "no_text": True,
+            **page_metrics(name, [], expected),
+        }
+    elapsed = perf_counter() - start
+    return {
+        "seconds": elapsed,
+        "pages": len(pages),
+        **page_metrics(name, pages, expected),
+    }
+
+
+def run_case(converter, name, content, expected):
+    from docling_core.types.io import DocumentStream
+
+    baseline = run_baseline(name, content, expected)
+    document_id = UUID(bytes=hashlib.sha256(content).digest()[:16])
+    events = []
+    start = perf_counter()
+    result = converter.convert(
+        DocumentStream(name=name + ".pdf", stream=BytesIO(content)),
+        progress_callback=lambda event: events.append(event.kind),
+    )
+    pages = []
+    for number in sorted(result.document.pages):
+        text = result.document.export_to_text(
+            page_no=number, traverse_pictures=True
+        ).strip()
+        if text:
+            pages.append(
+                DocumentPage(document_id=document_id, page_number=number, text=text)
+            )
+    elapsed = perf_counter() - start
     table_rows_valid = None
     if name == "table":
         rows = [
@@ -210,14 +245,9 @@ def run_case(converter, name, content, expected):
         "baseline": baseline,
         "docling_seconds": elapsed,
         "status": str(result.status),
-        "nonblank_page_numbers": list(mapped),
-        "marker_checks": checks,
-        "reading_order_valid": order_valid,
+        **page_metrics(name, pages, expected),
         "table_rows_valid": table_rows_valid,
         "expected_page_numbers": sorted(expected) if expected else None,
-        "source_spans_valid": spans_valid,
-        "span_count": sum(len(chunk.source_spans) for chunk in chunks),
-        "chunks": len(chunks),
         "progress_events": len(events),
     }
     report["controlled_case_usable"] = case_is_usable(report)
@@ -225,6 +255,8 @@ def run_case(converter, name, content, expected):
 
 
 def main():
+    import resource
+
     from docling.backend.pypdfium2_backend import PyPdfiumDocumentBackend
     from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions

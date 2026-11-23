@@ -203,6 +203,7 @@ class PostgresDocumentRepository(DocumentRepository):
                 DocumentModel.name.label("document_name"),
                 DocumentPageModel.page_number.label("page_number"),
                 DocumentChunkModel.chunk_index.label("chunk_index"),
+                DocumentChunkModel.id.label("chunk_id"),
                 DocumentChunkModel.embedding.label("vector"),
             )
             .select_from(DocumentChunkModel)
@@ -223,6 +224,7 @@ class PostgresDocumentRepository(DocumentRepository):
                 document_name=row["document_name"],
                 page_number=row["page_number"],
                 chunk_index=row["chunk_index"],
+                chunk_id=row["chunk_id"],
                 vector=row["vector"],
             )
             for row in rows

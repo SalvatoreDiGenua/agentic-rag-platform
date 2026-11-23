@@ -187,12 +187,12 @@ PostgreSQL applica le credenziali iniziali quando crea il database nel volume.
 
 ## Formattazione prima del commit
 
-Dalla root del progetto, dopo aver creato il virtualenv del backend, installa
-gli strumenti di sviluppo e attiva l’hook Git. Comandi per Windows.
+Dalla root del progetto, installa gli strumenti di sviluppo e attiva l’hook
+Git. I comandi usano `uv` 0.9.26 e PowerShell.
 
 ```powershell
 npm --prefix frontend ci
-./backend/.venv/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
+uv sync --project backend --locked --python 3.13 --group dev
 ./backend/.venv/Scripts/python.exe -m pre_commit install --install-hooks
 ```
 
