@@ -5,8 +5,8 @@
   >
     <mat-drawer
       class="!border-r !border-border !bg-surface"
-      [mode]="shellService.drawerMode()"
-      [opened]="shellService.isDrawerOpen()"
+      [mode]="compact() ? 'over' : 'side'"
+      [(opened)]="drawerOpen"
     >
       <aside class="min-h-0 flex h-full w-full flex-col">
         <div class="gap-3 px-5 py-5 flex items-center border-b border-border">
@@ -35,7 +35,10 @@
     </mat-drawer>
     <mat-drawer-content class="shell__drawer-content min-h-0">
       <div class="shell__main min-h-0 flex flex-1 flex-col">
-        <app-toolbar class="shrink-0" />
+        <app-toolbar
+          class="shrink-0"
+          (menuRequested)="drawerOpen.set(!drawerOpen())"
+        />
         <main
           id="main-content"
           class="min-h-0 p-3 sm:p-5 lg:px-7 lg:pb-7 flex flex-1 flex-col"

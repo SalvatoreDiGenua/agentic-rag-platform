@@ -42,7 +42,6 @@ export class PdfViewer {
   readonly showOpenFileButton = input(false);
   readonly showPrintButton = input(true);
   readonly showDownloadButton = input(false);
-  readonly highlightText = input<string | null>(null);
   readonly highlightTexts = input<string[]>([]);
   readonly highlights = input<PdfViewerHighlight[]>([]);
   readonly citationMatch = output<CitationSearchResult>();
@@ -57,14 +56,9 @@ export class PdfViewer {
 
   constructor() {
     effect(() => {
-      const loaded = this.pdfLoaded();
-      const page = this.page();
-      const texts = this.highlightTexts();
-      const legacyText = this.highlightText();
-      if (!loaded) return;
-
-      const quotes = texts.length ? texts : legacyText ? [legacyText] : [];
-      void this.highlightCitationText(page, quotes);
+      if (this.pdfLoaded()) {
+        void this.highlightCitationText(this.page(), this.highlightTexts());
+      }
     });
   }
 
@@ -85,10 +79,7 @@ export class PdfViewer {
   // after that page renders avoids losing the highlight on the first opening.
   onTextLayerRendered(event: { pageNumber: number }): void {
     if (!this.pdfLoaded() || event.pageNumber !== this.page()) return;
-    const texts = this.highlightTexts();
-    const legacyText = this.highlightText();
-    const quotes = texts.length ? texts : legacyText ? [legacyText] : [];
-    void this.highlightCitationText(this.page(), quotes);
+    void this.highlightCitationText(event.pageNumber, this.highlightTexts());
   }
 
   private async highlightCitationText(
@@ -100,8 +91,6 @@ export class PdfViewer {
     if (requestKey !== this.lastRequestKey) {
       this.lastRequestKey = requestKey;
       this.lastSearchKey = '';
-      // Remove highlights from the previous citation rather than leaving
-      // misleading stale marks while the new page is being matched.
       this.pdfViewerService.find('', {
         highlightAll: true,
         dontScrollIntoView: true,

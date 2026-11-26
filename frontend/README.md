@@ -41,7 +41,7 @@ di sessione HttpOnly e lo invia con le richieste. La chat via `fetch` usa
 `credentials: 'include'` e gestisce esplicitamente la scadenza su HTTP 401.
 
 [Route](src/app/app.routes.ts) · [Configurazione Angular](src/app/app.config.ts) ·
-[Ambienti](src/environments/) · [Dialog di amministrazione](src/app/shared/components/administration-dialog/)
+[Ambienti](src/environments/) · [Dialog di amministrazione](src/app/features/shell/components/administration-dialog/)
 
 ## Smart Collections
 
@@ -96,7 +96,7 @@ La versione di OpenAPI Generator è fissata in
   Un decoder UTF-8 conserva le righe spezzate fra pacchetti. Il flusso mostra
   l’avanzamento degli strumenti e poi il testo finale, le citazioni e lo
   stato della verifica. Il servizio di invio gestisce l’annullamento con
-  `AbortController`. [Stream della chat](src/app/core/services/chat/chat-stream.ts)
+  `AbortController`. [Stream della chat](src/app/features/chat/state/chat-stream.ts)
 - **Upload.** Il servizio documenti chiede NDJSON a `POST /documents/bulk`
   e usa gli eventi di progresso di Angular HttpClient con backend XHR per
   aggiornare l’interfaccia con l’esito dei singoli PDF.

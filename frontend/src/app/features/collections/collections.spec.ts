@@ -22,7 +22,7 @@ import { ChatHistoryStore } from '../../shared/services/chat-history-store';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { Collections } from './collections';
 import { Documents } from '../documents/documents';
-import { KnowledgeMapDialog } from './knowledge-map-dialog';
+import { KnowledgeMapDialog } from './knowledge-map/knowledge-map-dialog';
 
 @Component({ selector: 'app-documents', template: '' })
 class DocumentsStub {

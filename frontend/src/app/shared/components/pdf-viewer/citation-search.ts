@@ -112,7 +112,6 @@ export function findCitationPassages(
     }
   }
 
-  // Prefer long, specific matches over shared common phrases.
   candidates.sort(
     (a, b) =>
       b.length - a.length ||

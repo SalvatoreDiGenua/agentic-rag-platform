@@ -29,24 +29,14 @@ import { provideApi } from './api';
 import { environment } from '../environments/environment';
 import { requestLockInterceptor } from 'ngx-request-lock';
 
-class NoopStorage implements Storage {
-  readonly length = 0;
-  clear(): void {
-    //
-  }
-  getItem(): string | null {
-    return null;
-  }
-  key(): string | null {
-    return null;
-  }
-  removeItem(): void {
-    //
-  }
-  setItem(): void {
-    //
-  }
-}
+const unavailableStorage: Storage = {
+  length: 0,
+  clear: () => undefined,
+  getItem: () => null,
+  key: () => null,
+  removeItem: () => undefined,
+  setItem: () => undefined,
+};
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -82,7 +72,7 @@ export const appConfig: ApplicationConfig = {
     provideTranslocoPersistLang({
       storage: {
         useFactory: (platformId: object) =>
-          isPlatformBrowser(platformId) ? localStorage : new NoopStorage(),
+          isPlatformBrowser(platformId) ? localStorage : unavailableStorage,
         deps: [PLATFORM_ID],
       },
       storageKey: Language.storageKey,

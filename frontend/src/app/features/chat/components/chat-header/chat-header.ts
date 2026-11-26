@@ -3,7 +3,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { Collection } from '../../../../api';
-import { ChatScopeMode } from '../../../../core/services/chat/chat-message-sender';
+import { ChatScopeMode } from '../../state/chat-message-sender';
 
 @Component({
   selector: 'app-chat-header',

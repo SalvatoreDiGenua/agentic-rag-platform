@@ -10,12 +10,10 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 import { ChatComposer } from './components/chat-composer/chat-composer';
 import { ChatHeader } from './components/chat-header/chat-header';
-import { ChatMessageList } from './components/chat-message-list/chat-message-list';
-import { ChatSession } from '../../core/services/chat/chat-session';
-import {
-  ChatMessageSender,
-  ChatScopeMode,
-} from '../../core/services/chat/chat-message-sender';
+import { ChatMessageList } from './messages/chat-message-list';
+import { ChatSession } from './state/chat-session';
+import { ChatSourceScope } from './citations/chat-source-scope';
+import { ChatMessageSender, ChatScopeMode } from './state/chat-message-sender';
 import { getApiErrorMessage } from '../../core/services/api-error/api-error-message';
 
 @Component({
@@ -83,12 +81,21 @@ export class Chat {
         (value) => value.id === this.collectionId(),
       )?.name ?? this.collectionId(),
   );
-  readonly independentDocuments = computed(() =>
-    this.chat_id()
+  readonly sourceScope = computed<ChatSourceScope>(() => {
+    const collectionId = this.collectionId();
+    if (collectionId) {
+      return {
+        kind: 'collection',
+        id: collectionId,
+        name: this.collectionName(),
+      };
+    }
+    const independent = this.chat_id()
       ? this.chatResource.hasValue() &&
         this.chatResource.value()?.collection_id === null
-      : this.scope() === 'independent' && !this.collectionId(),
-  );
+      : this.scope() === 'independent';
+    return independent ? { kind: 'independent' } : { kind: 'unknown' };
+  });
 
   constructor() {
     effect(() => this.history.collectionId.set(this.collectionId()));
@@ -139,14 +146,14 @@ export class Chat {
   // component on chat_id changes, so a background request must not lock
   // the composer or show Stop in another conversation.
   readonly sending = computed(() =>
-    this.session.isSending(
+    this.sender.isSending(
       this.chat_id(),
       this.collectionId(),
       this.scopeMode(),
     ),
   );
   readonly queuedCount = computed(() =>
-    this.session.queuedCount(
+    this.sender.queuedCountFor(
       this.chat_id(),
       this.collectionId(),
       this.scopeMode(),
@@ -168,7 +175,7 @@ export class Chat {
   });
 
   sendMessage(content: string): void {
-    void this.session.send(
+    void this.sender.send(
       content,
       this.chat_id(),
       this.collectionId(),
@@ -177,7 +184,7 @@ export class Chat {
   }
 
   cancelMessage(): void {
-    this.session.cancel(this.chat_id(), this.collectionId(), this.scopeMode());
+    this.sender.cancel(this.chat_id(), this.collectionId(), this.scopeMode());
   }
 
   retryRouting(): void {
