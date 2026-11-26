@@ -4,9 +4,9 @@ from typing import Annotated
 from fastapi import Depends
 from langchain_openai import ChatOpenAI
 
+from ..config import get_settings
+from ..services.open_ai_model import build_open_ai_model, get_open_ai_model
 from ..services.validation import ValidationService
-from .config import get_settings
-from .open_ai_model import build_open_ai_model, get_open_ai_model
 
 
 @lru_cache

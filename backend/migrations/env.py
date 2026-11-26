@@ -26,7 +26,7 @@ if context.is_offline_mode():
 elif config.attributes.get("connection") is not None:
     run(config.attributes["connection"])
 else:
-    from app.dependencies.database import get_engine
+    from app.database.connection import get_engine
 
     with get_engine().begin() as connection:
         run(connection)

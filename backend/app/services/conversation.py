@@ -133,7 +133,26 @@ class ConversationService:
         conversation_messages = self.repository.get_messages(
             conversation_id=conversation_id
         )
-        messages = self._map_messages_to_langchain(conversation_messages)
+        # A concurrent request can commit between our insert and this read.
+        current_index = next(
+            (
+                index
+                for index, message in enumerate(conversation_messages)
+                if user_message.id is not None and message.id == user_message.id
+            ),
+            None,
+        )
+        if current_index is not None:
+            history = conversation_messages[:current_index]
+        else:
+            history = [
+                message
+                for message in conversation_messages
+                if user_message.created_at is not None
+                and message.created_at is not None
+                and message.created_at < user_message.created_at
+            ]
+        messages = self._map_messages_to_langchain([*history, user_message])
         context = self.agent.context
         context.conversation_id = conversation_id
         context.original_question = content
@@ -153,6 +172,20 @@ class ConversationService:
         assistant_content, resources = self._resolve_agent_response(
             conversation_id, messages
         )
+        context = self.agent.context
+        if context.single_query_plan and context.query_understanding_enabled:
+            logger.bind(
+                conversation=str(conversation_id),
+                agent=context.agent_type,
+                routing_calls=context.routing_calls,
+                routing_ms=context.routing_duration_ms,
+                planner_calls=context.planner_call_count,
+                planner_ms=context.planner_duration_ms,
+                grading_calls=context.grading_calls,
+                grading_ms=context.grading_duration_ms,
+                grounding_calls=context.grounding_checks,
+                retrieval_attempts=context.search_count,
+            ).info("conversation_phase_metrics")
         return self.add_message(
             conversation_id=conversation_id,
             role="assistant",
@@ -240,10 +273,6 @@ class ConversationService:
 
     def exists(self, conversation_id: UUID) -> bool:
         return self.repository.exists(conversation_id=conversation_id)
-
-    def exsist(self, conversation_id: UUID) -> bool:
-        """Deprecated spelling, kept for compatibility with older callers."""
-        return self.exists(conversation_id)
 
     def _extract_agent_response(
         self,

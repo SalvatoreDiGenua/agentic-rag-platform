@@ -8,7 +8,7 @@ from app.agents.middleware.answer_language import (
 )
 from app.agents.prompts import CONVERSATION_SYSTEM_PROMPT
 from app.config import Settings
-from app.dependencies.open_ai_model import build_open_ai_model
+from app.services.open_ai_model import build_open_ai_model
 from tests.helpers import (
     FakeRetrievalService,
     ScriptedChatModel,
@@ -107,18 +107,18 @@ def test_reminder_follows_a_language_switch_between_turns():
 
 
 def _settings(**overrides) -> Settings:
-    base = dict(
-        EMBEDDING_MODEL="m",
-        OMNIROUTE_URL="http://x",
-        OMNIROUTE_API_KEY="k",
-        OMNIROUTE_MODEL="solar",
-        OPEN_AI_URL="http://x",
-        POSTGRES_HOST="h",
-        POSTGRES_PORT=5432,
-        POSTGRES_DB="d",
-        POSTGRES_USER="u",
-        POSTGRES_PASSWORD="p",
-    )
+    base = {
+        "EMBEDDING_MODEL": "m",
+        "OMNIROUTE_URL": "http://x",
+        "OMNIROUTE_API_KEY": "k",
+        "OMNIROUTE_MODEL": "solar",
+        "OPEN_AI_URL": "http://x",
+        "POSTGRES_HOST": "h",
+        "POSTGRES_PORT": 5432,
+        "POSTGRES_DB": "d",
+        "POSTGRES_USER": "u",
+        "POSTGRES_PASSWORD": "p",
+    }
     return Settings(**base, **overrides)
 
 

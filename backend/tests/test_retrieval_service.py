@@ -59,15 +59,28 @@ def test_graph_mode_never_initializes_the_vector_models():
     chunk = make_chunk("Verified graph evidence")
     graph.retrieve.return_value = ([chunk], None)
     embedding_factory = Mock(spec=lambda: None)
+    repository, reranker_factory = Mock(), Mock()
     service = RetrievalService(
-        None, Mock(), graph_retrieval=graph, embedding_factory=embedding_factory
+        None,
+        repository,
+        graph_retrieval=graph,
+        embedding_factory=embedding_factory,
+        reranker_factory=reranker_factory,
     )
 
-    result = service.retrieve_mode("question", RetrievalMode.GRAPH)
+    result = service.retrieve_mode(
+        "question",
+        RetrievalMode.GRAPH,
+        rerank=True,
+        lexical=True,
+        rerank_after_fusion=True,
+    )
 
     assert result.chunks == [chunk]
     assert result.channels == {chunk.chunk_id: ["graph"]}
     embedding_factory.assert_not_called()
+    reranker_factory.assert_not_called()
+    repository.search_lexical.assert_not_called()
 
 
 def test_graph_hints_and_candidates_do_not_initialize_vector_models():
@@ -162,6 +175,153 @@ def test_hybrid_fuses_duplicate_chunk_once_and_reports_vector_fallback():
     fallback = service.retrieve_mode("question", RetrievalMode.HYBRID)
     assert fallback.effective_mode == RetrievalMode.VECTOR
     assert fallback.graph_status == "not_indexed"
+
+
+def test_hybrid_reranks_one_bounded_pool_of_distinct_leaves():
+    service, _, repository, reranker = _make_service()
+    shared = make_chunk("matched in all channels")
+    vector = [shared] + [make_chunk(f"vector {i}") for i in range(60)]
+    graph = [shared] + [make_chunk(f"graph {i}") for i in range(60)]
+    lexical = [shared, shared] + [make_chunk(f"lexical {i}") for i in range(60)]
+    service.graph_retrieval = Mock()
+    service.graph_retrieval.retrieve.return_value = (graph, None)
+    repository.search.return_value = vector
+    repository.search_lexical.return_value = lexical
+    reranker.rerank.side_effect = lambda query, chunks, top_n: chunks[:top_n]
+
+    outcome = service.retrieve_mode(
+        "question",
+        RetrievalMode.HYBRID,
+        top_k=50,
+        rerank=True,
+        lexical=True,
+        rerank_after_fusion=True,
+    )
+
+    repository.search.assert_called_once_with(
+        embedding=[0.2, 0.8], top_k=100, score_threshold=0.5
+    )
+    repository.search_lexical.assert_called_once_with("question", top_k=100)
+    service.graph_retrieval.retrieve.assert_called_once_with("question", 100)
+    reranker.rerank.assert_called_once()
+    _, pool = reranker.rerank.call_args.args
+    assert len({chunk.chunk_id for chunk in pool}) == len(pool) == 100
+    assert len(outcome.chunks) == 50
+    assert outcome.chunks[0].chunk_id == shared.chunk_id
+    assert outcome.chunks[0].score == pytest.approx(3 / 61)
+    assert outcome.channels[shared.chunk_id] == ["vector", "graph"]
+    assert outcome.experimental_channels[shared.chunk_id] == [
+        "vector",
+        "graph",
+        "lexical",
+    ]
+
+
+def test_hybrid_without_graph_or_reranker_fuses_vector_and_lexical():
+    service, _, repository, _ = _make_service(with_reranker=False)
+    vector, lexical, shared = map(make_chunk, ("vector", "lexical", "shared"))
+    repository.search.return_value = [vector, shared]
+    repository.search_lexical.return_value = [lexical, shared]
+
+    outcome = service.retrieve_mode(
+        "question",
+        RetrievalMode.HYBRID,
+        top_k=2,
+        rerank=True,
+        lexical=True,
+        rerank_after_fusion=True,
+    )
+
+    assert outcome.chunks[0].chunk_id == shared.chunk_id
+    assert outcome.experimental_channels[shared.chunk_id] == ["vector", "lexical"]
+    assert outcome.effective_mode == RetrievalMode.HYBRID
+    assert outcome.graph_status == "graph_unavailable"
+
+
+@pytest.mark.parametrize("with_evidence", [True, False])
+def test_lexical_only_and_empty_outcomes_use_internal_diagnostics(with_evidence):
+    service, _, repository, reranker = _make_service()
+    leaf = make_chunk("lexical evidence")
+    repository.search.return_value = []
+    repository.search_lexical.return_value = [leaf] if with_evidence else []
+    reranker.rerank.side_effect = lambda query, chunks, top_n: chunks[:top_n]
+
+    outcome = service.retrieve_mode(
+        "question",
+        RetrievalMode.HYBRID,
+        rerank=True,
+        lexical=True,
+        rerank_after_fusion=True,
+    )
+
+    assert outcome.graph_status == "graph_unavailable"
+    assert outcome.channels == {}
+    if with_evidence:
+        assert [chunk.chunk_id for chunk in outcome.chunks] == [leaf.chunk_id]
+        assert outcome.experimental_channels == {leaf.chunk_id: ["lexical"]}
+        assert outcome.evidence_mode == "lexical"
+        reranker.rerank.assert_called_once()
+    else:
+        assert outcome.chunks == []
+        assert outcome.experimental_channels == {}
+        assert outcome.evidence_mode == "no_evidence"
+        reranker.rerank.assert_not_called()
+
+
+def test_lexical_failures_propagate():
+    service, _, repository, _ = _make_service()
+    repository.search.return_value = []
+    repository.search_lexical.side_effect = RuntimeError("database unavailable")
+
+    with pytest.raises(RuntimeError, match="database unavailable"):
+        service.retrieve_mode("question", RetrievalMode.HYBRID, lexical=True)
+
+
+def test_lexical_variant_keeps_reranking_in_the_vector_branch():
+    service, _, repository, reranker = _make_service()
+    vector, shared, lexical = map(make_chunk, ("vector", "shared", "lexical"))
+    repository.search.return_value = [vector, shared]
+    repository.search_lexical.return_value = [shared, lexical]
+    reranker.rerank.side_effect = lambda query, chunks, top_n: chunks[::-1][:top_n]
+
+    outcome = service.retrieve_mode(
+        "question", RetrievalMode.HYBRID, top_k=2, rerank=True, lexical=True
+    )
+
+    assert outcome.chunks[0].chunk_id == shared.chunk_id
+    assert outcome.experimental_channels[shared.chunk_id] == ["vector", "lexical"]
+    reranker.rerank.assert_called_once_with("question", [vector, shared], top_n=4)
+
+
+def test_experimental_parent_context_keeps_leaf_ids_and_spans():
+    from app.models.document import DocumentSourceSpan
+
+    service, _, repository, _ = _make_service()
+    parent = make_chunk("Supplementary context")
+    first, second = map(make_chunk, ("First citation.", "Second citation."))
+    leaves = [
+        chunk.model_copy(
+            update={
+                "parent_id": parent.chunk_id,
+                "source_spans": [
+                    DocumentSourceSpan(
+                        page_id=chunk.page_id,
+                        page_number=1,
+                        start_offset=3,
+                        end_offset=3 + len(chunk.text),
+                        text=chunk.text,
+                    )
+                ],
+            }
+        )
+        for chunk in (first, second)
+    ]
+    repository.get_parent_chunks.return_value = {parent.chunk_id: parent}
+
+    assert service.expand_parent_context(leaves, preserve_leaves=True) == [
+        *leaves,
+        parent,
+    ]
 
 
 def test_repeated_sibling_hits_promote_one_parent_at_first_hit():

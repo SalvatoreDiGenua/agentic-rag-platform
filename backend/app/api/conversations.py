@@ -152,11 +152,7 @@ def create_conversation(
     repository: ConversationRepository = Depends(get_conversation_repository),
     collection_id: UUID | None = Depends(get_collection_scope),
 ) -> Conversation:
-    return (
-        repository.create(collection_id=collection_id)
-        if collection_id is not None
-        else repository.create()
-    )
+    return repository.create(collection_id=collection_id)
 
 
 @router.get(
@@ -169,11 +165,7 @@ def get_all_conversations(
     repository: ConversationRepository = Depends(get_conversation_repository),
     collection_id: UUID | None = Depends(get_collection_scope),
 ) -> Conversations:
-    return (
-        repository.get_all(collection_id=collection_id)
-        if collection_id is not None
-        else repository.get_all()
-    )
+    return repository.get_all(collection_id=collection_id)
 
 
 @router.get(

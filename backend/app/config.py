@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -5,7 +7,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
-    embedding_model: str = Field(validation_alias="EMBEDDING_MODEL")
+    embedding_model: str = Field(
+        default="jina-ai/jina-embeddings-v5-text-small",
+        min_length=1,
+        validation_alias="EMBEDDING_MODEL",
+    )
+    chunking_tokenizer_path: str | None = Field(
+        default=None, validation_alias="CHUNKING_TOKENIZER_PATH"
+    )
 
     omniroute_url: str = Field(validation_alias="OMNIROUTE_URL")
     omniroute_api_key: SecretStr = Field(validation_alias="OMNIROUTE_API_KEY")
@@ -45,8 +54,13 @@ class Settings(BaseSettings):
     query_understanding_enabled: bool = Field(
         default=False, validation_alias="QUERY_UNDERSTANDING_ENABLED"
     )
+    single_query_plan: bool = Field(default=False, validation_alias="SINGLE_QUERY_PLAN")
+    retrieval_lexical: bool = Field(default=False, validation_alias="RETRIEVAL_LEXICAL")
+    retrieval_rerank_after_fusion: bool = Field(
+        default=False, validation_alias="RETRIEVAL_RERANK_AFTER_FUSION"
+    )
     reranker_model: str | None = Field(
-        default="jinaai/jina-reranker-v2-base-multilingual",
+        default="jina-ai/jina-reranker-v2-base-multilingual",
         validation_alias="RERANKER_MODEL",
     )
     llm_reasoning_effort: str | None = Field(
@@ -70,6 +84,9 @@ class Settings(BaseSettings):
     ontology_max_relations: int = Field(
         default=20, ge=0, le=200, validation_alias="ONTOLOGY_MAX_RELATIONS"
     )
+    ontology_diversify_samples: bool = Field(
+        default=False, validation_alias="ONTOLOGY_DIVERSIFY_SAMPLES"
+    )
     grounding_model: str | None = Field(
         default=None, validation_alias="GROUNDING_MODEL"
     )
@@ -79,7 +96,11 @@ class Settings(BaseSettings):
     graph_retrieval_hops: int = Field(
         default=2, ge=1, le=2, validation_alias="GRAPH_RETRIEVAL_HOPS"
     )
+    graph_verify_paths: bool = Field(
+        default=False, validation_alias="GRAPH_VERIFY_PATHS"
+    )
     graph_auto_index: bool = Field(default=True, validation_alias="GRAPH_AUTO_INDEX")
+    graph_index_model: str = Field(default="", validation_alias="GRAPH_INDEX_MODEL")
     graph_index_reasoning_effort: str | None = Field(
         default="low", validation_alias="GRAPH_INDEX_REASONING_EFFORT"
     )
@@ -89,6 +110,7 @@ class Settings(BaseSettings):
     graph_index_slice_seconds: int = Field(
         default=120, ge=10, le=600, validation_alias="GRAPH_INDEX_SLICE_SECONDS"
     )
+
     ingestion_max_active_jobs: int = Field(
         default=20, ge=1, le=50, validation_alias="INGESTION_MAX_ACTIVE_JOBS"
     )
@@ -99,7 +121,7 @@ class Settings(BaseSettings):
         default=1, ge=1, le=4, validation_alias="INGESTION_MAX_RUNNING"
     )
     ingestion_embedding_batch_size: int = Field(
-        default=16, ge=1, le=64, validation_alias="INGESTION_EMBEDDING_BATCH_SIZE"
+        default=64, ge=1, le=64, validation_alias="INGESTION_EMBEDDING_BATCH_SIZE"
     )
     ingestion_max_pages: int = Field(
         default=1000, ge=1, validation_alias="INGESTION_MAX_PAGES"
@@ -125,3 +147,12 @@ class Settings(BaseSettings):
         gt=0,
         allow_inf_nan=False,
     )
+
+    @property
+    def graph_extraction_model(self) -> str:
+        return self.graph_index_model.strip() or self.omniroute_model
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

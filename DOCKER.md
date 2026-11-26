@@ -47,7 +47,7 @@ The last command uses the default DB credentials; adjust the username/database i
 - Docker DNS names are `db` and `backend`. Do not use `localhost` as a container-to-container hostname.
 - Your local `backend/.env` can retain `OMNIROUTE_URL=http://localhost:20128/v1/chat/completions` and `OPEN_AI_URL=http://localhost:20128/v1`. Compose overrides those addresses **inside Docker** to `http://host.docker.internal:20128/...`, since `localhost` inside the container refers to the container itself. On Linux, the host gateway must be reachable and the model service may need to bind to an interface reachable from Docker, not only `127.0.0.1`. For a remote gateway set `DOCKER_OMNIROUTE_URL` and `DOCKER_OPEN_AI_URL` in the **root** `.env`.
 - Keep `backend/.env` out of version control. Demo-hardcoded credentials/session secrets are **not suitable for public deployment**.
-- The backend `requirements.txt` is UTF-16 and contains Windows-only packages. The backend Dockerfile decodes it as UTF-16 and filters those packages, matching the existing backend CI.
+- The backend image installs runtime dependencies from `backend/uv.lock` with `uv sync --locked --no-dev`. Backend CI uses the same lock with the `dev` group.
 - Rebuilding does not delete the PostgreSQL volume. If you change `POSTGRES_PASSWORD` **after** the first database initialization, you must update the DB role password or intentionally recreate the volume with `docker compose down -v` (which deletes all data).
 - The first RAG request may download embedding/reranker models; the named cache volume avoids downloading them again on later runs.
 

@@ -6,8 +6,8 @@ import { CollectionsService } from '../../api';
 import { ChatHistoryStore } from '../../shared/services/chat-history-store';
 import { vi } from 'vitest';
 import { Chat } from './chat';
-import { ChatSession } from '../../core/services/chat/chat-session';
-import { ChatMessageSender } from '../../core/services/chat/chat-message-sender';
+import { ChatSession } from './state/chat-session';
+import { ChatMessageSender } from './state/chat-message-sender';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { Subject } from 'rxjs';
 
@@ -36,7 +36,14 @@ describe('Chat: switching between conversations', () => {
     TestBed.overrideComponent(Chat, {
       set: {
         providers: [
-          { provide: ChatMessageSender, useValue: { routingFor: () => null } },
+          {
+            provide: ChatMessageSender,
+            useValue: {
+              routingFor: () => null,
+              isSending: () => false,
+              queuedCountFor: () => 0,
+            },
+          },
           {
             provide: ChatSession,
             useValue: {
@@ -48,8 +55,6 @@ describe('Chat: switching between conversations', () => {
                 },
                 messages: () => [],
               }),
-              isSending: () => false,
-              queuedCount: () => 0,
             },
           },
         ],
@@ -86,9 +91,12 @@ describe('Chat: switching between conversations', () => {
         },
         messages: () => [],
       })),
+    };
+    const sender = {
+      routingFor: () => null,
       isSending: (id: string | undefined) =>
         busyConversations()[id ?? ''] ?? false,
-      queuedCount: () => 0,
+      queuedCountFor: () => 0,
       send: vi.fn(async () => undefined),
       cancel: vi.fn(),
     };
@@ -111,7 +119,7 @@ describe('Chat: switching between conversations', () => {
         template: '',
         providers: [
           { provide: ChatSession, useValue: session },
-          { provide: ChatMessageSender, useValue: { routingFor: () => null } },
+          { provide: ChatMessageSender, useValue: sender },
         ],
       },
     });
@@ -127,7 +135,7 @@ describe('Chat: switching between conversations', () => {
     expect(fixture.componentInstance.canCompose()).toBe(true);
 
     fixture.componentInstance.sendMessage('Quali componenti?');
-    expect(session.send).toHaveBeenCalledWith(
+    expect(sender.send).toHaveBeenCalledWith(
       'Quali componenti?',
       'chat-1',
       'collection-persisted',
@@ -144,7 +152,7 @@ describe('Chat: switching between conversations', () => {
 
     // Stop from the new chat must not abort the background reply.
     fixture.componentInstance.cancelMessage();
-    expect(session.cancel).toHaveBeenCalledWith(
+    expect(sender.cancel).toHaveBeenCalledWith(
       undefined,
       undefined,
       'automatic',

@@ -23,6 +23,7 @@ from app.models.validation import GroundingVerdict, RelevanceGrade, SupportedCla
 from app.services.conversation import ConversationService
 from app.services.retrieval import RetrievalOutcome
 from tests.helpers import (
+    FakeConversationRepository,
     FakeRetrievalService,
     QueryAwareRetrievalService,
     ScriptedChatModel,
@@ -32,7 +33,6 @@ from tests.helpers import (
     question_route_message,
     tool_call_message,
 )
-from tests.test_conversation_service import FakeConversationRepository
 
 
 @pytest.mark.parametrize("grounded", [True, False])

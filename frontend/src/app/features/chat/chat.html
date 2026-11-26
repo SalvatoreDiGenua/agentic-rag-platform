@@ -13,6 +13,7 @@
     (retryCollections)="collections.reload()"
   />
   <div
+    #chatBody
     class="chat__body min-h-0 flex-1 overflow-y-auto bg-background/50"
     aria-live="polite"
     [attr.aria-busy]="sending()"
@@ -111,9 +112,8 @@
       } @else {
         <app-chat-message-list
           [messages]="messages()"
-          [collectionId]="collectionId()"
-          [collectionName]="collectionName()"
-          [independentDocuments]="independentDocuments()"
+          [sourceScope]="sourceScope()"
+          [scrollContainer]="chatBody"
         />
         @if (routing(); as decision) {
           <section

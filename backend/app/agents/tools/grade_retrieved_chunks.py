@@ -1,3 +1,5 @@
+from time import perf_counter
+
 from langchain.tools import ToolRuntime, tool
 from loguru import logger
 from pydantic import BaseModel, Field
@@ -96,9 +98,23 @@ def _grade_retrieval(
         detail = f" Id non validi: {', '.join(invalid_ids)}." if invalid_ids else ""
         return "Nessun chunk da valutare: esegui prima search_knowledge_base." + detail
 
+    numbers = {chunk.chunk_id: number for number, chunk in enumerate(chunks, 1)}
+    included = set(numbers)
+    graph_passages = tuple(
+        dict.fromkeys(
+            tuple(
+                numbers[premise.evidence[0].chunk_id] for premise in complete.premises
+            )
+            for path in context.graph_paths
+            if (complete := path.restrict(included)) is not None
+        )
+    )
+    graph_options = {"graph_passages": graph_passages} if graph_passages else {}
+    started = perf_counter()
+    context.grading_calls += 1
     try:
         grade = context.validation_service.grade_relevance(
-            context.evidence_question(question), chunks
+            context.evidence_question(question), chunks, **graph_options
         )
     except Exception:  # noqa: BLE001 - grading failures must leave evidence quarantined.
         logger.exception("grade_retrieved_chunks: valutazione fallita")
@@ -107,6 +123,8 @@ def _grade_retrieval(
             "Procedi con cautela: usa solo i chunk con score alto e dichiara "
             "eventuali incertezze nella risposta."
         )
+    finally:
+        context.grading_duration_ms += (perf_counter() - started) * 1000
 
     relevant = [chunks[n - 1] for n in grade.relevant_chunk_numbers]
     context.mark_graded(chunks)
@@ -117,6 +135,15 @@ def _grade_retrieval(
     rejected = [c for c in chunks if c not in relevant]
     context.rejected_chunk_ids.update(c.chunk_id for c in rejected)
     context.rejected_chunk_ids.difference_update(c.chunk_id for c in relevant)
+    if context.graph_paths:
+        accepted = context.retrieved.keys() - (
+            context.rejected_chunk_ids | context.pending_grade_ids
+        )
+        context.graph_paths[:] = [
+            path
+            for candidate in context.graph_paths
+            if (path := candidate.restrict(accepted)) is not None
+        ]
 
     message = build_grade_message(
         relevant_ids=[str(c.chunk_id) for c in relevant],

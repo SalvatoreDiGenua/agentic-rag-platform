@@ -1,16 +1,56 @@
 from __future__ import annotations
 
-from uuid import UUID
+import re
+from collections import defaultdict
+from datetime import UTC, datetime
+from unicodedata import normalize
+from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import Integer, and_, case, func, or_, select, type_coerce
 from sqlalchemy.orm import Session
 
-from ..database.collection import CollectionModel, CollectionOntologyModel
+from ..database.collection import (
+    CollectionJobModel,
+    CollectionModel,
+    CollectionOntologyModel,
+)
 from ..database.document import DocumentModel, DocumentPageModel
 from ..models.collection import Collection
 from ..models.collection_routing import CollectionRoutingCandidate
 from ..models.document import DocumentSummary
 from ..models.ontology import OntologySchema
+
+BASE_SAMPLE_POLICY = "even_20_documents_first_middle_last_pages_fair_36000_chars"
+DIVERSE_SAMPLE_POLICY = "even_20_documents_jaccard_diverse_pages_fair_36000_chars"
+
+
+def _spread(count: int, limit: int) -> list[int]:
+    size = min(count, limit)
+    if size < 2:
+        return list(range(size))
+    return [index * (count - 1) // (size - 1) for index in range(size)]
+
+
+def _diverse_prefixes(prefixes: list[tuple[UUID, str]]) -> list[tuple[UUID, str]]:
+    # Prefixes arrive in page order, so min() resolves ties by page number.
+    candidates = []
+    for page_id, text in prefixes:
+        tokens = set(re.findall(r"[^\W_]+", normalize("NFKC", text).casefold()))
+        if tokens:
+            candidates.append((page_id, text, tokens))
+    if not candidates:
+        return []
+    chosen = [candidates.pop(0)]
+    while candidates and len(chosen) < 3:
+        next_index = min(
+            range(len(candidates)),
+            key=lambda index: max(
+                len(candidates[index][2] & tokens) / len(candidates[index][2] | tokens)
+                for _, _, tokens in chosen
+            ),
+        )
+        chosen.append(candidates.pop(next_index))
+    return [(page_id, text) for page_id, text, _ in chosen]
 
 
 class RoutingCatalogTooLarge(ValueError):
@@ -94,6 +134,52 @@ class CollectionRepository:
             raise LookupError("Collection not found.")
         return row
 
+    def locked_job(self, collection_id: UUID, kind: str) -> CollectionJobModel | None:
+        return self.session.scalar(
+            select(CollectionJobModel)
+            .where(
+                CollectionJobModel.collection_id == collection_id,
+                CollectionJobModel.kind == kind,
+            )
+            .with_for_update()
+        )
+
+    def stage_job(self, collection: CollectionModel, kind: str) -> None:
+        """Replace a queued revision in the caller's locked collection transaction."""
+        job = self.locked_job(collection.id, kind)
+        if job is None:
+            job = CollectionJobModel(collection_id=collection.id, kind=kind)
+            self.session.add(job)
+        job.revision = uuid4()
+        job.status = "pending"
+        job.lease_token = None
+        job.lease_until = None
+        job.available_at = datetime.now(UTC)
+        job.attempts = 0
+        job.error = None
+        setattr(collection, f"{kind}_status", "pending")
+        setattr(collection, f"{kind}_error", None)
+
+    def stage_metadata(
+        self, collection: CollectionModel, *, explicit: bool = False
+    ) -> None:
+        if explicit or set(collection.manual_fields) != {
+            "name",
+            "description",
+            "keywords",
+        }:
+            self.stage_job(collection, "metadata")
+
+    def stage_upload(self, collection_id: UUID, *, auto_graph_index: bool) -> None:
+        """Stage upload work in the caller's document transaction; never commit."""
+        # Acquire the collection lock before any pending document rows flush.
+        # Approval, deletion and other upload enqueues use the same lock order.
+        with self.session.no_autoflush:
+            collection = self.get(collection_id, lock=True)
+            self.stage_metadata(collection)
+            if auto_graph_index:
+                self.stage_job(collection, "reindex")
+
     def response(self, row: CollectionModel) -> Collection:
         count = self.session.scalar(
             select(func.count())
@@ -142,10 +228,15 @@ class CollectionRepository:
             raise LookupError("Ontology not found.")
         return row
 
-    def validate_evidence(self, collection_id: UUID, schema: OntologySchema) -> None:
-        evidence = [
-            e for item in [*schema.classes, *schema.relations] for e in item.evidence
-        ]
+    def validate_evidence(
+        self, collection_id: UUID, schema: OntologySchema, *, required: bool = False
+    ) -> None:
+        items = [*schema.classes, *schema.relations]
+        if required and any(not item.evidence for item in items):
+            raise ValueError(
+                "Each ontology class and relation must include at least one evidence quote."
+            )
+        evidence = [e for item in items for e in item.evidence]
         if not evidence:
             return
         pages = {
@@ -174,7 +265,9 @@ class CollectionRepository:
                     "Ontology evidence must quote a page in this collection verbatim."
                 )
 
-    def samples(self, collection_id: UUID) -> list[dict[str, str]]:
+    def samples(
+        self, collection_id: UUID, *, diversify: bool = False
+    ) -> list[dict[str, str]]:
         """Sample the collection's full chronology with a fair, bounded text budget."""
         self.get(collection_id)
         document_count = (
@@ -188,63 +281,131 @@ class CollectionRepository:
         selected_count = min(20, document_count)
         if not selected_count:
             raise ValueError("Collection has insufficient extracted text.")
-        positions = (
-            [
-                index * (document_count - 1) // (selected_count - 1)
-                for index in range(selected_count)
-            ]
-            if selected_count > 1
-            else [0]
-        )
-        document_query = (
-            select(DocumentModel.id)
+        ranked_documents = (
+            select(
+                DocumentModel.id,
+                func.row_number()
+                .over(order_by=(DocumentModel.uploaded_at, DocumentModel.id))
+                .label("position"),
+            )
             .where(DocumentModel.collection_id == collection_id)
-            .order_by(DocumentModel.uploaded_at, DocumentModel.id)
-            .limit(1)
+            .subquery()
         )
         # At most 20 UUIDs are fetched; include both oldest and newest documents.
-        documents = [
-            self.session.scalar(document_query.offset(position))
-            for position in positions
-        ]
-        samples = []
-        document_budget = 36000 // selected_count
-        for document_id in documents:
-            if document_id is None:
-                continue
-            page_count = (
-                self.session.scalar(
-                    select(func.count())
-                    .select_from(DocumentPageModel)
-                    .where(DocumentPageModel.document_id == document_id)
+        documents = self.session.scalars(
+            select(ranked_documents.c.id)
+            .where(
+                ranked_documents.c.position.in_(
+                    [i + 1 for i in _spread(document_count, 20)]
                 )
-                or 0
             )
-            if not page_count:
-                continue
-            offsets = sorted({0, page_count // 2, page_count - 1})
-            page_budget = min(1500, document_budget // len(offsets))
-            for offset in offsets:
-                page = self.session.execute(
-                    select(
-                        DocumentPageModel.id,
-                        func.substr(DocumentPageModel.text, 1, page_budget).label(
-                            "text"
-                        ),
-                    )
-                    .where(DocumentPageModel.document_id == document_id)
-                    .order_by(DocumentPageModel.page_number)
-                    .offset(offset)
-                    .limit(1)
-                ).one_or_none()
-                if page is not None and page.text.strip():
-                    samples.append(
-                        {
-                            "document_id": str(document_id),
-                            "page_id": str(page.id),
-                            "text": page.text,
-                        }
-                    )
+            .order_by(ranked_documents.c.position)
+        ).all()
+        document_budget = 36000 // selected_count
+        samples = (
+            self._diversified_samples(collection_id, documents, document_budget)
+            if diversify
+            else self._first_middle_last_samples(documents, document_budget)
+        )
         if sum(len(sample["text"].strip()) for sample in samples) < 40:
             raise ValueError("Collection has insufficient extracted text.")
         return samples
+
+    def _first_middle_last_samples(
+        self, documents: list[UUID], document_budget: int
+    ) -> list[dict[str, str]]:
+        page = DocumentPageModel
+        ranked = (
+            select(
+                page.id,
+                page.document_id,
+                func.count().over(partition_by=page.document_id).label("size"),
+                func.row_number()
+                .over(partition_by=page.document_id, order_by=page.page_number)
+                .label("position"),
+            )
+            .where(page.document_id.in_(documents))
+            .subquery()
+        )
+        size = type_coerce(ranked.c.size, Integer)
+        # A two-page document has two distinct positions, since middle and last coincide.
+        page_budget = case(
+            (size == 1, min(1500, document_budget)),
+            (size == 2, min(1500, document_budget // 2)),
+            else_=min(1500, document_budget // 3),
+        )
+        excerpts = defaultdict(list)
+        for row in self.session.execute(
+            select(
+                ranked.c.document_id,
+                page.id,
+                func.substr(page.text, 1, page_budget).label("text"),
+            )
+            .join(ranked, ranked.c.id == page.id)
+            .where(ranked.c.position.in_((1, size // 2 + 1, size)))
+            .order_by(ranked.c.document_id, ranked.c.position)
+        ):
+            if row.text.strip():
+                excerpts[row.document_id].append(
+                    {
+                        "document_id": str(row.document_id),
+                        "page_id": str(row.id),
+                        "text": row.text,
+                    }
+                )
+        return [sample for document in documents for sample in excerpts[document]]
+
+    def _diversified_samples(
+        self, collection_id: UUID, documents: list[UUID], document_budget: int
+    ) -> list[dict[str, str]]:
+        page = DocumentPageModel
+        scope = (
+            DocumentModel.collection_id == collection_id,
+            page.document_id.in_(documents),
+        )
+        counts = self.session.execute(
+            select(page.document_id, func.count().label("size"))
+            .join(DocumentModel)
+            .where(*scope)
+            .group_by(page.document_id)
+        ).all()
+        if not counts:
+            return []
+        ranked = (
+            select(
+                page.id,
+                page.document_id,
+                func.row_number()
+                .over(partition_by=page.document_id, order_by=page.page_number)
+                .label("position"),
+            )
+            .join(DocumentModel)
+            .where(*scope)
+            .subquery()
+        )
+        positions = [
+            and_(
+                ranked.c.document_id == row.document_id,
+                ranked.c.position.in_([index + 1 for index in _spread(row.size, 12)]),
+            )
+            for row in counts
+        ]
+        page_budget = min(1500, document_budget // 3)
+        prefixes = defaultdict(list)
+        for row in self.session.execute(
+            select(
+                ranked.c.document_id,
+                page.id,
+                func.substr(page.text, 1, page_budget).label("text"),
+            )
+            .join(ranked, ranked.c.id == page.id)
+            .where(or_(*positions))
+            .order_by(ranked.c.document_id, ranked.c.position)
+        ):
+            prefixes[row.document_id].append((row.id, row.text))
+
+        return [
+            {"document_id": str(document_id), "page_id": str(page_id), "text": text}
+            for document_id in documents
+            for page_id, text in _diverse_prefixes(prefixes[document_id])
+        ]

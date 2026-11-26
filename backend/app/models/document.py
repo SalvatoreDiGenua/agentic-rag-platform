@@ -95,6 +95,7 @@ class DocumentVector(BaseModel):
     page_number: int
     chunk_index: int
     vector: list[float]
+    chunk_id: UUID | None = None
 
 
 type DocumentVectors = list[DocumentVector]

@@ -81,7 +81,7 @@ def test_bulk_rejects_more_than_ten_files(client):
 
 
 def test_bulk_rejects_oversized_combined_files(client, monkeypatch):
-    monkeypatch.setattr("app.api.documents.MAX_BULK_FILE_BYTES", 10)
+    monkeypatch.setattr("app.pdf_upload.MAX_BATCH_BYTES", 10)
 
     response = client.post(
         "/documents/bulk", files=[("files", ("file.pdf", b"%PDF-1.7"))] * 2
@@ -91,7 +91,7 @@ def test_bulk_rejects_oversized_combined_files(client, monkeypatch):
 
 
 def test_bulk_rejects_oversized_stream_without_content_length(client, monkeypatch):
-    monkeypatch.setattr("app.api.documents.MAX_BULK_BODY_BYTES", 32)
+    monkeypatch.setattr("app.pdf_upload.MAX_BODY_BYTES", 32)
 
     response = client.post(
         "/documents/bulk",

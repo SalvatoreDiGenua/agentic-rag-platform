@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from rdflib import RDF, RDFS, Graph, Literal, URIRef
@@ -23,11 +23,12 @@ from sqlalchemy import (
     Uuid,
     create_engine,
     event,
+    text,
 )
 
 from app.api import knowledge_graph as api
+from app.config import get_settings
 from app.dependencies.auth import require_user
-from app.dependencies.config import get_settings
 from app.dependencies.database import get_engine
 from app.knowledge_graph import visualization as view
 from app.knowledge_graph.checkpoints import EXTRACTION_FORMAT
@@ -41,6 +42,7 @@ from app.knowledge_graph.rdf import (
     Predicate,
     build_document_graph,
 )
+from app.knowledge_graph.repository import GraphScopeUnavailable
 from app.models.document import DocumentSourceSpan
 from app.models.graph_visualization import GraphDocument
 from app.models.ontology import OntologySchema
@@ -99,6 +101,7 @@ def store():
         1,
         lambda value: len(value.encode()) if value is not None else None,
     )
+    raw.create_function("strpos", 2, lambda value, quote: value.find(quote) + 1)
     raw.close()
     metadata.create_all(engine)
     with engine.connect() as connection:
@@ -250,9 +253,8 @@ def test_empty_collection_and_unknown_scope(store):
         == []
     )
     assert result.total_documents == 0
-    with pytest.raises(HTTPException) as error:
+    with pytest.raises(GraphScopeUnavailable, match="collection_not_found"):
         view._read_visualization(store.connection, SimpleNamespace(), uuid4(), None)
-    assert error.value.status_code == 404
 
 
 def test_selected_document_ownership_and_no_foreign_or_independent_facts(store):
@@ -261,9 +263,8 @@ def test_selected_document_ownership_and_no_foreign_or_independent_facts(store):
     independent = uuid4()
     insert(store, "documents", id=independent, collection_id=None, name="Independent")
     for document in [foreign, independent, uuid4()]:
-        with pytest.raises(HTTPException) as error:
+        with pytest.raises(GraphScopeUnavailable, match="document_not_found"):
             read(store, document)
-        assert error.value.status_code == 404
     result = read(store)
     assert [doc.id for doc in result.documents] == [own]
     assert all(item.document_ids == [own] for item in [*result.nodes, *result.edges])
@@ -286,9 +287,8 @@ def test_only_approved_current_version_and_ontology_filter_is_stable(store):
 
 def test_draft_active_pointer_is_not_an_approved_ontology(store):
     approve(store, status="draft")
-    with pytest.raises(HTTPException) as error:
+    with pytest.raises(GraphScopeUnavailable, match="graph_incompatible"):
         read(store)
-    assert error.value.status_code == 409
 
 
 @pytest.mark.parametrize(
@@ -299,6 +299,7 @@ def test_draft_active_pointer_is_not_an_approved_ontology(store):
         (None, 0, None, None, "not_indexed", False),
         ("failed", 0, None, "1", "failed", True),
         ("indexing", 1, None, "1", "indexing", True),
+        ("indexing", 12, None, "1", "indexing", True),
         ("indexing", 13, None, "1", "stale", True),
         ("failed", 0, EXTRACTION_FORMAT - 1, "1", "queued", True),
     ],
@@ -598,6 +599,58 @@ def test_ontology_labels_descriptions_hierarchy_and_declarations_have_no_provena
     assert result.nodes == result.edges == [] and result.ontology_version == str(active)
 
 
+def test_ontology_view_returns_only_verified_proposal_quotes_across_document_filters(
+    store,
+):
+    store.connection.execute(text("ALTER TABLE document_pages ADD COLUMN text TEXT"))
+    document = add_document(store, name="Manuale")
+    filtered_document = add_document(store, name="Altro PDF")
+    outside = add_document(store, collection=uuid4())
+    quote = "A motor supplies power to a bicycle."
+
+    def add_page(document_id):
+        page = uuid4()
+        store.connection.execute(
+            text(
+                "INSERT INTO document_pages (id, document_id, page_number, text) "
+                "VALUES (:page, :doc, 4, :text)"
+            ),
+            {"page": page.hex, "doc": document_id.hex, "text": quote},
+        )
+        return str(page)
+
+    page, outside_page = add_page(document), add_page(outside)
+    data = schema().model_dump(mode="json")
+    source = {"document_id": str(document), "page_id": page, "quote": quote}
+    data["relations"][0]["evidence"] = [
+        source,
+        source,
+        {**source, "quote": "Changed text"},
+        {**source, "document_id": str(filtered_document)},
+        {**source, "document_id": str(outside), "page_id": outside_page},
+    ]
+    data["classes"][1]["evidence"] = [source]
+    approve(store, schema_json=data)
+    result = read(store, filtered_document)
+    relation = next(
+        edge for edge in result.ontology_edges if edge.kind == "schema_relation"
+    )
+    assert relation.document_ids == [document]
+    assert [item.model_dump() for item in relation.evidence] == [
+        {
+            "document_id": document,
+            "document_name": "Manuale",
+            "page_number": 4,
+            "quote": quote,
+        }
+    ]
+    bicycle = next(node for node in result.ontology_nodes if node.label == "Bicicletta")
+    assert bicycle.evidence == relation.evidence
+    assert all(
+        not edge.evidence for edge in result.ontology_edges if edge.kind == "subclass"
+    )
+
+
 def test_approved_domain_assertions_use_schema_labels_and_exact_current_namespace(
     store,
 ):
@@ -755,3 +808,27 @@ def test_api_auth_operation_and_exact_required_contract(monkeypatch, store):
         == expected
     )
     assert client.get(path, params={"document_id": "bad-uuid"}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "code,status,detail",
+    [
+        ("collection_not_found", 404, "Collection not found"),
+        ("document_not_found", 404, "Document not found"),
+        ("graph_incompatible", 409, "Collection ontology is unavailable"),
+    ],
+)
+def test_visualization_api_translates_scope_errors(monkeypatch, code, status, detail):
+    app = FastAPI()
+    app.include_router(api.router)
+    app.dependency_overrides[get_engine] = lambda: None
+    app.dependency_overrides[get_settings] = lambda: None
+
+    def unavailable(*args):
+        raise GraphScopeUnavailable(code)
+
+    monkeypatch.setattr(api, "get_collection_visualization", unavailable)
+    with TestClient(app) as client:
+        response = client.get(f"/collections/{uuid4()}/visualization")
+    assert response.status_code == status
+    assert response.json() == {"detail": detail}

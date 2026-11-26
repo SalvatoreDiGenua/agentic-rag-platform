@@ -2,13 +2,13 @@
 
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from hashlib import sha256
+from itertools import batched
 from uuid import UUID
 
-from fastapi import HTTPException
 from rdflib import RDF, RDFS, Graph, Literal, URIRef
-from sqlalchemy import Connection, Engine, func, select
+from sqlalchemy import Connection, Engine, Text, Uuid, column, func, select, values
 
 from ..config import Settings
 from ..database.collection import CollectionModel, CollectionOntologyModel
@@ -23,10 +23,11 @@ from ..models.graph_visualization import (
     GraphEvidence,
     GraphNode,
 )
-from ..models.ontology import OntologySchema
-from .checkpoints import EXTRACTION_FORMAT
+from ..models.ontology import OntologyEvidence, OntologySchema
 from .domain_ontology import DomainVocabulary
+from .index_status import resolve_index_status
 from .rdf import KG, ONTOLOGY_VERSION, Predicate
+from .repository import GraphScopeUnavailable, select_approved_ontology
 
 MAX_DOCUMENTS = 200
 MAX_BYTES = 4 * 1024 * 1024
@@ -64,16 +65,16 @@ def _merge_evidence(first, second):
 
 
 def _status(row, version: str, now: datetime) -> GraphDocument:
-    available = row.snapshot_version == version
-    status = (
-        "ready" if available else "stale" if row.snapshot_version else "not_indexed"
+    status, available = resolve_index_status(
+        version,
+        row.snapshot_version or None,
+        now=now,
+        attempt_version=row.attempt_version,
+        attempt_status=row.attempt_status,
+        started_at=row.started_at,
+        work_version=row.work_version,
+        extraction_format=row.extraction_format,
     )
-    if row.attempt_version == version:
-        status = row.attempt_status
-        if status == "indexing" and now - row.started_at > timedelta(minutes=12):
-            status = "stale"
-    if row.work_version == version and row.extraction_format != EXTRACTION_FORMAT:
-        status = "queued"
     return GraphDocument(
         id=row.id, name=row.name, status=status, snapshot_available=available
     )
@@ -113,7 +114,7 @@ def _catalog(connection: Connection, collection_id: UUID, document_id: UUID | No
             query.where(DocumentModel.id == document_id)
         ).first()
         if selected is None:
-            raise HTTPException(404, "Document not found")
+            raise GraphScopeUnavailable("document_not_found")
         rows = sorted(
             [*rows[: MAX_DOCUMENTS - 1], selected], key=lambda row: (row.name, row.id)
         )
@@ -172,9 +173,70 @@ def _direct_evidence(graph: Graph, subject, document: GraphDocument, pages):
     return _merge_evidence([], result)
 
 
-def _ontology_view(vocabulary: DomainVocabulary | None):
+def _proposal_sources(
+    connection: Connection, collection_id: UUID, schema: OntologySchema
+):
+    references = {
+        (source.document_id, source.page_id, source.quote)
+        for item in [*schema.classes, *schema.relations]
+        for source in item.evidence
+    }
+    verified = {}
+    for batch in batched(sorted(references), PAGE_BATCH):
+        cited = (
+            values(
+                column("document_id", Uuid),
+                column("page_id", Uuid),
+                column("quote", Text),
+            )
+            .data(list(batch))
+            .cte("cited")
+        )
+        page = DocumentPageModel
+        document = DocumentModel
+        statement = (
+            select(document.id, document.name, page.id, page.page_number, cited.c.quote)
+            .select_from(cited)
+            .join(
+                page,
+                (page.id == cited.c.page_id)
+                & (page.document_id == cited.c.document_id),
+            )
+            .join(document, document.id == page.document_id)
+            .where(
+                document.collection_id == collection_id,
+                page.page_number > 0,
+                func.strpos(page.text, cited.c.quote) > 0,
+            )
+        )
+        for document_id, name, page_id, number, quote in connection.execute(statement):
+            verified[(document_id, page_id, quote)] = GraphEvidence(
+                document_id=document_id,
+                document_name=name,
+                page_number=number,
+                quote=quote,
+            )
+    return verified
+
+
+def _ontology_view(connection: Connection, vocabulary: DomainVocabulary | None):
     if vocabulary is None:
         return [], []
+    verified = _proposal_sources(
+        connection, vocabulary.collection_id, vocabulary.schema
+    )
+
+    def sources_for(references: list[OntologyEvidence]) -> list[GraphEvidence]:
+        return _merge_evidence(
+            [],
+            [
+                verified[key]
+                for source in references
+                if (key := (source.document_id, source.page_id, source.quote))
+                in verified
+            ],
+        )
+
     nodes = {
         str(KG.Entity): GraphNode(
             id=str(KG.Entity),
@@ -190,14 +252,15 @@ def _ontology_view(vocabulary: DomainVocabulary | None):
     for item in vocabulary.schema.classes:
         source = str(vocabulary.class_uri(item.id))
         target = str(vocabulary.class_uri(item.parent_id or "Entity"))
+        evidence = sources_for(item.evidence)
         nodes[source] = GraphNode(
             id=source,
             label=item.label,
             description=item.description,
             kind="class",
             class_ids=[],
-            document_ids=[],
-            evidence=[],
+            document_ids=sorted({citation.document_id for citation in evidence}),
+            evidence=evidence,
         )
         edges.append(
             GraphEdge(
@@ -218,6 +281,7 @@ def _ontology_view(vocabulary: DomainVocabulary | None):
             str(vocabulary.class_uri(item.range)),
         )
         predicate = str(vocabulary.predicate_uri(item.id))
+        evidence = sources_for(item.evidence)
         edges.append(
             GraphEdge(
                 id=edge_id(source, predicate, target),
@@ -227,8 +291,8 @@ def _ontology_view(vocabulary: DomainVocabulary | None):
                 description=item.description,
                 kind="schema_relation",
                 predicate=predicate,
-                document_ids=[],
-                evidence=[],
+                document_ids=sorted({citation.document_id for citation in evidence}),
+                evidence=evidence,
             )
         )
     return sorted(nodes.values(), key=lambda item: item.id), sorted(
@@ -352,23 +416,21 @@ def _read_visualization(
         )
     ).first()
     if collection is None:
-        raise HTTPException(404, "Collection not found")
+        raise GraphScopeUnavailable("collection_not_found")
     ontology_id, ontology_number, vocabulary = None, None, None
     warnings = []
     if collection.active_ontology_id is not None:
         ontology = connection.execute(
-            select(
+            select_approved_ontology(
+                collection_id, collection.active_ontology_id
+            ).with_only_columns(
                 CollectionOntologyModel.id,
                 CollectionOntologyModel.version,
                 CollectionOntologyModel.schema_json,
-            ).where(
-                CollectionOntologyModel.id == collection.active_ontology_id,
-                CollectionOntologyModel.collection_id == collection_id,
-                CollectionOntologyModel.status == "approved",
             )
         ).first()
         if ontology is None:
-            raise HTTPException(409, "Collection ontology is unavailable")
+            raise GraphScopeUnavailable("graph_incompatible")
         ontology_id, ontology_number = ontology.id, ontology.version
         try:
             vocabulary = DomainVocabulary(
@@ -378,7 +440,8 @@ def _read_visualization(
             warnings.append("invalid_approved_ontology")
     version = str(ontology_id) if ontology_id else ONTOLOGY_VERSION
     rows, total = _catalog(connection, collection_id, document_id)
-    documents = [_status(row, version, datetime.now(UTC)) for row in rows]
+    now = datetime.now(UTC)
+    documents = [_status(row, version, now) for row in rows]
     nodes, edges = {}, {}
     budget = max(0, min(MAX_BYTES, settings.graph_retrieval_max_bytes))
     used, truncated = 0, False
@@ -418,7 +481,7 @@ def _read_visualization(
         _merge(nodes, doc_nodes)
         _merge(edges, doc_edges)
     observed_nodes, observed_edges, capped = _bounded_graph(nodes, edges)
-    ontology_nodes, ontology_edges = _ontology_view(vocabulary)
+    ontology_nodes, ontology_edges = _ontology_view(connection, vocabulary)
     if capped:
         warnings.append("graph_limit_reached")
     return CollectionGraphVisualization(

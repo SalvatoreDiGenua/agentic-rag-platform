@@ -1,12 +1,12 @@
 """Login endpoints. A server-signed HttpOnly cookie stores the session."""
+
 import hmac
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..dependencies.auth import check_request_origin, require_user
-from ..dependencies.config import get_settings
 from ..security.sessions import (
     COOKIE_NAME,
     SESSION_LIFETIME_SECONDS,
@@ -37,7 +37,12 @@ def login(
     username = settings.auth_username
     password_hash = settings.auth_password_hash
     secret = settings.auth_session_secret
-    if not username or not password_hash or not secret or len(secret.get_secret_value()) < 32:
+    if (
+        not username
+        or not password_hash
+        or not secret
+        or len(secret.get_secret_value()) < 32
+    ):
         raise HTTPException(status_code=503, detail="Authentication is not configured")
 
     if not (
@@ -72,5 +77,11 @@ def logout(
     settings: Settings = Depends(get_settings),
 ) -> None:
     check_request_origin(request, settings)
-    response.delete_cookie(COOKIE_NAME, path="/", secure=settings.auth_cookie_secure, httponly=True, samesite="lax")
+    response.delete_cookie(
+        COOKIE_NAME,
+        path="/",
+        secure=settings.auth_cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
     response.headers["Cache-Control"] = "no-store"

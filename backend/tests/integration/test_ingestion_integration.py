@@ -152,6 +152,18 @@ def test_transient_retry_publication_atomicity_and_ready_cancel(repository):
     assert enqueue(repository, key).id == queued.id
 
 
+def test_publication_stamps_the_configured_embedding_model(repository):
+    model = "jina-ai/jina-embeddings-v5-text-small"
+    repository.settings = SimpleNamespace(embedding_model=model)
+    queued = enqueue(repository)
+    claim = repository.claim()
+
+    assert repository.publish(claim, *prepared(claim))
+
+    with Session(repository.engine) as session:
+        assert session.get(DocumentModel, queued.id).embedding_model == model
+
+
 def test_retry_admission_no_mutation_and_source_expiry(repository):
     from app.database.ingestion import DocumentIngestionJob
     from app.repositories.ingestion import IngestionCapacity, IngestionConflict
@@ -376,6 +388,8 @@ def test_real_pipeline_stage_boundaries_have_no_checked_out_connection(
 ):
     from unittest.mock import Mock
 
+    from tokenizers import Tokenizer, models, pre_tokenizers
+
     from app.database.ingestion import DocumentIngestionJob
     from app.services.ingestion import IngestionJobRunner
 
@@ -418,10 +432,15 @@ def test_real_pipeline_stage_boundaries_have_no_checked_out_connection(
             return [[1.0] + [0.0] * 767 for _ in texts]
 
     reader = Mock(pages=["First source sentence.", "", "Last source sentence."])
+    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
     monkeypatch.setattr("app.services.pdf_extractor.PdfReader", lambda _: reader)
     monkeypatch.setattr("app.services.pdf_extractor._extract_page_text", extract_page)
     monkeypatch.setattr(
-        "app.dependencies.embedding.get_embedding_service", lambda: Embedder()
+        "app.services.embedding.get_embedding_service", lambda: Embedder()
+    )
+    monkeypatch.setattr(
+        "app.services.ingestion.get_embedding_tokenizer", lambda: tokenizer
     )
     assert runner.run_once()
     assert repository.get(job.id).status == "ready"

@@ -8,11 +8,20 @@
     "graphrag-bench-brake.pdf": [
       "The Nimbus Pad is part of the Nimbus Brake.",
       "The Nimbus Pad requires a Ceramic Coating."
+    ],
+    "graphrag-bench-velora.pdf": [
+      "La bicicletta da carico Velora usa il freno Kestrel.",
+      "La bicicletta Velora richiede il Controllo di Protezione Termica (CPT). Il CPT verifica la resistenza del freno al calore."
+    ],
+    "graphrag-bench-kestrel.pdf": [
+      "The QX-14 pad is part of the Kestrel Brake.",
+      "The QX-14 pad requires an alumina coating. The alumina coating is also called an aluminum oxide layer."
     ]
   },
   "questions": [
     {
       "id": "factual-1", "category": "factual",
+      "family_id": "nimbus-coating", "split": "dev",
       "query": "What coating does the Nimbus Pad require?",
       "reference_answer": "The Nimbus Pad requires a Ceramic Coating.",
       "required_phrases": ["Ceramic Coating"],
@@ -20,6 +29,7 @@
     },
     {
       "id": "multidoc-1", "category": "multi_document",
+      "family_id": "aurora-nimbus-chain", "split": "dev",
       "query": "What brake does the Aurora Bicycle use and which pad is part of that brake?",
       "reference_answer": "The Aurora Bicycle uses the Nimbus Brake, which contains the Nimbus Pad.",
       "required_phrases": ["Nimbus Brake", "Nimbus Pad"],
@@ -30,6 +40,7 @@
     },
     {
       "id": "multihop-1", "category": "multi_hop",
+      "family_id": "aurora-nimbus-chain", "split": "dev",
       "query": "What pad is part of the brake used by the Aurora Bicycle?",
       "reference_answer": "The Nimbus Pad is part of the brake used by the Aurora Bicycle.",
       "required_phrases": ["Nimbus Pad"],
@@ -41,6 +52,7 @@
     },
     {
       "id": "relation-1", "category": "relation",
+      "family_id": "nimbus-brake-pad", "split": "dev",
       "query": "How is the Nimbus Pad related to the Nimbus Brake?",
       "reference_answer": "The Nimbus Pad is part of the Nimbus Brake.",
       "required_phrases": ["part of"],
@@ -49,6 +61,7 @@
     },
     {
       "id": "exception-1", "category": "condition_exception",
+      "family_id": "aurora-inspection", "split": "dev",
       "query": "What inspection does the Aurora Bicycle require and what is the exception?",
       "reference_answer": "A Safety Inspection is required, with the Workshop Demo as an exception.",
       "required_phrases": ["Safety Inspection", "Workshop Demo"],
@@ -56,9 +69,76 @@
     },
     {
       "id": "missing-1", "category": "insufficient_evidence",
+      "family_id": "aurora-price", "split": "dev", "expected_abstention": true,
+      "source_documents": ["graphrag-bench-bicycle.pdf"],
       "query": "What is the list price of the Aurora Bicycle?",
       "reference_answer": "The available documents do not specify a price.",
       "required_phrases": ["not specify"],
+      "evidence": []
+    },
+    {
+      "id": "velora-code-en", "category": "rare_term",
+      "family_id": "kestrel-coating", "split": "test",
+      "query": "What coating does QX-14 require?",
+      "reference_answer": "QX-14 requires an alumina coating.",
+      "required_phrases": ["alumina"],
+      "evidence": [{"document": "graphrag-bench-kestrel.pdf", "page": 2, "quote": "The QX-14 pad requires an alumina coating."}]
+    },
+    {
+      "id": "velora-synonym-en", "category": "synonym",
+      "family_id": "kestrel-coating", "split": "test",
+      "query": "Which pad needs an aluminum oxide layer?",
+      "reference_answer": "The QX-14 pad needs the alumina coating, also called an aluminum oxide layer.",
+      "required_phrases": ["QX-14"],
+      "evidence": [
+        {"document": "graphrag-bench-kestrel.pdf", "page": 2, "quote": "The QX-14 pad requires an alumina coating."},
+        {"document": "graphrag-bench-kestrel.pdf", "page": 2, "quote": "The alumina coating is also called an aluminum oxide layer."}
+      ]
+    },
+    {
+      "id": "velora-acronym-it", "category": "acronym",
+      "family_id": "velora-thermal-inspection", "split": "test",
+      "query": "Cosa significa CPT per la bicicletta Velora?",
+      "reference_answer": "CPT significa Controllo di Protezione Termica.",
+      "required_phrases": ["Controllo di Protezione Termica"],
+      "evidence": [{"document": "graphrag-bench-velora.pdf", "page": 2, "quote": "La bicicletta Velora richiede il Controllo di Protezione Termica (CPT)."}]
+    },
+    {
+      "id": "velora-definition-it", "category": "definition",
+      "family_id": "velora-thermal-inspection", "split": "test",
+      "query": "Che cosa verifica il Controllo di Protezione Termica?",
+      "reference_answer": "Verifica la resistenza del freno al calore.",
+      "required_phrases": ["resistenza", "calore"],
+      "evidence": [{"document": "graphrag-bench-velora.pdf", "page": 2, "quote": "Il CPT verifica la resistenza del freno al calore."}]
+    },
+    {
+      "id": "velora-multihop-it", "category": "multi_hop",
+      "family_id": "velora-kestrel-chain", "split": "test",
+      "query": "Quale pastiglia fa parte del freno della bicicletta Velora?",
+      "reference_answer": "La bicicletta Velora usa il freno Kestrel, di cui la pastiglia QX-14 fa parte.",
+      "required_phrases": ["QX-14"],
+      "graph_path": ["Velora", "uses", "Kestrel Brake", "hasPart", "QX-14"],
+      "evidence": [
+        {"document": "graphrag-bench-velora.pdf", "page": 1, "quote": "La bicicletta da carico Velora usa il freno Kestrel."},
+        {"document": "graphrag-bench-kestrel.pdf", "page": 1, "quote": "The QX-14 pad is part of the Kestrel Brake."}
+      ]
+    },
+    {
+      "id": "velora-follow-up-en", "category": "follow_up",
+      "family_id": "kestrel-coating", "split": "test",
+      "prior_user_turns": ["Which pad is part of the Kestrel Brake?"],
+      "source_documents": ["graphrag-bench-kestrel.pdf"],
+      "query": "What coating does that pad require?",
+      "reference_answer": "The QX-14 pad requires an alumina coating.",
+      "required_phrases": ["alumina"],
+      "evidence": [{"document": "graphrag-bench-kestrel.pdf", "page": 2, "quote": "The QX-14 pad requires an alumina coating."}]
+    },
+    {
+      "id": "velora-no-voltage-it", "category": "insufficient_evidence",
+      "family_id": "velora-voltage", "split": "test", "expected_abstention": true,
+      "source_documents": ["graphrag-bench-velora.pdf"],
+      "query": "Qual è la tensione nominale della batteria della Velora?",
+      "reference_answer": "I documenti disponibili non indicano la tensione nominale della batteria della Velora.",
       "evidence": []
     }
   ]

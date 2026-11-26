@@ -1,0 +1,336 @@
+<header class="dialog-header">
+  <div class="min-w-0">
+    <h2 mat-dialog-title class="!m-0 !p-0">
+      {{ 'knowledgeMap.title' | transloco }}
+    </h2>
+    <p class="collection-name">{{ data.collectionName }}</p>
+  </div>
+  <button
+    mat-icon-button
+    mat-dialog-close
+    type="button"
+    cdkFocusInitial
+    [aria-label]="'knowledgeMap.close' | transloco"
+  >
+    <mat-icon fontIcon="close" />
+  </button>
+</header>
+
+<mat-dialog-content class="map-content">
+  <div class="map-toolbar">
+    <div
+      class="view-switch"
+      role="group"
+      [attr.aria-label]="'knowledgeMap.views' | transloco"
+    >
+      <button
+        type="button"
+        [attr.aria-pressed]="view() === 'documents'"
+        (click)="setView('documents')"
+      >
+        {{ 'knowledgeMap.documentView' | transloco }}
+      </button>
+      <button
+        type="button"
+        [attr.aria-pressed]="view() === 'ontology'"
+        (click)="setView('ontology')"
+      >
+        {{ 'knowledgeMap.ontologyView' | transloco }}
+      </button>
+    </div>
+
+    <div class="map-filters">
+      @if (view() === 'documents') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'knowledgeMap.document' | transloco }}</mat-label>
+          <select
+            matNativeControl
+            #documentSelect
+            [value]="documentId()"
+            [disabled]="loading()"
+            (change)="selectDocument(documentSelect.value)"
+          >
+            <option value="">
+              {{ 'knowledgeMap.allDocuments' | transloco }}
+            </option>
+            @for (document of model()?.documents ?? []; track document.id) {
+              <option
+                [value]="document.id"
+                [selected]="document.id === documentId()"
+              >
+                {{
+                  document.status === 'ready'
+                    ? document.name
+                    : document.name +
+                      ', ' +
+                      ('knowledgeMap.status.' + document.status | transloco) +
+                      (document.snapshot_available
+                        ? ('knowledgeMap.snapshotAvailable' | transloco)
+                        : '')
+                }}
+              </option>
+            }
+          </select>
+        </mat-form-field>
+      }
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        class="map-search"
+      >
+        <mat-label>{{ 'knowledgeMap.search' | transloco }}</mat-label>
+        <input
+          matInput
+          #searchInput
+          type="search"
+          [value]="search()"
+          (input)="setSearch(searchInput.value)"
+        />
+      </mat-form-field>
+      <button
+        mat-icon-button
+        type="button"
+        [disabled]="loading()"
+        [aria-label]="'knowledgeMap.refresh' | transloco"
+        [matTooltip]="'knowledgeMap.refresh' | transloco"
+        (click)="refresh()"
+      >
+        <mat-icon fontIcon="refresh" />
+      </button>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <p role="status" class="map-state">
+      {{ 'knowledgeMap.loading' | transloco }}
+    </p>
+  } @else if (error()) {
+    <div role="alert" class="map-state">
+      <p>{{ 'knowledgeMap.error' | transloco }}</p>
+      <button mat-stroked-button type="button" (click)="refresh()">
+        {{ 'collections.retry' | transloco }}
+      </button>
+    </div>
+  } @else if (model(); as model) {
+    @if (
+      model.truncated ||
+      model.documents_truncated ||
+      model.warnings.length ||
+      (view() === 'ontology' && model.ontology_id)
+    ) {
+      <div class="map-notices">
+        @if (view() === 'ontology' && model.ontology_id) {
+          <p>
+            {{
+              'knowledgeMap.approvedVersion'
+                | transloco: { version: model.ontology_number }
+            }}
+          </p>
+        }
+        @if (model.truncated || model.documents_truncated) {
+          <p role="status">
+            {{
+              'knowledgeMap.partial'
+                | transloco
+                  : {
+                      shown: model.documents.length,
+                      total: model.total_documents,
+                    }
+            }}
+          </p>
+        }
+        @if (model.warnings.length) {
+          <details class="map-disclosure">
+            <summary>{{ 'knowledgeMap.warnings' | transloco }}</summary>
+            <ul class="pl-5 list-disc">
+              @for (warning of model.warnings; track $index) {
+                <li>{{ warning }}</li>
+              }
+            </ul>
+          </details>
+        }
+      </div>
+    }
+
+    @if (!graph().nodes.length) {
+      <div class="map-state">
+        <h3>
+          {{
+            (search().trim()
+              ? 'knowledgeMap.noMatches'
+              : view() === 'ontology'
+                ? 'knowledgeMap.emptyOntology'
+                : 'knowledgeMap.empty'
+            ) | transloco
+          }}
+        </h3>
+        @if (search().trim()) {
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="setSearch(''); searchInput.focus()"
+          >
+            {{ 'knowledgeMap.clearSearch' | transloco }}
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="graph-and-inspector">
+        <div class="map-workspace">
+          @defer (on immediate) {
+            <app-knowledge-map-canvas
+              [nodes]="graph().nodes"
+              [edges]="graph().edges"
+              [view]="view()"
+              [selected]="selection()"
+              (selection)="selection.set($event)"
+            />
+          } @placeholder {
+            <div class="canvas-placeholder map-state" role="status">
+              {{ 'knowledgeMap.layoutLoading' | transloco }}
+            </div>
+          } @error {
+            <p class="map-state" role="alert">
+              {{ 'knowledgeMap.canvasError' | transloco }}
+            </p>
+          }
+
+          @if (selected()) {
+            <button
+              mat-button
+              class="jump-to-details"
+              type="button"
+              (click)="detailsPanel.focus()"
+            >
+              {{ 'knowledgeMap.inspector' | transloco }}
+            </button>
+          }
+          <details class="map-disclosure graph-list">
+            <summary>{{ 'knowledgeMap.accessibleLists' | transloco }}</summary>
+            <div class="list-columns">
+              <section class="min-w-0">
+                <h3>{{ 'knowledgeMap.nodes' | transloco }}</h3>
+                <ul class="accessible-list">
+                  @for (node of graph().nodes; track node.id) {
+                    <li>
+                      <button
+                        type="button"
+                        [attr.aria-pressed]="
+                          selection()?.type === 'node' &&
+                          selection()?.id === node.id
+                        "
+                        (click)="select('node', node.id)"
+                      >
+                        {{ node.label }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              </section>
+              <section class="min-w-0">
+                <h3>{{ 'knowledgeMap.relations' | transloco }}</h3>
+                <ul class="accessible-list">
+                  @for (edge of graph().edges; track edge.id) {
+                    <li>
+                      <button
+                        type="button"
+                        [attr.aria-pressed]="
+                          selection()?.type === 'edge' &&
+                          selection()?.id === edge.id
+                        "
+                        (click)="select('edge', edge.id)"
+                      >
+                        {{ relationName(edge) }}
+                      </button>
+                    </li>
+                  } @empty {
+                    <li class="py-2 text-sm text-muted">
+                      {{ 'knowledgeMap.noRelations' | transloco }}
+                    </li>
+                  }
+                </ul>
+              </section>
+            </div>
+          </details>
+        </div>
+
+        <aside
+          #detailsPanel
+          class="inspector"
+          tabindex="-1"
+          [attr.aria-label]="'knowledgeMap.inspector' | transloco"
+        >
+          @if (selected(); as selected) {
+            <h3 class="selection-title">{{ selected.item.label }}</h3>
+            @if ('predicate' in selected.item) {
+              <p class="relation-path">
+                {{ nodeName(selected.item.source) }} →
+                {{ nodeName(selected.item.target) }}
+              </p>
+            }
+            @if (selected.item.description; as description) {
+              <p>{{ description }}</p>
+            }
+            @if (selectedClasses().length) {
+              <section class="inspector-section">
+                <h4>{{ 'knowledgeMap.classes' | transloco }}</h4>
+                <ul class="class-list">
+                  @for (label of selectedClasses(); track label) {
+                    <li>{{ label }}</li>
+                  }
+                </ul>
+              </section>
+            }
+            @if (view() === 'ontology' && !selectedSources().quotes.length) {
+              <p class="text-muted">
+                {{ 'knowledgeMap.noOntologyEvidence' | transloco }}
+              </p>
+            } @else {
+              <section class="inspector-section">
+                <h4>{{ selectedSources().label | transloco }}</h4>
+                @for (evidence of selectedSources().quotes; track $index) {
+                  <figure>
+                    <figcaption class="source-caption">
+                      <span>{{ evidence.document_name }}</span>
+                      <span class="text-muted">
+                        {{
+                          'knowledgeMap.page'
+                            | transloco: { page: evidence.page_number }
+                        }}
+                      </span>
+                    </figcaption>
+                    <blockquote>{{ evidence.quote }}</blockquote>
+                  </figure>
+                } @empty {
+                  <p class="text-muted">
+                    {{ 'knowledgeMap.noEvidence' | transloco }}
+                  </p>
+                }
+                @if (otherSourceNames().length) {
+                  <ul class="other-sources">
+                    @for (name of otherSourceNames(); track $index) {
+                      <li>{{ name }}</li>
+                    }
+                  </ul>
+                }
+              </section>
+            }
+          } @else {
+            <h3 class="selection-title">
+              {{ 'knowledgeMap.inspector' | transloco }}
+            </h3>
+            <p class="text-muted">
+              {{ 'knowledgeMap.selectHint' | transloco }}
+            </p>
+          }
+        </aside>
+      </div>
+    }
+  }
+
+  <p class="sr-only" aria-live="polite">
+    @if (selected(); as selected) {
+      {{ 'knowledgeMap.selected' | transloco: { label: selected.item.label } }}
+    }
+  </p>
+</mat-dialog-content>

@@ -3,15 +3,14 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..models.collection_routing import CollectionRoutingDecision
 from ..repositories.collection import CollectionRepository
 from ..repositories.conversation.repository import ConversationRepository
 from ..services.collection_routing import CollectionRoutingService
-from .config import get_settings
+from ..services.open_ai_model import build_open_ai_model
 from .conversation import get_conversation_repository
 from .database import get_session
-from .open_ai_model import build_open_ai_model
 
 
 def get_collection_routing_service(

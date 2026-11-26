@@ -86,14 +86,14 @@ describe('Durable document ingestion', () => {
     const { fixture, component, http } = await create(undefined, [
       job('retained'),
     ]);
-    component.refreshJobs();
+    component.ingestion.refreshJobs();
     const pending = http.expectOne(listUrl());
     fixture.componentRef.setInput('active', false);
     fixture.detectChanges();
     expect(pending.cancelled).toBe(true);
-    component.refreshJobs();
+    component.ingestion.refreshJobs();
     http.expectNone(listUrl());
-    expect(component.jobs()[0].id).toBe('retained');
+    expect(component.ingestion.jobs()[0].id).toBe('retained');
     fixture.componentRef.setInput('active', true);
     fixture.detectChanges();
     await vi.waitFor(() => http.expectOne(listUrl()).flush([job('retained')]));
@@ -109,9 +109,9 @@ describe('Durable document ingestion', () => {
       });
       document.dispatchEvent(new Event('visibilitychange'));
       fixture.detectChanges();
-      component.refreshJobs();
+      component.ingestion.refreshJobs();
       http.expectNone(listUrl());
-      expect(component.jobs()[0].id).toBe('retained');
+      expect(component.ingestion.jobs()[0].id).toBe('retained');
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,
         value: 'visible',
@@ -143,11 +143,11 @@ describe('Durable document ingestion', () => {
     expect(details.open).toBe(false);
     expect(details.querySelector('summary')?.textContent).toContain('1');
     details.open = true;
-    component.refreshJobs();
+    component.ingestion.refreshJobs();
     http.expectOne(listUrl()).flush([cancelled]);
     fixture.detectChanges();
     expect(details.open).toBe(true);
-    component.refreshJobs();
+    component.ingestion.refreshJobs();
     http.expectOne(listUrl()).flush([
       job('terminal', {
         status: 'ready' as IngestionJob['status'],
@@ -161,7 +161,7 @@ describe('Durable document ingestion', () => {
     // The attention state stays false, so the user may keep terminal history open.
     expect(details.open).toBe(true);
     details.open = false;
-    component.refreshJobs();
+    component.ingestion.refreshJobs();
     http.expectOne(listUrl()).flush([
       job('terminal', {
         status: 'failed' as IngestionJob['status'],
@@ -170,11 +170,11 @@ describe('Durable document ingestion', () => {
     ]);
     fixture.detectChanges();
     expect(details.open).toBe(true);
-    component.refreshJobs();
+    component.ingestion.refreshJobs();
     http.expectOne(listUrl()).flush([job('terminal')]);
     fixture.detectChanges();
     expect(details.open).toBe(true);
-    component.refreshJobs();
+    component.ingestion.refreshJobs();
     http.expectOne(listUrl()).flush([
       job('terminal', {
         status: 'ready' as IngestionJob['status'],
@@ -186,11 +186,11 @@ describe('Durable document ingestion', () => {
     http.expectOne('/api/documents').flush([]);
     await fixture.whenStable();
     expect(details.open).toBe(false);
-    component.refreshJobs();
+    component.ingestion.refreshJobs();
     http.expectOne(listUrl()).flush([cancelled]);
     fixture.detectChanges();
     expect(details.open).toBe(false);
-    component.refreshJobs();
+    component.ingestion.refreshJobs();
     http
       .expectOne(listUrl())
       .flush({}, { status: 503, statusText: 'Unavailable' });
@@ -202,7 +202,7 @@ describe('Durable document ingestion', () => {
 
   it('reports actual byte transfer and unlocks browsing after 202 while the large first PDF remains queued', async () => {
     const { fixture, component, http, view } = await create();
-    const pending = component.uploadFiles([
+    const pending = component.ingestion.uploadFiles([
       new File(['large'], 'first.pdf'),
       new File(['second'], 'second.pdf'),
     ]);
@@ -238,8 +238,8 @@ describe('Durable document ingestion', () => {
     expect(
       view.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'),
     ).toBe('100');
-    expect(component.uploadPhase()).toBe('accepting');
-    expect(component.jobs()).toEqual([]);
+    expect(component.ingestion.uploadPhase()).toBe('accepting');
+    expect(component.ingestion.jobs()).toEqual([]);
     request.flush(
       {
         items: [
@@ -252,7 +252,7 @@ describe('Durable document ingestion', () => {
     await pending;
     http.expectOne(listUrl()).flush([job('first'), job('second')]);
     fixture.detectChanges();
-    expect(component.isUploading()).toBe(false);
+    expect(component.ingestion.isUploading()).toBe(false);
     expect(view.querySelectorAll('[data-job-id]')).toHaveLength(2);
     expect(
       view
@@ -270,10 +270,10 @@ describe('Durable document ingestion', () => {
     const { fixture, component, http } = await create();
     const huge = new File(['x'], 'too-big.pdf');
     Object.defineProperty(huge, 'size', { value: 20 * 1024 * 1024 + 1 });
-    await component.uploadFiles([huge]);
+    await component.ingestion.uploadFiles([huge]);
     http.expectNone({ method: 'POST' });
     expect(TestBed.inject(SnackbarService).warning).toHaveBeenCalled();
-    const pending = component.uploadFiles([
+    const pending = component.ingestion.uploadFiles([
       new File(['%PDF'], 'valid.pdf'),
       new File(['broken'], 'invalid.pdf'),
     ]);
@@ -290,8 +290,10 @@ describe('Durable document ingestion', () => {
     });
     await pending;
     http.expectOne(listUrl()).flush([job('valid')]);
-    expect(component.jobs().map((value) => value.id)).toEqual(['valid']);
-    expect(component.uploadFailures()).toEqual([
+    expect(component.ingestion.jobs().map((value) => value.id)).toEqual([
+      'valid',
+    ]);
+    expect(component.ingestion.uploadFailures()).toEqual([
       { filename: 'invalid.pdf', error: 'Invalid PDF signature' },
     ]);
     fixture.destroy();
@@ -301,15 +303,15 @@ describe('Durable document ingestion', () => {
   it('retains keys after an uncertain response and scopes a reused File to a different key', async () => {
     const { fixture, component, http } = await create();
     const file = new File(['pdf'], 'same.pdf');
-    const first = component.uploadFiles([file]);
+    const first = component.ingestion.uploadFiles([file]);
     const request = http.expectOne({ method: 'POST' });
     const keys = request.request.body.getAll('idempotency_keys');
     request.flush({}, { status: 503, statusText: 'Unavailable' });
     await first;
     http.expectOne(listUrl()).flush([job('accepted-before-loss')]);
-    expect(component.canRetrySubmission()).toBe(true);
-    component.retrySubmission();
-    component.retrySubmission();
+    expect(component.ingestion.canRetrySubmission()).toBe(true);
+    component.ingestion.retrySubmission();
+    component.ingestion.retrySubmission();
     const retry = http.expectOne({ method: 'POST' });
     expect(retry.request.body.getAll('idempotency_keys')).toEqual(keys);
     retry.flush({
@@ -321,7 +323,7 @@ describe('Durable document ingestion', () => {
     fixture.detectChanges();
     http.expectOne('/api/collections/collection-A/documents').flush([]);
     await vi.waitFor(() => http.expectOne(listUrl('collection-A')).flush([]));
-    const secondScope = component.uploadFiles([file]);
+    const secondScope = component.ingestion.uploadFiles([file]);
     const scoped = http.expectOne({
       method: 'POST',
       url: listUrl('collection-A'),
@@ -347,8 +349,8 @@ describe('Durable document ingestion', () => {
     const { fixture, component, http } = await create('collection-A', [
       job('A', { collection_id: 'collection-A' }),
     ]);
-    expect(component.jobs()[0].id).toBe('A');
-    component.refreshJobs();
+    expect(component.ingestion.jobs()[0].id).toBe('A');
+    component.ingestion.refreshJobs();
     const obsolete = http.expectOne(listUrl('collection-A'));
     fixture.componentRef.setInput('collectionId', undefined);
     fixture.detectChanges();
@@ -357,7 +359,9 @@ describe('Durable document ingestion', () => {
     await vi.waitFor(() =>
       http.expectOne(listUrl()).flush([job('independent')]),
     );
-    expect(component.jobs().map((value) => value.id)).toEqual(['independent']);
+    expect(component.ingestion.jobs().map((value) => value.id)).toEqual([
+      'independent',
+    ]);
     fixture.destroy();
     http.verify({ ignoreCancelled: true });
   });
@@ -373,7 +377,7 @@ describe('Durable document ingestion', () => {
       document_id: 'second',
       cancellable: false,
     });
-    component.refreshJobs();
+    component.ingestion.refreshJobs();
     http.expectOne(listUrl()).flush([
       job('first', {
         stage: 'embedding' as IngestionJob['stage'],
@@ -395,16 +399,18 @@ describe('Durable document ingestion', () => {
       can_reindex: false,
     });
     expect(component.filteredDocuments()[0].id).toBe('second');
-    expect(component.jobProgress(component.jobs()[0])).toBe(50);
-    component.refreshJobs();
+    expect(component.ingestion.jobProgress(component.ingestion.jobs()[0])).toBe(
+      50,
+    );
+    component.ingestion.refreshJobs();
     http
       .expectOne(listUrl())
       .flush({}, { status: 503, statusText: 'Unavailable' });
-    expect(component.jobs()).toHaveLength(2);
-    expect(component.jobsError()).toBeTruthy();
-    component.refreshJobs();
+    expect(component.ingestion.jobs()).toHaveLength(2);
+    expect(component.ingestion.jobsError()).toBeTruthy();
+    component.ingestion.refreshJobs();
     http.expectOne(listUrl()).flush([job('first'), ready]);
-    expect(component.jobsError()).toBe('');
+    expect(component.ingestion.jobsError()).toBe('');
     fixture.destroy();
     http.verify();
   });
@@ -420,8 +426,8 @@ describe('Durable document ingestion', () => {
       failed,
       sibling,
     ]);
-    const retry = component.recoverJob(failed, 'retry');
-    await component.recoverJob(failed, 'retry');
+    const retry = component.ingestion.recoverJob(failed, 'retry');
+    await component.ingestion.recoverJob(failed, 'retry');
     const request = http.expectOne({
       method: 'POST',
       url: '/api/ingestion/jobs/failed/retry',
@@ -429,12 +435,13 @@ describe('Durable document ingestion', () => {
     request.flush(job('failed', { revision: 'revision-2' }));
     await retry;
     expect(
-      component.jobs().find((value) => value.id === 'failed')?.revision,
+      component.ingestion.jobs().find((value) => value.id === 'failed')
+        ?.revision,
     ).toBe('revision-2');
     http
       .expectOne(listUrl())
       .flush([job('failed', { revision: 'revision-2' }), sibling]);
-    const cancel = component.recoverJob(sibling, 'cancel');
+    const cancel = component.ingestion.recoverJob(sibling, 'cancel');
     http
       .expectOne({ method: 'POST', url: '/api/ingestion/jobs/sibling/cancel' })
       .flush(
@@ -459,34 +466,42 @@ describe('Durable document ingestion', () => {
     http.verify();
   });
 
-  it('rejects stale list results after an action and retains other successful rows after retry failure', async () => {
-    const failed = job('failed', {
-      status: 'failed' as IngestionJob['status'],
-      retryable: true,
-    });
-    const { fixture, component, http } = await create(undefined, [failed]);
-    component.refreshJobs();
-    const old = http.expectOne(listUrl());
-    const retry = component.recoverJob(failed, 'retry');
-    http
-      .expectOne({ method: 'POST' })
-      .flush(job('failed', { revision: 'new-revision' }));
-    await retry;
-    old.flush([failed]);
-    expect(component.jobs()[0].revision).toBe('new-revision');
-    component.refreshJobs();
-    http.expectOne(listUrl()).flush([failed]);
-    const rejection = component.recoverJob(failed, 'retry');
-    http
-      .expectOne({ method: 'POST' })
-      .flush({}, { status: 429, statusText: 'Capacity full' });
-    await rejection;
-    http.expectOne(listUrl()).flush([failed]);
-    expect(component.jobActionErrors()['failed']).toBeTruthy();
-    expect(component.jobs()[0].id).toBe('failed');
-    fixture.destroy();
-    http.verify();
-  });
+  it.each(['response', 'error'])(
+    'rejects a stale list %s after an action and retains rows after retry failure',
+    async (outdated) => {
+      const failed = job('failed', {
+        status: 'failed' as IngestionJob['status'],
+        retryable: true,
+      });
+      const { fixture, component, http } = await create(undefined, [failed]);
+      component.ingestion.refreshJobs();
+      const old = http.expectOne(listUrl());
+      const retry = component.ingestion.recoverJob(failed, 'retry');
+      http
+        .expectOne({ method: 'POST' })
+        .flush(job('failed', { revision: 'new-revision' }));
+      await retry;
+      if (outdated === 'error') {
+        old.flush({}, { status: 503, statusText: 'Unavailable' });
+      } else {
+        old.flush([failed]);
+      }
+      expect(component.ingestion.jobs()[0].revision).toBe('new-revision');
+      expect(component.ingestion.jobsError()).toBe('');
+      component.ingestion.refreshJobs();
+      http.expectOne(listUrl()).flush([failed]);
+      const rejection = component.ingestion.recoverJob(failed, 'retry');
+      http
+        .expectOne({ method: 'POST' })
+        .flush({}, { status: 429, statusText: 'Capacity full' });
+      await rejection;
+      http.expectOne(listUrl()).flush([failed]);
+      expect(component.ingestion.jobActionErrors()['failed']).toBeTruthy();
+      expect(component.ingestion.jobs()[0].id).toBe('failed');
+      fixture.destroy();
+      http.verify();
+    },
+  );
 
   it('locks only the document being deleted and releases the lock on error', async () => {
     const { fixture, component, http } = await create();

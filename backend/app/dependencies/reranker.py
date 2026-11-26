@@ -1,16 +1,19 @@
 from functools import lru_cache
 
-from fastembed.rerank.cross_encoder import TextCrossEncoder
+import httpx
 
-from ..services.reranker import FastembedRerankerService, RerankerService
-from .config import get_settings
+from ..config import get_settings
+from ..services.reranker import OmniRouteRerankerService, RerankerService
 
 
 @lru_cache
 def get_reranker_service() -> RerankerService | None:
-    """Il modello viene scaricato e caricato una sola volta, al primo uso.
-    Se RERANKER_MODEL non è impostato il reranking è disattivato (None)."""
-    model_name = get_settings().reranker_model
-    if not model_name:
+    settings = get_settings()
+    if not settings.reranker_model:
         return None
-    return FastembedRerankerService(TextCrossEncoder(model_name=model_name))
+    return OmniRouteRerankerService(
+        httpx.Client(timeout=10.0, trust_env=False),
+        url=f"{settings.open_ai_url.rstrip('/')}/rerank",
+        api_key=settings.omniroute_api_key,
+        model=settings.reranker_model,
+    )

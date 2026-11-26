@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.dependencies.config import get_settings
+from app.config import get_settings
 from app.main import app
 from app.security.sessions import (
     check_password,
@@ -12,7 +12,6 @@ from app.security.sessions import (
     hash_password,
     verify_session,
 )
-
 
 SECRET = "local-tests-very-long-session-signing-secret-123456"
 

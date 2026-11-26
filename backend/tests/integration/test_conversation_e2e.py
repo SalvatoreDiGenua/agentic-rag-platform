@@ -70,14 +70,14 @@ def client(monkeypatch):
     }.items():
         monkeypatch.setenv(key, value)
 
-    from app.dependencies import config, database
+    from app import config
+    from app.dependencies import database
 
     config.get_settings.cache_clear()
     database.get_engine.cache_clear()
 
     from app.agents import langchaing_rag, langgraph_rag
     from app.database.initialize_db import create_tables
-    from app.dependencies.embedding import get_embedding_service
     from app.dependencies.retrieval import (
         get_query_embedding_factory,
         get_query_reranker_factory,
@@ -86,6 +86,7 @@ def client(monkeypatch):
     from app.main import app
     from app.models.validation import GroundingVerdict, SupportedClaim
     from app.security.sessions import COOKIE_NAME, create_session
+    from app.services.embedding import get_embedding_service
 
     def model(query, question, answer):
         return ScriptedChatModel(
@@ -165,6 +166,7 @@ def client(monkeypatch):
 
 
 def _seed_document():
+    from app.config import get_settings
     from app.dependencies.database import get_engine
     from app.models.document import (
         Document,
@@ -176,7 +178,9 @@ def _seed_document():
 
     embedder = FakeEmbeddingService()
     with Session(get_engine()) as session:
-        repo = PostgresDocumentRepository(session)
+        repo = PostgresDocumentRepository(
+            session, embedding_model=get_settings().embedding_model
+        )
         document = Document(name="contratto.pdf", content=b"%PDF", uploaded_at=None)
         texts = [
             "Il preavviso è di trenta giorni.",

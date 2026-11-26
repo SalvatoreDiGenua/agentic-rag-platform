@@ -5,17 +5,15 @@ from fastapi import Depends
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..knowledge_graph.graph_retrieval import GraphRetrieval
 from ..repositories.document.postgres import PostgresDocumentRepository
 from ..repositories.document.repository import DocumentRepository
-from ..services.embedding import EmbeddingService
+from ..services.embedding import EmbeddingService, get_embedding_service
 from ..services.reranker import RerankerService
 from ..services.retrieval import RetrievalService
-from .config import get_settings
 from .database import get_engine, get_session
 from .document import get_document_repository
-from .embedding import get_embedding_service
 from .reranker import get_reranker_service
 from .scope import get_collection_scope
 
@@ -27,7 +25,10 @@ def get_scoped_document_repository(
 ) -> DocumentRepository:
     if isinstance(repository, PostgresDocumentRepository):
         return PostgresDocumentRepository(
-            session, collection_id=collection_id, scoped=True
+            session,
+            collection_id=collection_id,
+            scoped=True,
+            embedding_model=repository.embedding_model,
         )
     return repository
 
@@ -63,5 +64,6 @@ def get_retrieval_service(
             hops=settings.graph_retrieval_hops,
             collection_id=collection_id,
             scoped=True,
+            verify_paths=getattr(settings, "graph_verify_paths", False),
         ),
     )

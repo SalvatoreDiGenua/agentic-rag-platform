@@ -25,9 +25,10 @@ from app.database.document import DocumentModel, DocumentPageModel
 from app.dependencies.collection import get_collection_service
 from app.dependencies.document import get_document_service
 from app.models.collection import CollectionCreate, CollectionMetadata, CollectionUpdate
-from app.models.document import DocumentUploadResult
+from app.models.document import Document, DocumentUploadResult
 from app.models.ontology import OntologySchema
 from app.repositories.collection import CollectionRepository
+from app.repositories.document.postgres import PostgresDocumentRepository
 from app.services import collection_jobs
 from app.services.collection import CollectionService
 from app.services.collection_jobs import MAX_ATTEMPTS, CollectionJobRunner
@@ -313,6 +314,210 @@ def test_worker_replacement_revision_blocks_stale_completion(engine, service):
     assert runner.finish(current, result=metadata())
 
 
+def test_diverse_ontology_sampling_finds_a_rare_definition(service):
+    collection = service.create(CollectionCreate())
+    other = service.create(CollectionCreate())
+    common = "Document policy rules for review and control. " * 45
+    rare = "Il registro delle politiche documentali (RPD) cataloga le direttive."
+    document, first = add_document(service, collection.id, common)
+    _, foreign = add_document(service, other.id, "Foreign section " * 100)
+    pages = [
+        DocumentPageModel(
+            id=uuid4(),
+            document_id=document.id,
+            page_number=number,
+            text=rare if number == 4 else "..." if number == 2 else common,
+        )
+        for number in range(2, 13)
+    ]
+    service.session.add_all(pages)
+    service.session.commit()
+
+    baseline = service.repository.samples(collection.id)
+    diverse = service.repository.samples(collection.id, diversify=True)
+    assert diverse == service.repository.samples(collection.id, diversify=True)
+    assert all(rare not in sample["text"] for sample in baseline)
+    assert [sample["page_id"] for sample in diverse] == [
+        str(first.id),
+        str(pages[2].id),
+        str(pages[1].id),
+    ]
+    text_by_page = {str(page.id): page.text for page in [first, *pages, foreign]}
+    assert all(
+        sample["document_id"] == str(document.id)
+        and len(sample["text"]) <= 1500
+        and text_by_page[sample["page_id"]].startswith(sample["text"])
+        for sample in diverse
+    )
+
+
+def test_diverse_ontology_sampling_preserves_document_and_character_budgets(service):
+    collection = service.create(CollectionCreate())
+    for index in range(22):
+        document, _ = add_document(service, collection.id, f"first page {index} " * 140)
+        service.session.add_all(
+            DocumentPageModel(
+                id=uuid4(),
+                document_id=document.id,
+                page_number=page,
+                text=f"page {page} {index} " * 180,
+            )
+            for page in range(2, 19)
+        )
+    service.session.commit()
+
+    samples = service.repository.samples(collection.id, diversify=True)
+
+    assert (
+        sorted(Counter(sample["document_id"] for sample in samples).values())
+        == [3] * 20
+    )
+    assert sum(len(sample["text"]) for sample in samples) == 36000
+
+
+def grounded_schema(document, page):
+    proposal = schema().model_dump()
+    for item in [*proposal["classes"], *proposal["relations"]]:
+        item["evidence"] = [
+            {"document_id": document.id, "page_id": page.id, "quote": "A machine"}
+        ]
+    return OntologySchema.model_validate(proposal)
+
+
+def test_experimental_ontology_proposal_retains_sampling_and_evidence_requirements(
+    engine, service
+):
+    collection = service.create(CollectionCreate())
+    document, page = add_document(service, collection.id)
+    valid = grounded_schema(document, page)
+    service.queue_ontology(collection.id)
+    calls = []
+
+    def generate(kind, samples):
+        calls.append((kind, samples))
+        return valid
+
+    runner = CollectionJobRunner(
+        engine, generator=generate, diversify_ontology_samples=True
+    )
+    assert runner.run_once()
+    proposal = service.ontologies(collection.id)[0]
+    saved = service.repository.ontology(collection.id, proposal.id)
+    assert saved.generation_metadata == {
+        "source": "structured_model",
+        "sample_policy": "even_20_documents_jaccard_diverse_pages_fair_36000_chars",
+        "sample_documents": 1,
+        "sample_excerpts": 1,
+        "sample_characters": len(calls[0][1][0]["text"]),
+    }
+
+    # The service sees only the persisted proposal, independently of worker settings.
+    missing_relation_evidence = valid.model_copy(
+        update={"relations": [valid.relations[0].model_copy(update={"evidence": []})]}
+    )
+    with pytest.raises(ValueError, match="at least one"):
+        service.edit_ontology(collection.id, proposal.id, missing_relation_evidence)
+    service.session.rollback()
+    saved.schema_json = missing_relation_evidence.model_dump(mode="json")
+    service.session.commit()
+    with pytest.raises(ValueError, match="at least one"):
+        service.approve(collection.id, proposal.id)
+    service.session.rollback()
+    service.edit_ontology(collection.id, proposal.id, valid)
+    service.approve(collection.id, proposal.id)
+    assert service.get(collection.id).active_ontology_id == proposal.id
+
+
+def test_experimental_ontology_job_rejects_missing_class_evidence(engine, service):
+    collection = service.create(CollectionCreate())
+    add_document(service, collection.id)
+    service.queue_ontology(collection.id)
+    runner = CollectionJobRunner(
+        engine, generator=lambda *_: schema(), diversify_ontology_samples=True
+    )
+
+    assert runner.run_once()
+    assert service.ontologies(collection.id) == []
+
+
+def test_approval_fences_in_flight_experimental_ontology_proposal(engine, service):
+    collection = service.create(CollectionCreate())
+    document, page = add_document(service, collection.id)
+    proposal = grounded_schema(document, page)
+    draft = service.store_proposal(collection.id, proposal)
+    service.session.commit()
+    draft_id = draft.id
+    service.queue_ontology(collection.id)
+
+    def generate(*_args):
+        with Session(engine) as session:
+            CollectionService(CollectionRepository(session)).approve(
+                collection.id, draft_id
+            )
+        return proposal
+
+    runner = CollectionJobRunner(
+        engine, generator=generate, diversify_ontology_samples=True
+    )
+    assert runner.run_once()
+    service.session.expire_all()
+    assert [(item.id, item.status) for item in service.ontologies(collection.id)] == [
+        (draft_id, "approved")
+    ]
+    assert service.get(collection.id).active_ontology_id == draft_id
+
+
+def test_ontology_benchmark_measures_both_policies_on_one_collection(engine, service):
+    from benchmarks.graph_build import benchmark_ontology_proposals
+
+    collection = service.create(CollectionCreate())
+    common = "Document policy rules for review and control. " * 3
+    rare = "This is the single detailed description of the machine."
+    document, _ = add_document(service, collection.id, common)
+    pages = [
+        DocumentPageModel(
+            id=uuid4(),
+            document_id=document.id,
+            page_number=i,
+            text=rare if i == 2 else common,
+        )
+        for i in range(2, 5)
+    ]
+    service.session.add_all(pages)
+    service.session.commit()
+    gold_evidence = {
+        "document_id": document.id,
+        "page_id": pages[0].id,
+        "quote": rare,
+    }
+    gold = schema(
+        classes=[{"id": "Machine", "label": "Machine", "evidence": [gold_evidence]}],
+        relations=[],
+    )
+    fallback = schema(classes=[{"id": "Manual", "label": "Manual"}], relations=[])
+
+    def generate(_kind, samples):
+        return (
+            gold
+            if any(sample["page_id"] == str(pages[0].id) for sample in samples)
+            else fallback
+        )
+
+    baseline, diverse = benchmark_ontology_proposals(
+        engine, collection.id, generator=generate, reference=gold
+    )
+
+    assert baseline["selection_recall"] == 0
+    assert baseline["quality"]["classes"]["recall"] == 0
+    assert diverse["selection_recall"] == 1
+    assert diverse["quality"]["classes"]["recall"] == 1
+    assert diverse["proposal_status"] == "draft"
+    assert diverse["sampling_seconds"] >= 0
+    assert diverse["claim_seconds"] >= 0
+    assert diverse["prepare_lock_seconds"] >= 0
+    assert service.get(collection.id).active_ontology_id is None
+
+
 def test_expired_lease_recovers_and_old_token_cannot_finish(engine, service):
     collection = service.create(CollectionCreate())
     service.queue_metadata(collection.id)
@@ -361,6 +566,7 @@ def test_proposal_job_stores_draft_without_activation_and_reindex_uses_scope(
         engine,
         generator=lambda *_: schema(),
         reindexer=lambda _, scope: calls.append(scope),
+        diversify_ontology_samples=False,
     )
     assert runner.run_once()
     service.session.expire_all()
@@ -480,7 +686,9 @@ def test_invalid_generated_evidence_rolls_back_proposal_and_persists_retry(
         relations=[],
     )
     service.queue_ontology(collection.id)
-    runner = CollectionJobRunner(engine, generator=lambda *_: invalid)
+    runner = CollectionJobRunner(
+        engine, generator=lambda *_: invalid, diversify_ontology_samples=False
+    )
     assert runner.run_once()
     service.session.expire_all()
     assert service.ontologies(collection.id) == []
@@ -522,16 +730,18 @@ def test_repeated_interruption_exhausts_retry_without_another_model_call(
 def test_staged_upload_rolls_back_document_jobs_and_collection_states(service):
     collection = service.create(CollectionCreate())
     document_id = uuid4()
-    service.stage_upload(collection.id, auto_graph_index=True)
-    service.session.add(
-        DocumentModel(
+    PostgresDocumentRepository(service.session, auto_graph_index=True).insert(
+        Document(
             id=document_id,
             name="failed.pdf",
             content=b"%PDF",
             collection_id=collection.id,
-        )
+            uploaded_at=None,
+        ),
+        [],
+        [],
+        commit=False,
     )
-    service.session.flush()
     assert len(service.session.scalars(select(CollectionJobModel)).all()) == 2
     assert service.session.get(DocumentModel, document_id) is not None
     # Simulate the document/chunk persistence failure after work was staged.
@@ -547,10 +757,10 @@ def test_staged_upload_preserves_manual_metadata_and_obeys_graph_setting(service
     collection = service.create(
         CollectionCreate(name="Manual", description="Manual", keywords=["manual"])
     )
-    service.stage_upload(collection.id, auto_graph_index=False)
+    service.repository.stage_upload(collection.id, auto_graph_index=False)
     service.session.commit()
     assert service.session.scalars(select(CollectionJobModel)).all() == []
-    service.stage_upload(collection.id, auto_graph_index=True)
+    service.repository.stage_upload(collection.id, auto_graph_index=True)
     service.session.commit()
     jobs = service.session.scalars(select(CollectionJobModel)).all()
     assert [job.kind for job in jobs] == ["reindex"]
@@ -560,7 +770,9 @@ def test_staged_upload_preserves_manual_metadata_and_obeys_graph_setting(service
     assert result.keywords == ["manual"]
 
 
-def test_samples_cover_newest_of_many_documents_with_fair_bounded_excerpts(service):
+def test_samples_cover_newest_of_many_documents_with_fair_bounded_excerpts(
+    service, engine
+):
     collection = service.create(CollectionCreate())
     document_ids = []
     for index in range(25):
@@ -585,7 +797,17 @@ def test_samples_cover_newest_of_many_documents_with_fair_bounded_excerpts(servi
                 )
             )
     service.session.commit()
-    samples = service.repository.samples(collection.id)
+    queries = []
+
+    def count_queries(_connection, _cursor, statement, *_args):
+        queries.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        samples = service.repository.samples(collection.id)
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+    assert len(queries) <= 5
     selected = {sample["document_id"] for sample in samples}
     expected = {str(document_ids[index * 24 // 19]) for index in range(20)}
     assert selected == expected

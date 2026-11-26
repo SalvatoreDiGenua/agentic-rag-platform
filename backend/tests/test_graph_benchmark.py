@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import json
 from io import BytesIO
 from pathlib import Path
@@ -9,6 +10,7 @@ import pytest
 from pypdf import PdfReader
 
 from app.models.ontology import OntologySchema
+from app.services.pdf_extractor import _extract_page_text
 from benchmarks import graph_rag
 from benchmarks.graph_rag import (
     Dataset,
@@ -21,7 +23,10 @@ from benchmarks.graph_rag import (
 
 
 def test_synthetic_pdf_preserves_pages_and_escaped_text():
-    pages = ["The Brake (B) is required.", "The path is A\\B."]
+    pages = [
+        "The Brake (B) is required.",
+        "La verifica è necessaria. The path is A\\B.",
+    ]
     pdf = PdfReader(BytesIO(synthetic_pdf(pages)))
     assert [page.extract_text().strip() for page in pdf.pages] == pages
 
@@ -35,6 +40,17 @@ def test_metrics_count_each_reference_once_and_handle_empty_gold():
         1 / 2,
     )
     assert retrieval_metrics([], [], 3) == (0, None)
+
+
+def test_reciprocal_rank_uses_first_matching_chunk_and_handles_empty_gold():
+    gold = Reference(document="manual.pdf", page=2, quote="Ceramic Coating")
+    wrong_page = Reference(document="manual.pdf", page=1, quote="Ceramic Coating")
+    wrong_quote = Reference(document="manual.pdf", page=2, quote="Brake Pad")
+    hits = [[wrong_page], [wrong_quote], [wrong_quote, gold], [gold]]
+
+    assert graph_rag.reciprocal_rank(hits, [gold]) == 1 / 3
+    assert graph_rag.reciprocal_rank(hits[:2], [gold]) == 0.0
+    assert graph_rag.reciprocal_rank(hits, []) is None
 
 
 def _definition_question():
@@ -52,6 +68,140 @@ def _definition_question():
             )
         ],
     )
+
+
+def test_historical_question_defaults_allow_legacy_datasets():
+    question = _definition_question()
+
+    assert question.family_id is None
+    assert question.split == "dev"
+    assert question.expected_abstention is False
+    assert question.prior_user_turns == []
+
+
+@pytest.mark.parametrize("group", ["family", "source document"])
+def test_dataset_rejects_split_leakage_across_families_or_documents(group):
+    first = _definition_question().model_copy(update={"family_id": "same"})
+    second = first.model_copy(update={"id": "test-variant", "split": "test"})
+    if group == "family":
+        second.evidence = [Reference(document="other.pdf", page=1)]
+    else:
+        second.family_id = "other"
+
+    with pytest.raises(ValueError, match=group):
+        Dataset(corpus="real", questions=[first, second])
+
+
+def test_committed_fixtures_cover_held_out_sources_and_query_variants():
+    directory = Path(__file__).parents[1] / "benchmarks"
+    synthetic = Dataset.model_validate_json((directory / "synthetic.json").read_bytes())
+    real = Dataset.model_validate_json(
+        (directory / "query_understanding.json").read_bytes()
+    )
+
+    assert {q.split for q in synthetic.questions} == {"dev", "test"}
+    assert all(q.family_id for q in [*synthetic.questions, *real.questions])
+    assert {q.category for q in synthetic.questions} >= {
+        "rare_term",
+        "synonym",
+        "acronym",
+        "definition",
+        "multi_hop",
+        "follow_up",
+    }
+    assert any(q.expected_abstention for q in synthetic.questions)
+    assert any(q.prior_user_turns for q in real.questions)
+    for question in synthetic.questions:
+        for reference in question.evidence:
+            assert (
+                reference.quote
+                in synthetic.documents[reference.document][reference.page - 1]
+            )
+
+
+def test_real_corpus_evidence_matches_the_text_ingestion_extracts():
+    backend = Path(__file__).parents[1]
+    dataset = Dataset.model_validate_json(
+        (backend / "benchmarks" / "query_understanding.json").read_bytes()
+    )
+    pages = {}
+    for question in dataset.questions:
+        for reference in question.evidence:
+            key = reference.document, reference.page
+            if key not in pages:
+                document = PdfReader(backend / "data" / "ai_act" / reference.document)
+                pages[key] = graph_rag._normalized(
+                    _extract_page_text(document.pages[reference.page - 1])
+                )
+            assert graph_rag._normalized(reference.quote) in pages[key]
+
+
+def test_synthetic_qualification_set_has_ten_independent_held_out_cases_per_group():
+    fixtures = Path(__file__).parents[1] / "benchmarks"
+    qualification = Dataset.model_validate_json(
+        (fixtures / "synthetic_qualification.json").read_bytes()
+    )
+    smoke = Dataset.model_validate_json((fixtures / "synthetic.json").read_bytes())
+    assert qualification.documents.keys().isdisjoint(smoke.documents)
+
+    groups = {
+        name: []
+        for name in (
+            "identifiers",
+            "synonym",
+            "multi_hop",
+            "insufficient_evidence",
+            "follow_up",
+        )
+    }
+    for question in qualification.questions:
+        assert question.split == "test"
+        groups[question.primary_group].append(question)
+
+    for group, questions in groups.items():
+        assert len(questions) >= 10, group
+        assert all(
+            question.family_id and question.annotated_documents
+            for question in questions
+        )
+        assert len({question.family_id for question in questions}) == len(questions), (
+            group
+        )
+        seen_documents = set()
+        for question in questions:
+            assert seen_documents.isdisjoint(question.annotated_documents), question.id
+            seen_documents.update(question.annotated_documents)
+            if group == "insufficient_evidence":
+                assert question.expected_abstention and not question.evidence
+            else:
+                assert question.evidence
+            if group == "multi_hop":
+                assert len({reference.document for reference in question.evidence}) >= 2
+                assert len(question.graph_path) >= 5
+            if group == "follow_up":
+                assert question.prior_user_turns
+
+
+def test_synthetic_qualification_references_match_extracted_physical_pages():
+    path = Path(__file__).parents[1] / "benchmarks" / "synthetic_qualification.json"
+    dataset = Dataset.model_validate_json(path.read_bytes())
+    pages = {
+        name: PdfReader(BytesIO(synthetic_pdf(text))).pages
+        for name, text in dataset.documents.items()
+    }
+    for question in dataset.questions:
+        assert question.annotated_documents <= pages.keys()
+        assert all(
+            graph_rag._normalized(phrase)
+            in graph_rag._normalized(question.reference_answer)
+            for phrase in question.required_phrases
+        ), question.id
+        for reference in question.evidence:
+            assert reference.quote, question.id
+            page = pages[reference.document][reference.page - 1]
+            assert graph_rag._normalized(reference.quote) in graph_rag._normalized(
+                _extract_page_text(page)
+            ), question.id
 
 
 @pytest.mark.parametrize("page, recall, complete", [(2, 0.0, False), (4, 1.0, True)])
@@ -205,6 +355,8 @@ def test_agent_query_evaluation_does_not_claim_raw_endpoint_recall_improved(with
             regimes=["graph-generic"],
         )
     assert row["recall_at_k"] == 0.0
+    assert row["reciprocal_rank"] == 0.0
+    assert row["requested_mode"] == "graph"
     assert row["evidence_complete"] is False
     assert row["retrieval_metric_scope"] == "raw_retrieval"
     assert row["answer_citation_recall"] == 1.0
@@ -313,6 +465,10 @@ def test_benchmark_exports_json_csv_and_index_cost(tmp_path, monkeypatch):
             str(tmp_path / "results"),
             "--label",
             "simulation",
+            "--commit",
+            "1234567890123456789012345678901234567890",
+            "--model",
+            "chat=test-chat-v1",
             "--index-input-rate",
             "2",
             "--index-output-rate",
@@ -324,11 +480,85 @@ def test_benchmark_exports_json_csv_and_index_cost(tmp_path, monkeypatch):
     output = tmp_path / "results"
     report = json.loads((output / "results.json").read_text(encoding="utf-8"))
     assert report["configuration"]["corpus"] == "synthetic"
+    assert (
+        report["configuration"]["dataset_sha256"]
+        == hashlib.sha256(path.read_bytes()).hexdigest()
+    )
+    assert (
+        report["configuration"]["commit"] == "1234567890123456789012345678901234567890"
+    )
+    assert report["configuration"]["models"] == {"chat": "test-chat-v1"}
+    assert report["configuration"]["local_seeds"] == {}
+    assert report["configuration"]["top_k"] == 10
+    assert mode == "vector"
     assert len(report["results"]) == 3
     assert all(row["estimated_cost"] == 0.004 for row in report["indexing"])
-    for filename, count in [("retrieval.csv", 3), ("indexing.csv", 2)]:
+    for filename, count in [
+        ("retrieval.csv", 3),
+        ("indexing.csv", len(dataset.documents)),
+    ]:
         with (output / filename).open(encoding="utf-8", newline="") as csv_file:
             assert len(list(csv.DictReader(csv_file))) == count
+
+
+def test_aggregation_compares_only_intersection_and_distinguishes_zero_from_missing():
+    rows = [
+        {
+            "regime": "vector",
+            "question_id": "same",
+            "split": "test",
+            "category": "factual",
+            "reciprocal_rank": 0.0,
+        },
+        {
+            "regime": "graph",
+            "question_id": "same",
+            "split": "test",
+            "category": "factual",
+            "reciprocal_rank": None,
+        },
+        {
+            "regime": "graph",
+            "question_id": "unpaired",
+            "split": "test",
+            "category": "factual",
+            "reciprocal_rank": 1.0,
+        },
+    ]
+
+    summary = graph_rag.summarize(rows)
+
+    assert summary["paired_question_ids"] == ["same"]
+    vector = summary["by_regime"]["vector"]
+    graph = summary["by_regime"]["graph"]
+    assert vector["overall"]["mrr"] == {"mean": 0.0, "observed": 1}
+    assert graph["overall"]["mrr"] == {"mean": None, "observed": 0}
+    assert graph["by_split"]["test"]["case_count"] == 1
+
+
+def test_summary_aggregates_rare_terms_and_acronyms_in_the_identifiers_group():
+    rows = [
+        {
+            "regime": "vector",
+            "question_id": "code",
+            "primary_group": "identifiers",
+            "category": "rare_term",
+            "reciprocal_rank": 0.0,
+        },
+        {
+            "regime": "vector",
+            "question_id": "sigla",
+            "primary_group": "identifiers",
+            "category": "acronym",
+            "reciprocal_rank": 1.0,
+        },
+    ]
+    result = graph_rag.summarize(rows)["by_regime"]["vector"]["by_primary_group"][
+        "identifiers"
+    ]
+
+    assert result["case_count"] == 2
+    assert result["mrr"] == {"mean": 0.5, "observed": 2}
 
 
 @pytest.mark.parametrize("regime", tuple(graph_rag.REGIMES))
@@ -454,6 +684,186 @@ def test_answer_conversation_creation_stream_and_cleanup_keep_collection_scope(n
         ("POST", "/conversations/chat/messages/stream"),
         ("DELETE", "/conversations/chat"),
     ]
+
+
+@pytest.mark.parametrize(
+    "status, correct",
+    [("insufficient_evidence", True), ("verified", False), (None, None)],
+)
+def test_structured_abstention_ignores_response_wording(status, correct):
+    question = _definition_question().model_copy(
+        update={"expected_abstention": True, "evidence": []}
+    )
+
+    def dispatch(request):
+        if request.url.path == "/conversations":
+            return httpx.Response(200, json={"id": "chat"})
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        events = [
+            {"type": "content", "delta": "Nessun dato disponibile"},
+            {"type": "done", "verification_status": status},
+        ]
+        return httpx.Response(200, content="\n".join(map(json.dumps, events)))
+
+    with httpx.Client(
+        transport=httpx.MockTransport(dispatch), base_url="https://test.invalid"
+    ) as client:
+        result = graph_rag._answer(client, question, (None, None))
+
+    assert result["answer_abstention_correct"] is correct
+    assert result["answer_phrase_match"] is None
+    assert result["answer_citation_recall"] is None
+
+
+def test_runtime_transport_matrix_replays_history_and_restores_settings():
+    question = _definition_question().model_copy(
+        update={"prior_user_turns": ["Read the manual", "Focus on section two"]}
+    )
+    dataset = Dataset(corpus="real", questions=[question])
+    settings = {"active_agent": "langchain", "retrieval_mode": "hybrid"}
+    conversations = {}
+    cleanup = set()
+    span = {"page_number": 4, "text": question.evidence[0].quote}
+    citation = {
+        "filename": "definition.pdf",
+        "page_number": 4,
+        "text_quote": span["text"],
+    }
+
+    def dispatch(request):
+        route = request.url.path
+        if route == "/agent-settings":
+            if request.method == "PUT":
+                settings.update(json.loads(request.content))
+            return httpx.Response(200, json=settings)
+        if route == "/retrieval":
+            return httpx.Response(
+                200,
+                json={
+                    "chunks": [],
+                    "retrieval_mode": settings["retrieval_mode"],
+                    "effective_mode": "vector",
+                    "graph_status": None,
+                    "processing_time_ms": 1,
+                },
+            )
+        if route == "/conversations":
+            conversation_id = str(len(conversations))
+            conversations[conversation_id] = (settings["active_agent"], [])
+            return httpx.Response(201, json={"id": conversation_id})
+        conversation_id = route.split("/")[2]
+        if request.method == "DELETE":
+            cleanup.add(conversation_id)
+            return httpx.Response(200, json=True)
+        runtime, turns = conversations[conversation_id]
+        assert runtime == settings["active_agent"]
+        streaming = route.endswith("/stream")
+        query = (
+            json.loads(request.content)
+            if streaming
+            else dict(request.url.copy_with(query=request.content).params)
+        )["query"]
+        turns.append(("stream" if streaming else "sync", query))
+        answer = (
+            question.reference_answer if query == question.query else "Prior answer"
+        )
+        if streaming:
+            events = [
+                {"type": "content", "delta": answer},
+                {"type": "citations", "references": [citation]},
+                {
+                    "type": "done",
+                    "verification_status": "verified",
+                    "agent_type": runtime,
+                },
+            ]
+            return httpx.Response(200, content="\n".join(map(json.dumps, events)))
+        return httpx.Response(
+            200,
+            json={
+                "verification_status": "verified",
+                "assistant_message": {
+                    "content": answer,
+                    "agent_type": runtime,
+                    "tool_activity": [],
+                    "resources": [
+                        {"document_name": "definition.pdf", "source_spans": [span]}
+                    ],
+                },
+            },
+        )
+
+    with httpx.Client(
+        transport=httpx.MockTransport(dispatch), base_url="https://test.invalid"
+    ) as client:
+        (row,) = run(
+            client,
+            dataset,
+            2,
+            True,
+            regimes=["vector"],
+            answer_runtimes=["langchain", "langgraph"],
+            answer_transports=["sync", "stream"],
+        )
+
+    assert cleanup == set(conversations)
+    for runtime, turns in conversations.values():
+        transport = turns[0][0]
+        assert turns == [
+            (transport, query) for query in [*question.prior_user_turns, question.query]
+        ]
+    assert {(runtime, turns[0][0]) for runtime, turns in conversations.values()} == {
+        ("langchain", "sync"),
+        ("langchain", "stream"),
+        ("langgraph", "sync"),
+        ("langgraph", "stream"),
+    }
+    assert len(row["answer_evaluations"]) == 4
+    for result in row["answer_evaluations"]:
+        assert result["answer"] == question.reference_answer
+        assert result["answer_evidence_complete"] is True
+        assert result["answer_search_tool_count"] == 0
+        assert result["answer_input_tokens"] is None
+    assert settings == {"active_agent": "langchain", "retrieval_mode": "hybrid"}
+
+
+def test_document_metrics_waits_for_queued_indexing_to_complete(monkeypatch):
+    question = _definition_question()
+    collection_id = uuid4()
+    states = iter(["queued", "indexing", "ready"])
+
+    def dispatch(request):
+        if request.url.path == f"/collections/{collection_id}/documents":
+            return httpx.Response(200, json=[{"id": "doc", "name": "definition.pdf"}])
+        assert request.url.params["collection_id"] == str(collection_id)
+        state = next(states)
+        return httpx.Response(
+            200,
+            json={
+                "status": state,
+                "snapshot_available": state == "ready",
+                "ontology_version": "expected",
+            },
+        )
+
+    monkeypatch.setattr(graph_rag, "sleep", lambda seconds: None)
+    with httpx.Client(
+        transport=httpx.MockTransport(dispatch), base_url="https://test.invalid"
+    ) as client:
+        (indexed,) = graph_rag._document_metrics(
+            client,
+            Dataset(corpus="real", questions=[question]),
+            (None, None),
+            collection_id=collection_id,
+            expected_version="expected",
+            require_graph=True,
+            wait_seconds=5,
+            upload_timings={},
+        )
+
+    assert indexed["status"] == "ready"
+    assert indexed["snapshot_available"] is True
 
 
 def test_collection_upload_uses_bulk_endpoint_and_scope_local_empty_check():
