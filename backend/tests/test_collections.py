@@ -566,6 +566,7 @@ def test_proposal_job_stores_draft_without_activation_and_reindex_uses_scope(
         engine,
         generator=lambda *_: schema(),
         reindexer=lambda _, scope: calls.append(scope),
+        diversify_ontology_samples=False,
     )
     assert runner.run_once()
     service.session.expire_all()
@@ -685,7 +686,9 @@ def test_invalid_generated_evidence_rolls_back_proposal_and_persists_retry(
         relations=[],
     )
     service.queue_ontology(collection.id)
-    runner = CollectionJobRunner(engine, generator=lambda *_: invalid)
+    runner = CollectionJobRunner(
+        engine, generator=lambda *_: invalid, diversify_ontology_samples=False
+    )
     assert runner.run_once()
     service.session.expire_all()
     assert service.ontologies(collection.id) == []
