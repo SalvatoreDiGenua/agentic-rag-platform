@@ -15,6 +15,8 @@ python backend/data/ai_act/restore_ai_act_demo.py
 
 Lo script usa il servizio `db` del progetto Compose `agentic-rag` e legge `POSTGRES_DB` e `POSTGRES_USER` dal container. Entrambi valgono `agentic_rag` con i default di Compose. Se lo stack è stato avviato con `docker compose -p NOME`, passare `--project-name NOME` allo script.
 
+Il seed conserva il campo storico `embedding_model` solo se lo schema di destinazione lo prevede. I vettori vengono importati in entrambi i casi. Per la ricerca vettoriale occorre usare lo stesso modello con cui sono stati calcolati i vettori del seed.
+
 Il comando aggiunge una nuova raccolta demo anche a un database che contiene già raccolte e documenti. A ogni esecuzione genera nuovi UUID per la raccolta, i documenti, le pagine e i chunk e conserva i loro collegamenti. Se il nome base è già in uso, aggiunge il nuovo UUID al nome. L'importazione avviene in un'unica transazione e stampa il nome e l'UUID della raccolta creata. Per consultare il SQL in chiaro si può estrarre l'archivio con qualsiasi utility gzip.
 
 Aprire l'app su `http://localhost:8080`. La demo verificata usa la modalità **Vector**, l'agente **LangGraph** e il gateway degli embedding configurato con `jina-ai/jina-embeddings-v5-text-small` a 768 dimensioni. Il gateway dei modelli deve essere disponibile per l'embedding della domanda e la generazione della risposta.

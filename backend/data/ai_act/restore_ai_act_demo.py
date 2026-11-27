@@ -1,6 +1,7 @@
 """Add the preindexed Chapter 5 collection to a Compose database."""
 
 import argparse
+import errno
 import gzip
 import subprocess
 import sys
@@ -14,6 +15,7 @@ GRAPH_SEED = DEMO_DIR / "demo_graph.json"
 PREPARE_STAGE = """
 CREATE TEMP TABLE collections (LIKE public.collections) ON COMMIT DROP;
 CREATE TEMP TABLE documents (LIKE public.documents) ON COMMIT DROP;
+ALTER TABLE pg_temp.documents ADD COLUMN IF NOT EXISTS embedding_model text;
 CREATE TEMP TABLE document_pages (LIKE public.document_pages) ON COMMIT DROP;
 CREATE TEMP TABLE document_chunks (LIKE public.document_chunks) ON COMMIT DROP;
 CREATE TEMP TABLE demo_graph_fixture (payload jsonb NOT NULL) ON COMMIT DROP;
@@ -61,7 +63,24 @@ SET name = c.name || ' (' || c.id::text || ')'
 WHERE EXISTS (SELECT 1 FROM public.collections AS existing WHERE existing.name = c.name);
 
 INSERT INTO public.collections SELECT * FROM pg_temp.collections;
-INSERT INTO public.documents SELECT * FROM pg_temp.documents;
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute
+        WHERE attrelid = 'public.documents'::regclass
+          AND attname = 'embedding_model' AND NOT attisdropped
+    ) THEN
+        INSERT INTO public.documents
+            (id, name, collection_id, content, uploaded_at, embedding_model)
+        SELECT id, name, collection_id, content, uploaded_at, embedding_model
+        FROM pg_temp.documents;
+    ELSE
+        INSERT INTO public.documents (id, name, collection_id, content, uploaded_at)
+        SELECT id, name, collection_id, content, uploaded_at
+        FROM pg_temp.documents;
+    END IF;
+END;
+$$;
 INSERT INTO public.document_pages SELECT * FROM pg_temp.document_pages;
 INSERT INTO public.document_chunks SELECT * FROM pg_temp.document_chunks;
 
@@ -145,8 +164,14 @@ def main():
                         )
                     process.stdin.write(line)
                 process.stdin.write(graph_sql)
-        except BrokenPipeError:
-            pass
+        except OSError as exc:
+            # On Windows closing a pipe after psql exits can raise EINVAL.
+            if exc.errno not in (errno.EPIPE, errno.EINVAL):
+                process.kill()
+                raise
+            if not (return_code := process.wait()):
+                raise
+            raise SystemExit(return_code) from None
         except BaseException:
             process.kill()
             raise
