@@ -19,11 +19,27 @@ Il seed conserva il campo storico `embedding_model` solo se lo schema di destina
 
 Il comando aggiunge una nuova raccolta demo anche a un database che contiene già raccolte e documenti. A ogni esecuzione genera nuovi UUID per la raccolta, i documenti, le pagine e i chunk e conserva i loro collegamenti. Se il nome base è già in uso, aggiunge il nuovo UUID al nome. L'importazione avviene in un'unica transazione e stampa il nome e l'UUID della raccolta creata. Per consultare il SQL in chiaro si può estrarre l'archivio con qualsiasi utility gzip.
 
+## Conversazioni già pronte
+
+La nuova raccolta include cinque chat del set di sviluppo del capitolo 5. Le risposte sono state preparate per la demo e le citazioni sono collegate ai chunk reali tramite il normale storico della chat. Aprire lo storico nella nuova raccolta e selezionare **Citazioni** sotto la risposta per consultare i PDF e gli estratti.
+
+| Quesito | Tema | Fonti nel dialog |
+| --- | --- | --- |
+| `ai-01` | Alfabetizzazione in materia di IA | AI Act originario, p. 51 |
+| `ai-02` | Lettere richiamate dai capitoli Transparency e Copyright | Transparency, p. 2 e Copyright, p. 3 |
+| `ai-03` | Articolo 53 come nodo comune | Transparency, p. 2 e Copyright, p. 3 |
+| `ai-04` | Destinatari delle lettere a) e b) | AI Act originario, p. 84 |
+| `ai-05` | Scadenza per i sistemi che generano contenuti sintetici | Digital Omnibus, p. 35 |
+
+Le chat vengono create alla prossima importazione nella raccolta appena generata. La consultazione dello storico e delle citazioni avviene senza una chiamata al modello.
+
+## Demo live
+
 Aprire l'app su `http://localhost:8080`. La demo verificata usa la modalità **Vector**, l'agente **LangGraph** e il gateway degli embedding configurato con `jina-ai/jina-embeddings-v5-text-small` a 768 dimensioni. Il gateway dei modelli deve essere disponibile per l'embedding della domanda e la generazione della risposta.
 
 Per mostrare i grafici, aprire **Raccolte**, selezionare la raccolta appena stampata dallo script e accedere a **Ontologia → Mappa della conoscenza**. Nella mappa si possono esplorare il grafo dei documenti e l’ontologia. Per esempio, selezionando **Articolo 53, paragrafo 1** si vedono i collegamenti ai capitoli **Transparency** e **Copyright**, con gli estratti dei due PDF. Il ripristino e l’apertura della mappa avvengono senza chiamate ai modelli. I dati della mappa servono alla dimostrazione e non sono risultati dell’esperimento.
 
-## Domanda da usare
+### Domanda da usare
 
 Selezionare la raccolta **Demo tesi - AI Act - Capitolo 5** e aprire una nuova chat. Usare il quesito `ai-02` del set di sviluppo:
 

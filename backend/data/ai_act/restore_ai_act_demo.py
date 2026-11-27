@@ -12,6 +12,8 @@ BACKEND = DEMO_DIR.parents[1]
 REPOSITORY = BACKEND.parent
 SEED = DEMO_DIR / "demo_vector.sql.gz"
 GRAPH_SEED = DEMO_DIR / "demo_graph.json"
+CONVERSATION_SEED = DEMO_DIR / "demo_conversations.json"
+IMPORT_CONVERSATIONS = DEMO_DIR / "seed_conversations.sql"
 PREPARE_STAGE = """
 CREATE TEMP TABLE collections (LIKE public.collections) ON COMMIT DROP;
 CREATE TEMP TABLE documents (LIKE public.documents) ON COMMIT DROP;
@@ -19,6 +21,7 @@ ALTER TABLE pg_temp.documents ADD COLUMN IF NOT EXISTS embedding_model text;
 CREATE TEMP TABLE document_pages (LIKE public.document_pages) ON COMMIT DROP;
 CREATE TEMP TABLE document_chunks (LIKE public.document_chunks) ON COMMIT DROP;
 CREATE TEMP TABLE demo_graph_fixture (payload jsonb NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE demo_conversation_fixture (payload jsonb NOT NULL) ON COMMIT DROP;
 """
 IMPORT_STAGE = """
 CREATE TEMP TABLE seed_ids (old_id uuid PRIMARY KEY, new_id uuid NOT NULL) ON COMMIT DROP;
@@ -106,7 +109,6 @@ SET active_ontology_id = (fixture.payload->'ontology'->>'id')::uuid,
 FROM pg_temp.demo_graph_fixture AS fixture
 WHERE c.id = (fixture.payload->'ontology'->>'collection_id')::uuid;
 
-SELECT name AS raccolta_importata, id FROM pg_temp.collections;
 """
 
 
@@ -121,6 +123,11 @@ def main():
     from data.ai_act.ai_act_demo_graph import graph_seed_sql
 
     graph_sql = graph_seed_sql(GRAPH_SEED)
+    conversation_payload = CONVERSATION_SEED.read_bytes().hex()
+    conversation_sql = (
+        "\nINSERT INTO pg_temp.demo_conversation_fixture VALUES ("
+        f"convert_from(decode('{conversation_payload}', 'hex'), 'UTF8')::jsonb);\n"
+    ).encode()
     command = ["docker", "compose", "--file", str(REPOSITORY / "docker-compose.yml")]
     if args.project_name:
         command.extend(["--project-name", args.project_name])
@@ -140,7 +147,9 @@ def main():
             PREPARE_STAGE,
             "--file=-",
             "--command",
-            IMPORT_STAGE,
+            IMPORT_STAGE
+            + IMPORT_CONVERSATIONS.read_text(encoding="utf-8")
+            + "\nSELECT name AS raccolta_importata, id FROM pg_temp.collections;",
         ]
     )
     with (
@@ -164,6 +173,7 @@ def main():
                         )
                     process.stdin.write(line)
                 process.stdin.write(graph_sql)
+                process.stdin.write(conversation_sql)
         except OSError as exc:
             # On Windows closing a pipe after psql exits can raise EINVAL.
             if exc.errno not in (errno.EPIPE, errno.EINVAL):
