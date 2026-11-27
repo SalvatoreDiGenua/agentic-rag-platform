@@ -26,7 +26,7 @@ t=(s,p,o),\qquad G=\{t_1,\ldots,t_n\}.
 
 Nella formula, s, p e o sono i tre elementi della tripla, G indica il grafo e n il numero di triple. L'ordine in cui queste sono scritte nel file non definisce una sequenza di esecuzione.
 
-Un Internationalized Resource Identifier (IRI) identifica una risorsa. L'etichetta leggibile non coincide necessariamente con l'identificatore: due risorse possono avere etichette uguali mantenendo IRI diversi. Un letterale rappresenta invece un valore, eventualmente dotato di tipo o indicazione linguistica. I nodi anonimi consentono di rappresentare risorse senza assegnare loro un IRI; quando è necessario citare e aggiornare un oggetto nel tempo, la scelta di un identificatore esplicito facilita la gestione applicativa [1].
+Un Internationalized Resource Identifier (IRI) identifica una risorsa. L'etichetta leggibile non coincide necessariamente con l'identificatore: due risorse possono avere etichette uguali mantenendo IRI diversi. Un letterale rappresenta invece un valore, eventualmente dotato di tipo o indicazione linguistica. I nodi anonimi consentono di rappresentare risorse senza assegnare loro un IRI. Quando è necessario citare e aggiornare un oggetto nel tempo, la scelta di un identificatore esplicito facilita la gestione applicativa [1].
 
 La sintassi Turtle serializza grafi RDF in forma testuale. I prefissi consentono di abbreviare gli IRI; il punto conclude ogni istruzione, mentre il punto e virgola mantiene il soggetto consentendo di variare il predicato. L'abbreviazione `a` equivale a `rdf:type` [2]. Nel listato 2.1 vengono serializzate in Turtle le triple dell'esempio.
 
@@ -91,7 +91,7 @@ PROV-O offre un modello di provenienza basato su entità, attività e agenti, co
 
 ## 2.5 Ontologie generiche e di dominio; schema, istanze e versionamento
 
-Un'ontologia definisce il vocabolario e gli assiomi con cui si descrivono le conoscenze. Nel caso qui considerato, lo schema specifica le classi e le proprietà previste per l'estrazione, mentre le istanze rappresentano gli oggetti e le relazioni ricavati dai documenti. RDF può esprimere entrambi i livelli. Un aggiornamento del documento può cambiare le istanze senza modificare il significato delle proprietà; se cambia quest'ultimo, alcune istanze già estratte possono diventare inadeguate.
+Un'ontologia definisce il vocabolario e gli assiomi con cui si descrivono le conoscenze. Nel caso qui considerato, lo schema specifica le classi e le proprietà previste per l'estrazione, mentre le istanze rappresentano gli oggetti e le relazioni ricavati dai documenti. RDF può esprimere entrambi i livelli. Un aggiornamento del documento può cambiare le istanze senza modificare il significato delle proprietà. Se cambia quest'ultimo, alcune istanze già estratte possono diventare inadeguate.
 
 Uno schema generico può prevedere categorie ampie, come Entità, Documento e Concetto, e relazioni quali «parte di» o «richiede». Lo stesso schema si può usare con raccolte diverse. Una proprietà generica può però riunire significati che per il compito vanno tenuti distinti. Nel nostro esempio, «richiede» potrebbe indicare una prescrizione associata a una categoria, un prerequisito tecnico o una raccomandazione: trattarli allo stesso modo renderebbe ambigua la risposta.
 
@@ -130,7 +130,7 @@ Inferenza, validazione e riscontro sulle fonti rispondono a domande diverse. L'i
 
 ## 2.7 GraphRAG basato su entity-relation retrieval e attraversamento multi-hop
 
-Nel recupero locale a grafo, la domanda viene collegata a una o più entità iniziali, dette seed. Il sistema esplora le relazioni vicine e seleziona le evidenze associate. Il collegamento iniziale, o entity linking, può usare nomi, alias, descrizioni e segnali contestuali; deve distinguere una corrispondenza plausibile da un'identità accertata. Un errore nei seed può indirizzare l'intera ricerca verso un oggetto diverso da quello richiesto.
+Nel recupero locale a grafo, la domanda viene collegata a una o più entità iniziali, dette seed. Il sistema esplora le relazioni vicine e seleziona le evidenze associate. Il collegamento iniziale, o entity linking, può usare nomi, alias, descrizioni e segnali contestuali e deve distinguere una corrispondenza plausibile da un'identità accertata. Un errore nei seed può indirizzare l'intera ricerca verso un oggetto diverso da quello richiesto.
 
 Per rappresentare l'espansione, si prenda un insieme di partenza S e si stabilisca N(X) come l'insieme dei nodi adiacenti ai nodi di X secondo le direzioni e le proprietà permesse. Un modello esemplificativo dell'insieme raggiungibile è:
 
@@ -138,11 +138,11 @@ Per rappresentare l'espansione, si prenda un insieme di partenza S e si stabilis
 V_0=S,\qquad V_{h+1}=V_h\cup N(V_h).
 \]
 
-L'indice h conta gli stadi di espansione. Un hop corrisponde all'attraversamento di un arco ammesso: la direzione può essere seguita, invertita o ignorata per la navigazione, purché la politica sia esplicita. Raggiungere un nodo non modifica il significato del predicato attraversato. La formula descrive l'espansione senza potatura; un sistema reale può limitare nodi, relazioni e budget, ottenendo soltanto una parte del vicinato.
+L'indice h conta gli stadi di espansione. Un hop corrisponde all'attraversamento di un arco ammesso: la direzione può essere seguita, invertita o ignorata per la navigazione, purché la politica sia esplicita. Raggiungere un nodo non modifica il significato del predicato attraversato. La formula descrive l'espansione senza potatura. Un sistema reale può limitare nodi, relazioni e budget, ottenendo soltanto una parte del vicinato.
 
 ![Grafo illustrativo con procedura, categoria, requisito e collegamenti alle fonti](assets/figura-02-01-grafo-evidenze.png)
 
-**Figura 2.1.** Percorso illustrativo Aurora → categoria critica → revisione periodica. Le frecce continue rappresentano relazioni del dominio; quelle tratteggiate collegano le relazioni alle rispettive evidenze. Il percorso suggerisce quali passaggi consultare e non costituisce, da solo, una regola di applicabilità del requisito.
+**Figura 2.1.**
 
 Con due hop si può risalire dalla procedura al requisito attraverso la categoria. Per formulare la risposta, il generatore deve poter consultare i passaggi da cui derivano entrambe le relazioni: gli archi guidano la scelta dei testi da esaminare, nei quali verificare l'affermazione e ritrovare eventuali condizioni omesse nel grafo.
 
@@ -152,7 +152,7 @@ Nel prototipo, `search_evidence` esplora gli archi entranti e uscenti per uno o 
 
 ## 2.8 Architetture basate su comunità e sintesi globali: confronto con la letteratura
 
-Una domanda circoscritta a un'entità e una richiesta sui temi prevalenti dell'intero corpus richiedono una diversa organizzazione del contesto. Edge et al. affrontano il secondo problema costruendo un grafo da entità e relazioni, individuando comunità gerarchiche con Leiden e preparando sintesi delle comunità. Alla domanda, le sintesi contribuiscono a risposte parziali poi aggregate in una risposta globale [10]. Si fa qui riferimento alla versione 2 del preprint, pubblicata nel febbraio 2025; il lavoro è apparso inizialmente nel 2024.
+Una domanda circoscritta a un'entità e una richiesta sui temi prevalenti dell'intero corpus richiedono una diversa organizzazione del contesto. Edge et al. affrontano il secondo problema costruendo un grafo da entità e relazioni, individuando comunità gerarchiche con Leiden e preparando sintesi delle comunità. Alla domanda, le sintesi contribuiscono a risposte parziali poi aggregate in una risposta globale [10]. Si fa qui riferimento alla versione 2 del preprint, pubblicata nel febbraio 2025 (il lavoro è apparso inizialmente nel 2024).
 
 Per le domande globali su raccolte estese, Edge et al. confrontano configurazioni basate su diversi livelli della gerarchia delle comunità con altri metodi di recupero e sintesi [10]. I risultati riguardano le raccolte e le configurazioni esaminate nello studio. Le prestazioni sul corpus AI Act e sul prototipo richiedono una valutazione dedicata.
 
@@ -181,7 +181,7 @@ I punteggi dei due canali possono avere scale e significati differenti. Reciproc
 
 Qui d è il candidato identificato in modo univoco; L(d) è l'insieme delle liste in cui compare; rank con indice r è la posizione nella lista r, a partire da uno; c è una costante positiva che attenua il vantaggio delle prime posizioni. L'assenza da una lista non produce contributo. Questa convenzione rende esplicito il trattamento delle liste incomplete; prima del calcolo, le duplicazioni interne a ciascuna lista vanno risolte.
 
-Il parametro c non corrisponde al numero di risultati top-k. Nell'esempio originale della tabella 2.3, c viene impostato uguale a 60 e si considerano due liste ordinate: A seguita da B per il vettoriale e B seguita da C per il grafo. I valori vengono calcolati mediante la formula e arrotondati a sei cifre decimali; non rappresentano risultati sperimentali.
+Il parametro c non corrisponde al numero di risultati top-k. Nell'esempio originale della tabella 2.3, c viene impostato uguale a 60 e si considerano due liste ordinate: A seguita da B per il vettoriale e B seguita da C per il grafo. I valori vengono calcolati mediante la formula e arrotondati a sei cifre decimali e non rappresentano risultati sperimentali.
 
 | Chunk | Posizione vettoriale | Posizione grafo | Punteggio RRF |
 | --- | --- | --- | --- |
@@ -215,7 +215,7 @@ Nel §1.3 la ricerca _ibrida_ combina segnali testuali e vettoriali. Nella Figur
 
 **Tabella 2.4.** Esempi di tecnologie commerciali per componenti e servizi GraphRAG.
 
-Il progetto open source **Microsoft GraphRAG**, associato al lavoro di Edge et al., documenta un'implementazione dell'indicizzazione per comunità e della ricerca globale [10, 15]. Il capitolo 4 descrive i percorsi effettivamente realizzati nel prototipo della tesi, ossia il recupero locale e quello ibrido.
+Il progetto open source **Microsoft GraphRAG**, associato al lavoro di Edge et al., documenta un'implementazione dell'indicizzazione per comunità e della ricerca globale [10, 15]. Il capitolo 4 descriverà i percorsi effettivamente realizzati nel prototipo della tesi, ossia il recupero locale e quello ibrido.
 
 ## 2.11 Benefici attesi, costi, limiti e condizioni di applicabilità
 

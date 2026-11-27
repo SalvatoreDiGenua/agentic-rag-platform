@@ -15,7 +15,7 @@ p_\theta(y_1,\ldots,y_T\mid x)
 =\prod_{t=1}^{T}p_\theta(y_t\mid x,y_1,\ldots,y_{t-1}),
 \]
 
-dove \(\theta\) rappresenta i parametri del modello. Questa formulazione descrive la generazione condizionata su un contesto; non costituisce, da sola, una verifica della verità delle frasi generate. Brown et al. hanno mostrato che un modello autoregressivo può svolgere diversi compiti attraverso istruzioni ed esempi forniti nel contesto, senza aggiornamenti dei parametri durante l'esecuzione di ciascun compito [2].
+dove \(\theta\) rappresenta i parametri del modello. Questa formulazione descrive la generazione condizionata su un contesto e non costituisce, da sola, una verifica della verità delle frasi generate. Brown et al. hanno mostrato che un modello autoregressivo può svolgere diversi compiti attraverso istruzioni ed esempi forniti nel contesto, senza aggiornamenti dei parametri durante l'esecuzione di ciascun compito [2].
 
 Le informazioni apprese durante l'addestramento sono spesso chiamate conoscenza parametrica. Sono distribuite nei pesi del modello e non c'è necessariamente un collegamento esplicito fra ogni affermazione generata e un documento identificabile. In un archivio, invece, ogni record conserva una fonte e una versione.
 
@@ -61,7 +61,7 @@ Un assistente aziendale può essere progettato per interrogare procedure, docume
 
 Nei manuali tecnici, il contenuto utile può trovarsi in elementi strutturalmente diversi: una definizione in un paragrafo, una condizione in una tabella e un'eccezione in una nota. L'applicazione deve preservare queste relazioni durante l'estrazione e la suddivisione. Anche la risposta richiede una forma adeguata al compito: un elenco di prerequisiti non è equivalente a una spiegazione generale dello stesso argomento.
 
-La raccolta sul regolamento europeo sull'intelligenza artificiale (AI Act) presente nel repository è candidata alla sperimentazione. Comprende testi normativi, orientamenti e capitoli del codice di buone pratiche sui modelli di IA per finalità generali. Il capitolo 5 descrive la selezione dei documenti per le prove. La raccolta permette di formulare domande su definizioni, ruoli e condizioni distribuiti fra più fonti. Se la domanda chiede di confrontare due documenti, la risposta deve attribuire ogni informazione al documento da cui proviene e tenere conto della natura, della data e della funzione delle fonti.
+La raccolta sul regolamento europeo sull'intelligenza artificiale (AI Act), presente nel repository e candidata alla sperimentazione, comprende testi normativi, orientamenti e capitoli del codice di buone pratiche sui modelli di IA per finalità generali. Il capitolo 5 descrive la selezione dei documenti per le prove. La raccolta permette di formulare domande su definizioni, ruoli e condizioni distribuiti fra più fonti. Se la domanda chiede di confrontare due documenti, la risposta deve attribuire ogni informazione al documento da cui proviene e tenere conto della natura, della data e della funzione delle fonti.
 
 Il protocollo sperimentale deve verificare se l'utente riconosce la raccolta interrogata e ritrova il passaggio citato nella fonte corretta. Deve inoltre controllare se il sistema segnala che i documenti disponibili non bastano a rispondere. La sola fluidità della risposta non permette di valutare la tracciabilità delle fonti o il riconoscimento di una documentazione insufficiente.
 
@@ -69,7 +69,7 @@ Il protocollo sperimentale deve verificare se l'utente riconosce la raccolta int
 
 Un sistema di ricerca ordina documenti o passaggi secondo una misura di pertinenza. Il RAG usa i risultati della ricerca per generare una risposta, mentre il fine-tuning modifica i parametri del modello sulla base di dati e obiettivi aggiuntivi. La scelta dipende dal compito e dalle informazioni che devono restare consultabili.
 
-La ricerca lessicale usa la corrispondenza fra termini della domanda e dei documenti. BM25 è un esempio di ricerca lessicale. Karpukhin et al. lo usano come riferimento per valutare Dense Passage Retrieval, che rappresenta domanda e passaggi con vettori appresi [5]. La ricerca vettoriale è quindi una scelta del componente di recupero, non una condizione necessaria per definire un RAG. Un sistema può impiegare ricerca lessicale, vettoriale o una loro combinazione e fornire comunque i risultati a un generatore.
+La ricerca lessicale usa la corrispondenza fra termini della domanda e dei documenti e un suo esempio è BM25. Quest'ultimo è usato da Karpukhin et al. come riferimento per valutare Dense Passage Retrieval, che rappresenta domanda e passaggi con vettori appresi [5]. La ricerca vettoriale è quindi una scelta del componente di recupero, non una condizione necessaria per definire un RAG. Un sistema può impiegare ricerca lessicale, vettoriale o una loro combinazione e fornire comunque i risultati a un generatore.
 
 Il fine-tuning interviene sui parametri del modello. Nel disegno di un'applicazione può essere considerato, per esempio, per adattare il comportamento a un compito o a un formato di risposta. Il RAG fornisce invece un percorso esplicito per selezionare contenuti esterni durante l'interrogazione. I due interventi possono coesistere: un generatore adattato può ricevere materiale recuperato. Tuttavia, aggiornare un documento nell'archivio e aggiornare i parametri mediante addestramento restano operazioni distinte, con procedure di verifica differenti.
 
@@ -98,7 +98,7 @@ La ricomposizione modifica il testo usato per calcolare la rappresentazione vett
 
 Per ogni unità indicizzata è utile conservare l'identificativo del documento, la pagina, la posizione del passaggio, la raccolta e la versione della fonte. Questi metadati permettono di filtrare i risultati, mostrare i riferimenti e verificare quali passaggi siano stati usati. In una sperimentazione, gli identificativi e gli hash dei documenti aiutano a distinguere una modifica dell'algoritmo da una variazione del corpus interrogato.
 
-Il testo viene poi suddiviso in unità recuperabili, chiamate _chunk_. Il chunking determina quali porzioni saranno rappresentate e selezionate insieme. Segmentare per lunghezza fissa è semplice da descrivere, ma può interrompere una frase o separare un titolo dal testo che ne precisa l'ambito. Segmentare per frasi, paragrafi o sezioni mantiene altri confini, senza eliminare il problema della dimensione. Chen et al. hanno studiato l'effetto della granularità del recupero, confrontando passaggi, frasi e proposizioni; il loro lavoro mostra che la scelta dell'unità può influire sia sul recupero sia sul question answering successivo [8].
+Il testo viene poi suddiviso in unità recuperabili, chiamate _chunk_. Il chunking determina quali porzioni saranno rappresentate e selezionate insieme. Segmentare per lunghezza fissa è semplice da descrivere, ma può interrompere una frase o separare un titolo dal testo che ne precisa l'ambito. Segmentare per frasi, paragrafi o sezioni mantiene altri confini, senza eliminare il problema della dimensione. Chen et al. hanno studiato l'effetto della granularità del recupero, confrontando passaggi, frasi e proposizioni. Il loro lavoro mostra che la scelta dell'unità può influire sia sul recupero sia sul question answering successivo [8].
 
 La lunghezza dovrebbe essere espressa tenendo conto della tokenizzazione dei modelli impiegati. Un numero di caratteri non corrisponde a una quantità fissa di token fra lingue, contenuti e tokenizer diversi. Occorre anche distinguere il limite del modello di embedding da quello del generatore: il primo deve rappresentare il segmento, il secondo riceve il contesto assemblato per la domanda. Un segmento che supera il limite dell'encoder può essere troncato, rendendo la sua rappresentazione incoerente con il testo che l'applicazione mostra come recuperato.
 
@@ -124,7 +124,7 @@ Il numeratore è il prodotto scalare e il denominatore è il prodotto delle norm
 
 Il punteggio vettoriale ordina i passaggi candidati. Due testi sullo stesso prodotto possono risultare vicini perché condividono lessico e tema, anche quando uno descrive le condizioni d'uso e l'altro i divieti. Per questo il punteggio non esprime la probabilità che la risposta sia corretta. Il generatore deve poter leggere e interpretare le negazioni e le condizioni nei passaggi selezionati.
 
-Il _vector store_ conserva vettori, identificatori e metadati e fornisce operazioni di ricerca. Per una raccolta piccola è possibile confrontare la domanda con tutti i vettori; al crescere del numero di segmenti, si può introdurre un indice per la ricerca approssimata dei vicini più prossimi, o Approximate Nearest Neighbor (ANN). L'approssimazione riguarda la selezione dei vicini nello spazio vettoriale e aggiunge un compromesso fra risorse impiegate e vicini effettivamente ritrovati.
+Il _vector store_ conserva vettori, identificatori e metadati e fornisce operazioni di ricerca. Per una raccolta piccola è possibile confrontare la domanda con tutti i vettori. Al crescere del numero di segmenti, si può introdurre un indice per la ricerca approssimata dei vicini più prossimi, o Approximate Nearest Neighbor (ANN). L'approssimazione riguarda la selezione dei vicini nello spazio vettoriale e aggiunge un compromesso fra risorse impiegate e vicini effettivamente ritrovati.
 
 HNSW, Hierarchical Navigable Small World, organizza i vettori attraverso una gerarchia di grafi di prossimità. La ricerca attraversa livelli diversi della struttura per raggiungere candidati vicini al vettore della domanda [10]. Il grafo di HNSW descrive la prossimità fra vettori. Il grafo di conoscenza del capitolo 2 rappresenta entità e relazioni del dominio.
 
@@ -132,7 +132,7 @@ Per valutare l'indice si confrontano i vicini approssimati con quelli di una ric
 
 ## 1.8 Recupero top-k, soglie, reranking e costruzione del contesto
 
-Il recupero top-k seleziona fino a \(k\) candidati secondo l'ordinamento del retriever; con una ricerca approssimata, i risultati possono differire da quelli della ricerca esaustiva. Il parametro \(k\) indica quanti risultati considerare, non quante evidenze servano per rispondere. L'ordinamento può restituire candidati anche se nessuno contiene la risposta. Quando occorrono più fonti, un valore troppo piccolo può escludere un passaggio necessario pur presente nell'indice.
+Il recupero top-k seleziona fino a \(k\) candidati secondo l'ordinamento del retriever. Con una ricerca approssimata, i risultati possono differire da quelli della ricerca esaustiva. Il parametro \(k\) indica quanti risultati considerare, non quante evidenze servano per rispondere. L'ordinamento può restituire candidati anche se nessuno contiene la risposta. Quando occorrono più fonti, un valore troppo piccolo può escludere un passaggio necessario pur presente nell'indice.
 
 Una soglia sul punteggio permette di scartare candidati poco vicini secondo la misura adottata. La soglia va scelta sul compito e sul modello: lo stesso valore numerico non conserva necessariamente il proprio significato dopo un cambio di encoder, metrica o corpus. Il protocollo sperimentale registra il valore di k e le soglie. Per scegliere questi parametri si usano domande distinte da quelle riservate alla valutazione finale.
 
@@ -189,7 +189,7 @@ Nel confronto sperimentale, il RAG vettoriale costituisce la configurazione di r
 
 ## Riferimenti bibliografici del capitolo
 
-I riferimenti seguenti identificano le opere consultate. Gli anni seguono la prima pubblicazione dei preprint; eventuali sedi editoriali e versioni definitive saranno uniformate nella bibliografia generale della tesi.
+I riferimenti seguenti identificano le opere consultate. Gli anni seguono la prima pubblicazione dei preprint. Eventuali sedi editoriali e versioni definitive saranno uniformate nella bibliografia generale della tesi.
 
 [1] Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, Ł., e Polosukhin, I. (2017). _Attention Is All You Need_. [arXiv:1706.03762](https://arxiv.org/abs/1706.03762).
 

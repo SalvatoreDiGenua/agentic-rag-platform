@@ -1,6 +1,6 @@
 # Capitolo 5 - Metodologia e valutazione sperimentale
 
-Il confronto sperimentale verifica se affiancare entità e relazioni al recupero vettoriale aiuti a trovare tutte le evidenze necessarie per rispondere alle domande sul corpus AI Act. Riprende la pipeline documentale del capitolo 1, i modi di recupero del capitolo 2 e la distinzione tra retrieval e controllo agentico del capitolo 3. Nella prova del capitolo 4, su istanze costruite a mano, percorrere due archi del grafo ha permesso di raggiungere evidenze ulteriori rispetto all’attraversamento a un passaggio. Per verificare se il vantaggio si mantiene nella piattaforma, la prova deve includere l’estrazione automatica delle relazioni, il collegamento della domanda alle entità e l’ordinamento dei passaggi recuperati.
+Agentic RAG Platform è grado di confrontare la ricerca tramite vettori e la ricerca tramite entità e relazioni in riferimento al corpus AI Act. Esso riprende la pipeline documentale del capitolo 1, i modi di recupero del capitolo 2 e la distinzione tra retrieval e controllo agentico del capitolo 3. Nella prova del capitolo 4, su istanze costruite a mano, percorrere due archi del grafo ha permesso di raggiungere evidenze ulteriori rispetto all’attraversamento a un passaggio. Per verificare se il vantaggio si mantiene nella piattaforma, la prova deve includere l’estrazione automatica delle relazioni, il collegamento della domanda alle entità e l’ordinamento dei passaggi recuperati.
 
 Il dataset annotato e la verifica documentale delle ancore sono disponibili. Il confronto tra le configurazioni del prototipo resta da eseguire.
 
@@ -45,7 +45,7 @@ Il dataset AI Act comprende 36 quesiti in italiano: sei per lo sviluppo, sei per
 
 Per ogni quesito si annotano una risposta attesa, il nome esatto del PDF, la pagina fisica numerata da 1 e una breve ancora testuale per ogni evidenza necessaria. Le ancore sono state controllate nel testo estratto. Nei quesiti multi-hop si descrive anche un percorso concettuale atteso. Il percorso serve a localizzare possibili errori, mentre l’esistenza degli archi nel grafo estratto va verificata. Il dataset contiene una prima annotazione assistita da IA. Prima della campagna, un controllo indipendente deve confermare risposta, sufficienza degli estratti e perimetro dei casi senza evidenza. Eventuali rettifiche comportano una nuova versione del dataset.
 
-Nei blocchi JSON, document corrisponde al codice del PDF nella tabella 5.1, page alla pagina fisica e quote all’ancora nel testo estratto. Il campo evidence è un array vuoto quando il corpus non offre evidenze sufficienti per rispondere.
+Nei blocchi JSON, “document” corrisponde al codice del PDF nella tabella 5.1, “page” alla pagina fisica e “quote” all’ancora nel testo estratto. Il campo evidence è un array vuoto quando il corpus non offre evidenze sufficienti per rispondere.
 
 ### Sviluppo
 

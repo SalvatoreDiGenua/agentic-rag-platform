@@ -4,11 +4,11 @@ La tesi ha affrontato la consultazione di raccolte documentali attraverso un sis
 
 ## 6.1 Sintesi dei contributi e dei risultati effettivamente misurati
 
-Il contributo implementativo è il progetto Agentic RAG Platform, che conserva il legame tra chunk e pagine del PDF e offre le modalità Vector, Graph e Hybrid. A ogni raccolta si può associare un’ontologia di dominio approvata; il ciclo agentico può ripetere una ricerca quando le evidenze sono insufficienti. Nella chat, le citazioni rimandano alle pagine e sono accompagnate dallo stato della verifica, così il lettore può controllare da quali passaggi provengono le informazioni (§§ 4.4, 4.7 e 4.9-4.12).
+Il contributo implementativo è il progetto Agentic RAG Platform, che conserva il legame tra chunk e pagine del PDF e offre le modalità Vector, Graph e Hybrid. A ogni raccolta si può associare un’ontologia di dominio approvata e il ciclo agentico può ripetere una ricerca quando le evidenze sono insufficienti. Nella chat, le citazioni rimandano alle pagine e sono accompagnate dallo stato della verifica, così il lettore può controllare da quali passaggi provengono le informazioni (§§ 4.4, 4.7 e 4.9-4.12).
 
 La prova mirata del § 4.7 ha verificato l’attraversamento su un grafo costruito a mano. A partire dall’entità dell’articolo 53, fornita al retriever, la ricerca a un passaggio ha restituito le due evidenze dei rimandi dai capitoli sulla trasparenza e sul diritto d’autore. A due passaggi ha raggiunto anche le due evidenze associate ai temi. Il risultato riguarda i percorsi predisposti per il caso di studio. In una conversazione il recupero degli stessi passaggi dipende anche dall’estrazione degli archi, dall’identificazione dell’entità a partire dalla domanda e dall’ordinamento dei risultati.
 
-Il contributo metodologico comprende un protocollo appaiato e un dataset di 36 quesiti ripartiti fra sviluppo, taratura e test. I controlli offline hanno verificato l’integrità degli otto PDF, per un totale di 430 pagine, e la corrispondenza delle 53 ancore testuali con le pagine dichiarate (§ 5.3). Le ancore sono state verificate nel testo estratto dalle pagine; per controllarne la reperibilità nei chunk e il supporto alle risposte servono le prove di retrieval e di chat.
+Il contributo metodologico comprende un protocollo appaiato e un dataset di 36 quesiti ripartiti fra sviluppo, taratura e test. I controlli offline hanno verificato l’integrità degli otto PDF, per un totale di 430 pagine, e la corrispondenza delle 53 ancore testuali con le pagine dichiarate (§ 5.3). Le ancore sono state verificate nel testo estratto dalle pagine. Per controllarne la reperibilità nei chunk e il supporto alle risposte servono le prove di retrieval e di chat.
 
 ## 6.2 Risposte alle domande di ricerca
 

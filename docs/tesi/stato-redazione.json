@@ -2073,9 +2073,22 @@
       "blocks_draft_delivery": false
     }
   ],
-  "updated_at": "2026-11-20T22:06:32+01:00",
+  "updated_at": "2026-11-27",
   "outline_sha256": "2e00902476c498ba329e80a4caebcdbe7066a9a34d4ac6d346baab9c0c986faf",
   "workflow_version": "2.0.0",
   "git_commit": "be078df",
-  "note": "Il commit identifica la base Git; gli hash delle evidenze identificano i file correnti anche in presenza di modifiche locali."
+  "note": "Il commit identifica la base Git; gli hash delle evidenze identificano i file correnti anche in presenza di modifiche locali.",
+  "introduction": {
+    "status": "draft_ready_for_author_review",
+    "author_approved": false,
+    "date": "2026-11-27",
+    "workflow_version": "2.0.0",
+    "source": "docs/tesi/introduzione/introduzione.md",
+    "docx": "docs/tesi/introduzione/introduzione.docx",
+    "source_sha256": "381a59a920a5492ad21432f4eadc8b73ceb1298e476b1b6d0971aabc1af7b37b",
+    "docx_sha256": "98c4bb01187e09cd8211bbebb61e2baa5a7326f3287a4988544bd5b7fb60bac6",
+    "report": "docs/tesi/introduzione/audit/2026-11-27/qa.json",
+    "notes": "docs/tesi/introduzione/introduzione-note-redazionali.md",
+    "scope": "Introduzione riallineata ai sei capitoli; confronto sperimentale ancora da eseguire; verifica visiva di quattro pagine."
+  }
 }
