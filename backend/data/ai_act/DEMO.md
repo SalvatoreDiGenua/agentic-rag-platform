@@ -33,6 +33,8 @@ La nuova raccolta include cinque chat del set di sviluppo del capitolo 5. Le ris
 
 Le chat vengono create alla prossima importazione nella raccolta appena generata. La consultazione dello storico e delle citazioni avviene senza una chiamata al modello.
 
+La sezione **Attività dei tool** mostra una traccia ricostruita dalle citazioni salvate, con i chunk, gli estratti per pagina e gli UUID della raccolta importata. Il passo `check_citation_integrity` riporta quanti passaggi sono stati trovati nelle pagine attese. Il controllo riguarda la corrispondenza delle citazioni con le fonti archiviate. La verifica semantica della risposta non viene eseguita durante l'importazione.
+
 ## Demo live
 
 Aprire l'app su `http://localhost:8080`. La demo verificata usa la modalità **Vector**, l'agente **LangGraph** e il gateway degli embedding configurato con `jina-ai/jina-embeddings-v5-text-small` a 768 dimensioni. Il gateway dei modelli deve essere disponibile per l'embedding della domanda e la generazione della risposta.
