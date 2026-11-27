@@ -16,7 +16,10 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from fastapi.routing import APIRoute
 
-from ..dependencies.document import get_document_service
+from ..dependencies.document import (
+    get_document_service,
+    get_scoped_document_repository,
+)
 from ..errors import InvalidDocumentError
 from ..models.document import (
     DocumentBulkUploadResult,
@@ -24,6 +27,7 @@ from ..models.document import (
     DocumentSummary,
     DocumentUploadResult,
 )
+from ..repositories.document.repository import DocumentRepository
 from ..services.document import DocumentService
 
 logger = logging.getLogger(__name__)
@@ -58,13 +62,14 @@ class BulkUploadRoute(APIRoute):
 
 
 bulk_router = APIRouter(route_class=BulkUploadRoute)
+DocumentReader = Annotated[DocumentRepository, Depends(get_scoped_document_repository)]
 
 
 @router.get("", tags=["documents"], response_model=list[DocumentSummary])
 async def list_documents(
-    document_service: DocumentService = Depends(get_document_service),
+    document_repository: DocumentReader,
 ) -> list[DocumentSummary]:
-    return await run_in_threadpool(document_service.list)
+    return await run_in_threadpool(document_repository.list_documents)
 
 
 @router.get(
@@ -72,9 +77,9 @@ async def list_documents(
 )
 async def get_document(
     document_id: UUID,
-    document_service: DocumentService = Depends(get_document_service),
+    document_repository: DocumentReader,
 ) -> DocumentGetResponse | None:
-    document = await run_in_threadpool(document_service.get, document_id)
+    document = await run_in_threadpool(document_repository.get, document_id)
 
     if document is None:
         raise HTTPException(
@@ -93,9 +98,9 @@ async def get_document(
 @router.get("/{document_id}/file", tags=["documents"])
 async def get_file(
     document_id: UUID,
-    document_service: DocumentService = Depends(get_document_service),
+    document_repository: DocumentReader,
 ) -> Response:
-    document = await run_in_threadpool(document_service.get, document_id)
+    document = await run_in_threadpool(document_repository.get, document_id)
 
     if document is None:
         raise HTTPException(

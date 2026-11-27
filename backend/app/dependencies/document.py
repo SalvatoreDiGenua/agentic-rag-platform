@@ -25,27 +25,33 @@ def get_document_repository(
     )
 
 
-def get_document_service(
+def get_scoped_document_repository(
     request: Request,
-    pdf_extractor_service: PdfExtractorService = Depends(PdfExtractorService),
-    chunking_service: ChunkingService = Depends(get_chunking_service),
     document_repository: DocumentRepository = Depends(get_document_repository),
     settings: Settings = Depends(get_settings),
     collection_id: UUID | None = Depends(get_collection_scope),
-) -> DocumentService:
+) -> DocumentRepository:
     if isinstance(document_repository, PostgresDocumentRepository) and (
         "collection_id" in request.query_params
         or "conversation_id" in request.path_params
         or "collection_id" in request.path_params
         or (request.method == "GET" and request.url.path.rstrip("/") == "/documents")
     ):
-        document_repository = PostgresDocumentRepository(
+        return PostgresDocumentRepository(
             document_repository.session,
             collection_id=collection_id,
             scoped=True,
             auto_graph_index=settings.graph_auto_index,
         )
+    return document_repository
 
+
+def get_document_service(
+    pdf_extractor_service: PdfExtractorService = Depends(PdfExtractorService),
+    chunking_service: ChunkingService = Depends(get_chunking_service),
+    document_repository: DocumentRepository = Depends(get_scoped_document_repository),
+    collection_id: UUID | None = Depends(get_collection_scope),
+) -> DocumentService:
     return DocumentService(
         pdf_extractor_service,
         chunking_service,
