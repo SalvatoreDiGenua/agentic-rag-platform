@@ -1,0 +1,77 @@
+[
+  {
+    "id": "ai-01",
+    "question": "Secondo il testo originario, chi deve adottare misure per garantire un livello sufficiente di alfabetizzazione in materia di IA al personale interessato?",
+    "answer": "L’articolo 4 del regolamento (UE) 2024/1689 attribuisce il compito ai **fornitori e ai deployer dei sistemi di IA**. Devono adottare misure per assicurare un livello sufficiente di alfabetizzazione in materia di IA al personale e alle altre persone che utilizzano o gestiscono i sistemi per loro conto. Nel predisporre le misure tengono conto, fra l’altro, delle conoscenze, dell’esperienza e del contesto d’uso.",
+    "evidence": [
+      {
+        "document": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "page": 51,
+        "quote": "alfabetizzazione in materia di IA del loro personale"
+      }
+    ]
+  },
+  {
+    "id": "ai-02",
+    "question": "Limitatamente ai capitoli Transparency e Copyright del codice GPAI, quali lettere dell’articolo 53, paragrafo 1, richiama ciascun capitolo per il proprio tema principale?",
+    "answer": "Il capitolo **Transparency** richiama le lettere **a)** e **b)** dell’articolo 53, paragrafo 1, e i corrispondenti allegati **XI** e **XII**. Il capitolo **Copyright** richiama la lettera **c)**, relativa alla politica di conformità al diritto d’autore e ai diritti connessi.",
+    "evidence": [
+      {
+        "document": "05_gpai_code_transparency_EN.pdf",
+        "page": 2,
+        "quote": "points (a) and (b)"
+      },
+      {
+        "document": "06_gpai_code_copyright_EN.pdf",
+        "page": 3,
+        "quote": "point (c)"
+      }
+    ]
+  },
+  {
+    "id": "ai-03",
+    "question": "Nei due capitoli del codice sulla trasparenza e sul diritto d’autore, quale articolo è il nodo comune e quali temi si raggiungono partendo dai rispettivi rimandi?",
+    "answer": "Il nodo comune è l’**articolo 53, paragrafo 1**, del regolamento (UE) 2024/1689. Il ramo **Transparency** porta agli obblighi di documentazione e trasparenza delle lettere **a)** e **b)**. Il ramo **Copyright** porta alla politica di conformità al diritto d’autore e ai diritti connessi prevista dalla lettera **c)**.",
+    "evidence": [
+      {
+        "document": "05_gpai_code_transparency_EN.pdf",
+        "page": 2,
+        "quote": "Transparency Chapter of the Code of Practice"
+      },
+      {
+        "document": "06_gpai_code_copyright_EN.pdf",
+        "page": 3,
+        "quote": "policy to comply with Union law on copyright"
+      }
+    ]
+  },
+  {
+    "id": "ai-04",
+    "question": "Quale destinatario distingue la documentazione ex art. 53, par. 1, lett. b), da quella ex lett. a), nel testo originario?",
+    "answer": "La lettera **b)** riguarda i **fornitori di sistemi di IA che intendono integrare il modello**. La lettera **a)** riguarda la documentazione tecnica del modello, da mettere a disposizione **su richiesta** dell’ufficio per l’IA e delle autorità nazionali competenti.",
+    "evidence": [
+      {
+        "document": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "page": 84,
+        "quote": "di sistemi di IA che intendono integrare"
+      },
+      {
+        "document": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "page": 84,
+        "quote": "nazionali competenti; b) elaborano"
+      }
+    ]
+  },
+  {
+    "id": "ai-05",
+    "question": "Secondo il Digital Omnibus, entro quando devono adeguarsi all’articolo 50, paragrafo 2, i fornitori di sistemi che generano contenuti sintetici immessi sul mercato prima del 2 agosto 2026?",
+    "answer": "Il termine è il **2 dicembre 2026**. L’articolo 111, paragrafo 4, introdotto dal Digital Omnibus, fissa questa scadenza per adeguare all’articolo 50, paragrafo 2, i sistemi considerati dal quesito, immessi sul mercato prima del 2 agosto 2026.",
+    "evidence": [
+      {
+        "document": "08_digital_omnibus_regolamento_ue_2026_1744_IT.pdf",
+        "page": 35,
+        "quote": "ar ticolo 50, paragrafo 2, entro il 2 dicembre 2026"
+      }
+    ]
+  }
+]

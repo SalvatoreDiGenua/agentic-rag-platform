@@ -81,7 +81,10 @@ describe('Smart Collections', () => {
         provideApi({ basePath: '/api' }),
         {
           provide: ChatHistoryStore,
-          useValue: { collectionId: signal<string | undefined>(undefined) },
+          useValue: {
+            collectionId: signal<string | undefined>(undefined),
+            refresh: vi.fn(),
+          },
         },
         {
           provide: SnackbarService,
@@ -435,6 +438,7 @@ describe('Smart Collections', () => {
       .flush(true);
     await pending;
     expect(navigate).toHaveBeenCalledWith(['/shell/collections']);
+    expect(TestBed.inject(ChatHistoryStore).refresh).toHaveBeenCalledOnce();
     TestBed.tick();
     http.expectNone({ method: 'GET' });
     confirm.mockRestore();

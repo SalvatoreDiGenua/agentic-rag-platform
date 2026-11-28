@@ -81,6 +81,7 @@ export class Collections {
   private metadataCollectionId = '';
   readonly creating = signal(false);
   readonly actionError = signal('');
+  readonly history = inject(ChatHistoryStore);
   readonly form = this.fb.group({
     name: ['', REQUIRED_NAME],
     description: [''],
@@ -124,8 +125,7 @@ export class Collections {
   });
 
   constructor() {
-    const history = inject(ChatHistoryStore);
-    effect(() => history.collectionId.set(this.collection_id()));
+    effect(() => this.history.collectionId.set(this.collection_id()));
     effect(() => {
       const value = this.collection();
       if (
@@ -247,9 +247,10 @@ export class Collections {
         ),
       false,
     );
-    if (result !== undefined && this.collection_id())
+    if (result !== undefined && this.collection_id()) {
       await this.router.navigate(['/shell/collections']);
-    else if (result !== undefined) this.list.reload();
+      this.history.refresh();
+    } else if (result !== undefined) this.list.reload();
   }
 
   regenerate(): void {

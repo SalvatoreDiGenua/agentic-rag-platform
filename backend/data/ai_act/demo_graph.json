@@ -1,0 +1,454 @@
+{
+  "archive_collection_id": "e3872860-a26a-4172-bb5f-6654e426d509",
+  "domain_name": "AI Act — ontologia dimostrativa",
+  "domain_description": "Vocabolario e relazioni di esempio preparati manualmente per la demo AI Act. I riferimenti puntano agli estratti dei documenti inclusi.",
+  "classes": [
+    [
+      "LegalAct",
+      "Atto normativo"
+    ],
+    [
+      "Provision",
+      "Disposizione"
+    ],
+    [
+      "Guidance",
+      "Orientamento"
+    ],
+    [
+      "CodeChapter",
+      "Capitolo del codice GPAI"
+    ],
+    [
+      "Duty",
+      "Obbligo"
+    ],
+    [
+      "Topic",
+      "Tema"
+    ],
+    [
+      "Exception",
+      "Eccezione"
+    ],
+    [
+      "Operator",
+      "Operatore"
+    ]
+  ],
+  "relations": [
+    [
+      "containsProvision",
+      "contiene la disposizione",
+      "LegalAct",
+      "Provision"
+    ],
+    [
+      "affectsApplicationOf",
+      "incide sull’applicazione della disposizione",
+      "LegalAct",
+      "Provision"
+    ],
+    [
+      "interpretsProvision",
+      "chiarisce la disposizione",
+      "Guidance",
+      "Provision"
+    ],
+    [
+      "referencesProvision",
+      "richiama la disposizione",
+      "CodeChapter",
+      "Provision"
+    ],
+    [
+      "setsDuty",
+      "stabilisce l’obbligo",
+      "Provision",
+      "Duty"
+    ],
+    [
+      "concernsTopic",
+      "riguarda il tema",
+      "Provision",
+      "Topic"
+    ],
+    [
+      "providesException",
+      "prevede l’eccezione",
+      "Provision",
+      "Exception"
+    ],
+    [
+      "addressesDuty",
+      "tratta l’obbligo",
+      "CodeChapter",
+      "Duty"
+    ],
+    [
+      "hasDuty",
+      "è soggetto all’obbligo",
+      "Operator",
+      "Duty"
+    ]
+  ],
+  "entities": {
+    "ai_act": [
+      "LegalAct",
+      "Regolamento (UE) 2024/1689",
+      [
+        "AI Act",
+        "Regolamento sull’IA"
+      ]
+    ],
+    "omnibus": [
+      "LegalAct",
+      "Digital Omnibus"
+    ],
+    "art3": [
+      "Provision",
+      "Articolo 3, punto 1"
+    ],
+    "art4": [
+      "Provision",
+      "Articolo 4"
+    ],
+    "art5": [
+      "Provision",
+      "Articolo 5, paragrafo 1, lettera f)"
+    ],
+    "art9": [
+      "Provision",
+      "Articolo 9, paragrafo 2"
+    ],
+    "art50": [
+      "Provision",
+      "Articolo 50, paragrafo 2"
+    ],
+    "art51": [
+      "Provision",
+      "Articolo 51, paragrafo 2"
+    ],
+    "art53": [
+      "Provision",
+      "Articolo 53, paragrafo 1"
+    ],
+    "art55": [
+      "Provision",
+      "Articolo 55"
+    ],
+    "definition": [
+      "Guidance",
+      "Orientamenti sulla definizione di sistema di IA"
+    ],
+    "prohibitions": [
+      "Guidance",
+      "Orientamenti sulle pratiche vietate"
+    ],
+    "gpai": [
+      "Guidance",
+      "Orientamenti sugli obblighi dei fornitori GPAI"
+    ],
+    "transparency": [
+      "CodeChapter",
+      "Transparency"
+    ],
+    "copyright": [
+      "CodeChapter",
+      "Copyright"
+    ],
+    "safety": [
+      "CodeChapter",
+      "Safety and Security"
+    ],
+    "literacy": [
+      "Duty",
+      "Alfabetizzazione in materia di IA"
+    ],
+    "risk": [
+      "Duty",
+      "Gestione iterativa dei rischi"
+    ],
+    "documentation": [
+      "Duty",
+      "Documentazione tecnica e informazioni per i fornitori a valle"
+    ],
+    "rights": [
+      "Duty",
+      "Politica di conformità al diritto d’autore"
+    ],
+    "incidents": [
+      "Duty",
+      "Segnalazione di incidenti gravi"
+    ],
+    "compute": [
+      "Topic",
+      "Calcolo per l’addestramento dei modelli GPAI"
+    ],
+    "medical": [
+      "Exception",
+      "Motivi medici o di sicurezza"
+    ],
+    "operators": [
+      "Operator",
+      "Fornitori e deployer dei sistemi di IA"
+    ]
+  },
+  "facts": [
+    [
+      {
+        "filename": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "document_id": "b491cf7e-8537-4006-8f84-a51b3e2cc756",
+        "chunk_id": "e84199e9-201d-4421-9364-415321696011",
+        "page_id": "44160ff7-d76e-472e-80e3-fa23b6b3b668",
+        "page_number": 51,
+        "start_offset": 928,
+        "end_offset": 1369,
+        "text": "per        garantire        nella        misura        del        possibile        un        livello        suffici ente        di\n                   alfabetizzazione          in          materia          di         IA         del         loro         personale         nonché         di         qualsiasi         altra          persona         che         si         occupa          del         funzionamento\n                   e    dell'ut"
+      },
+      "ai_act",
+      "containsProvision",
+      "art4"
+    ],
+    [
+      {
+        "filename": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "document_id": "b491cf7e-8537-4006-8f84-a51b3e2cc756",
+        "chunk_id": "e84199e9-201d-4421-9364-415321696011",
+        "page_id": "44160ff7-d76e-472e-80e3-fa23b6b3b668",
+        "page_number": 51,
+        "start_offset": 928,
+        "end_offset": 1369,
+        "text": "per        garantire        nella        misura        del        possibile        un        livello        suffici ente        di\n                   alfabetizzazione          in          materia          di         IA         del         loro         personale         nonché         di         qualsiasi         altra          persona         che         si         occupa          del         funzionamento\n                   e    dell'ut"
+      },
+      "art4",
+      "setsDuty",
+      "literacy"
+    ],
+    [
+      {
+        "filename": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "document_id": "b491cf7e-8537-4006-8f84-a51b3e2cc756",
+        "chunk_id": "e84199e9-201d-4421-9364-415321696011",
+        "page_id": "44160ff7-d76e-472e-80e3-fa23b6b3b668",
+        "page_number": 51,
+        "start_offset": 928,
+        "end_offset": 1369,
+        "text": "per        garantire        nella        misura        del        possibile        un        livello        suffici ente        di\n                   alfabetizzazione          in          materia          di         IA         del         loro         personale         nonché         di         qualsiasi         altra          persona         che         si         occupa          del         funzionamento\n                   e    dell'ut"
+      },
+      "operators",
+      "hasDuty",
+      "literacy"
+    ],
+    [
+      {
+        "filename": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "document_id": "b491cf7e-8537-4006-8f84-a51b3e2cc756",
+        "chunk_id": "5670bd67-a6a2-44df-a3bb-b3c3aca4d150",
+        "page_id": "44160ff7-d76e-472e-80e3-fa23b6b3b668",
+        "page_number": 51,
+        "start_offset": 9800,
+        "end_offset": 10041,
+        "text": "destinato       a       essere       messo       in        funzione       o       immesso        sul       mercato       per        motivi        medici       o       di       sicurezza;\n\nELI:       http://data.europa.eu/eli/reg/2024/1689/oj"
+      },
+      "art5",
+      "providesException",
+      "medical"
+    ],
+    [
+      {
+        "filename": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "document_id": "b491cf7e-8537-4006-8f84-a51b3e2cc756",
+        "chunk_id": "b175edd6-5479-4f83-8799-f13af40fcbb6",
+        "page_id": "6f0b81e2-dfc7-4d6c-96b9-751a0f864412",
+        "page_number": 56,
+        "start_offset": 3411,
+        "end_offset": 3776,
+        "text": "di             gestione             dei             r ischi             è             inteso             come             un             processo             iterativo             continuo             pianif icato             ed             eseguito             nel             corso\n                    dell'intero   ciclo   di   vita   di   un   sistema   di   IA"
+      },
+      "art9",
+      "setsDuty",
+      "risk"
+    ],
+    [
+      {
+        "filename": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "document_id": "b491cf7e-8537-4006-8f84-a51b3e2cc756",
+        "chunk_id": "ce3f6691-36c9-456b-a2f1-06a60e9efe12",
+        "page_id": "32bb2843-a47b-4020-bb7a-c0105f1fe717",
+        "page_number": 83,
+        "start_offset": 6552,
+        "end_offset": 6836,
+        "text": "o        la        quantità        cumulativa        di        calcolo        utilizzata        per         il        suo        addestramento        misurata        in        operazioni        in        virgola\n                     mobile       è       super iore       a       1025."
+      },
+      "art51",
+      "concernsTopic",
+      "compute"
+    ],
+    [
+      {
+        "filename": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "document_id": "b491cf7e-8537-4006-8f84-a51b3e2cc756",
+        "chunk_id": "0b7d677f-ed55-4ced-a21e-7c64f2097f14",
+        "page_id": "8e92e22a-360e-4f5f-9591-c2d2a4f7d618",
+        "page_number": 84,
+        "start_offset": 7048,
+        "end_offset": 7440,
+        "text": "b)       elaborano,   mantengono   aggior nate   e   mettono   a   disposizione   infor mazioni   e   documentazione   per    i   for nitori    di   sistemi   di\n                            IA  che   intendono   integrare   il   modello   di   IA   per    final ità   generali   nei   loro   sistemi   di   IA.   Fatta   salva   la   necessità   di   r ispettare\n                            e"
+      },
+      "art53",
+      "setsDuty",
+      "documentation"
+    ],
+    [
+      {
+        "filename": "02_linee_guida_definizione_sistema_IA_IT.pdf",
+        "document_id": "760e29cf-4a23-4acf-9ed6-ed8da8db24f2",
+        "chunk_id": "46855019-1c48-4e5f-857f-02a9216cad61",
+        "page_id": "5804ab5f-8c64-4c94-ae5b-109040785c0e",
+        "page_number": 3,
+        "start_offset": 292,
+        "end_offset": 570,
+        "text": "(8)    L'articolo 3, punto 1), del regolamento sull'IA fornisce la seguente definizione di sistema\n       di IA:\n       \"'sistema  di  IA':  un  sistema  automatizzato  progettato  per  funzionare  con  livelli  di\n       autonomia  variabili  e  che  può  presentare  adattabil"
+      },
+      "definition",
+      "interpretsProvision",
+      "art3"
+    ],
+    [
+      {
+        "filename": "03_guidelines_prohibited_practices_EN.pdf",
+        "document_id": "1d0ea98e-099f-459d-b845-7d10e192446c",
+        "chunk_id": "c362b1bc-0b47-4f07-bedf-c8a6daad5bf0",
+        "page_id": "a641ec71-52bf-4013-908e-12c4c3428649",
+        "page_number": 88,
+        "start_offset": 929,
+        "end_offset": 1269,
+        "text": "for emotion\n         recognition systems used in the area of the workplace and education institutions for\n         medical or safety reasons, such as systems for therapeutical use.166 In light of the AI\n         Act’s objective to ensure a high-level of fundamental rights protection, this exception\n         should be narrowly interpreted."
+      },
+      "prohibitions",
+      "interpretsProvision",
+      "art5"
+    ],
+    [
+      {
+        "filename": "04_linee_guida_obblighi_fornitori_GPAI_IT.pdf",
+        "document_id": "67600964-168b-4277-87ed-ae81b6ca223f",
+        "chunk_id": "93620bff-ace9-4a5d-b9fd-102a085f4471",
+        "page_id": "bf9ce51c-6116-4182-9a75-62c209cb60ef",
+        "page_number": 8,
+        "start_offset": 314,
+        "end_offset": 673,
+        "text": "criterio indicativo per stabilire se un\n              modello possa essere considerato un modello di IA per finalità generali è che la\n              quantità di calcolo utilizzata per l'addestramento sia superiore a 1023  FLOP e che il\n              modello  sia  in  grado  di  generare  linguaggio  (sotto  forma  di  testo3                  o  di  audio4),"
+      },
+      "gpai",
+      "interpretsProvision",
+      "art51"
+    ],
+    [
+      {
+        "filename": "05_gpai_code_transparency_EN.pdf",
+        "document_id": "314e692f-3764-4dfc-8cdc-27eaaf19126a",
+        "chunk_id": "6e0d9d5b-2180-4611-9d92-77661c6b8e9c",
+        "page_id": "7988f6db-71a6-480a-afce-166cf0479726",
+        "page_number": 2,
+        "start_offset": 108,
+        "end_offset": 333,
+        "text": "Code of Practice describes three Measures which Signatories commit\nto implementing to comply with their transparency obligations under Article 53(1), points (a) and (b),\nand the corresponding Annexes XI and XII of the AI Act."
+      },
+      "transparency",
+      "referencesProvision",
+      "art53"
+    ],
+    [
+      {
+        "filename": "05_gpai_code_transparency_EN.pdf",
+        "document_id": "314e692f-3764-4dfc-8cdc-27eaaf19126a",
+        "chunk_id": "6e0d9d5b-2180-4611-9d92-77661c6b8e9c",
+        "page_id": "7988f6db-71a6-480a-afce-166cf0479726",
+        "page_number": 2,
+        "start_offset": 108,
+        "end_offset": 333,
+        "text": "Code of Practice describes three Measures which Signatories commit\nto implementing to comply with their transparency obligations under Article 53(1), points (a) and (b),\nand the corresponding Annexes XI and XII of the AI Act."
+      },
+      "transparency",
+      "addressesDuty",
+      "documentation"
+    ],
+    [
+      {
+        "filename": "06_gpai_code_copyright_EN.pdf",
+        "document_id": "02db361d-d459-4483-8cbe-9b02ac880f84",
+        "chunk_id": "346b4c7d-0ed1-4841-ac02-605bfcc4918e",
+        "page_id": "e6086528-f2d2-425b-a429-864cea0b1d54",
+        "page_number": 3,
+        "start_offset": 0,
+        "end_offset": 335,
+        "text": "Recitals\n\nWhereas:\n\n     (a)  This Chapter aims to contribute to the proper application of the obligation laid down in Article\n          53(1),  point  (c),   of  the  AI  Act  pursuant  to  which  providers  that  place  general-purpose  AI\n          models on the Union market must put in place a policy to comply with Union law on c"
+      },
+      "copyright",
+      "referencesProvision",
+      "art53"
+    ],
+    [
+      {
+        "filename": "06_gpai_code_copyright_EN.pdf",
+        "document_id": "02db361d-d459-4483-8cbe-9b02ac880f84",
+        "chunk_id": "346b4c7d-0ed1-4841-ac02-605bfcc4918e",
+        "page_id": "e6086528-f2d2-425b-a429-864cea0b1d54",
+        "page_number": 3,
+        "start_offset": 149,
+        "end_offset": 523,
+        "text": "t  (c),   of  the  AI  Act  pursuant  to  which  providers  that  place  general-purpose  AI\n          models on the Union market must put in place a policy to comply with Union law on copyright\n          and related rights, and in particular to identify and comply with, including through state-of-\n          the-art   technologies,   a   reservation   of   rights   expres"
+      },
+      "copyright",
+      "addressesDuty",
+      "rights"
+    ],
+    [
+      {
+        "filename": "07_gpai_code_safety_security_EN.pdf",
+        "document_id": "95f19eda-62d0-41e3-8da9-9081e4f81daa",
+        "chunk_id": "4a2cc03c-d64b-4bb7-87e6-ad553bc4eb3a",
+        "page_id": "7f280b2f-88b3-4887-967a-5bd5932ec3ad",
+        "page_number": 26,
+        "start_offset": 3180,
+        "end_offset": 3449,
+        "text": "f  the  Signatories establish or  suspect  with  reasonable  likelihood  such a\n          causal relationship between their model and the disruption, not later than two days after the\n          Signatories become aware of the involvement of their model in the incident;"
+      },
+      "safety",
+      "addressesDuty",
+      "incidents"
+    ],
+    [
+      {
+        "filename": "01_ai_act_regolamento_ue_2024_1689_IT.pdf",
+        "document_id": "b491cf7e-8537-4006-8f84-a51b3e2cc756",
+        "chunk_id": "ac2ff46d-a0e9-4a2e-a02b-1084c2d7c9bd",
+        "page_id": "771a41a9-1c0a-4af4-8078-77cd912e8704",
+        "page_number": 86,
+        "start_offset": 4192,
+        "end_offset": 4463,
+        "text": "c)       tengono   traccia,   documentano   e   r iferisc ono   senza   indebito   r itardo   all’uff icio   per   l’IA   e,   se   del   caso,   alle   autor ità   nazionali\n                             competenti,       le       infor mazioni       per  tinenti       s"
+      },
+      "art55",
+      "setsDuty",
+      "incidents"
+    ],
+    [
+      {
+        "filename": "08_digital_omnibus_regolamento_ue_2026_1744_IT.pdf",
+        "document_id": "e141bca6-ff55-46c4-9c33-3c236a31da33",
+        "chunk_id": "85eb885b-5366-4414-9374-60ac21cb847e",
+        "page_id": "c5fe1eee-4d3e-4741-adb0-4a933c3f89f6",
+        "page_number": 35,
+        "start_offset": 6190,
+        "end_offset": 6622,
+        "text": "ato  pr ima   del   2   agosto   2026,   adottano   le   misure   necessar ie   per\n                                           confor marsi       all'ar ticolo        50,       paragrafo       2,       entro        il       2       dicembre        2026.»;\n\n                    40)          all'ar ticolo       113,       il        terzo        comma       è       così       modificato:\n\n                                 a)        l"
+      },
+      "omnibus",
+      "affectsApplicationOf",
+      "art50"
+    ]
+  ]
+}
