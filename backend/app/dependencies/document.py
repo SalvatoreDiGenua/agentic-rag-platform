@@ -28,7 +28,6 @@ def get_document_repository(
 def get_scoped_document_repository(
     request: Request,
     document_repository: DocumentRepository = Depends(get_document_repository),
-    settings: Settings = Depends(get_settings),
     collection_id: UUID | None = Depends(get_collection_scope),
 ) -> DocumentRepository:
     if isinstance(document_repository, PostgresDocumentRepository) and (
@@ -41,7 +40,7 @@ def get_scoped_document_repository(
             document_repository.session,
             collection_id=collection_id,
             scoped=True,
-            auto_graph_index=settings.graph_auto_index,
+            auto_graph_index=document_repository.auto_graph_index,
             embedding_model=document_repository.embedding_model,
         )
     return document_repository
