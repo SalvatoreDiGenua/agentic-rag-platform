@@ -33,7 +33,7 @@ La nuova raccolta include cinque chat del set di sviluppo del capitolo 5. Le ris
 
 Le chat vengono create alla prossima importazione nella raccolta appena generata. La consultazione dello storico e delle citazioni avviene senza una chiamata al modello.
 
-La sezione **Attività dei tool** mostra una traccia ricostruita dalle citazioni salvate, con i chunk, gli estratti per pagina e gli UUID della raccolta importata. Il passo `check_citation_integrity` riporta quanti passaggi sono stati trovati nelle pagine attese. Il controllo riguarda la corrispondenza delle citazioni con le fonti archiviate. La verifica semantica della risposta non viene eseguita durante l'importazione.
+La sezione **Attività dei tool** mostra una traccia ricostruita dalle citazioni salvate. Usa `search_knowledge_base` per i risultati di ricerca, `grade_retrieved_chunks` per la selezione dei passaggi e `read_page` quando serve mostrare il contesto della pagina. Gli UUID sono quelli della raccolta importata e i punteggi di ricerca sono illustrativi. La corrispondenza tra estratto e pagina viene controllata dal ripristino. La traccia omette `check_answer_grounding` perché l'importazione non esegue la verifica semantica.
 
 ## Demo live
 
