@@ -17,8 +17,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from ..config import get_settings
 from ..database import conversation  # noqa: F401  (register ORM relationships)
-from ..database.collection import CollectionModel, CollectionOntologyModel
+from ..database.collection import CollectionModel
+from ..database.connection import get_engine
 from ..database.document import DocumentChunkModel, DocumentModel, DocumentPageModel
 from ..database.graph_checkpoint import (
     DocumentGraphExtractionCheckpointModel as Checkpoint,
@@ -27,11 +29,10 @@ from ..database.graph_checkpoint import (
     DocumentGraphWorkModel as GraphWork,
 )
 from ..database.knowledge_graph import GraphIndexAttemptModel
-from ..dependencies.config import get_settings
-from ..dependencies.database import get_engine
-from ..dependencies.open_ai_model import build_open_ai_model
 from ..models.document import DocumentChunk, DocumentPage
 from ..models.ontology import OntologySchema
+from ..repositories.collection import DIVERSE_SAMPLE_POLICY
+from ..services.open_ai_model import build_open_ai_model
 from .checkpoints import (
     EXTRACTION_FORMAT,
     MAX_DOCUMENT_FAILURES,
@@ -43,9 +44,9 @@ from .checkpoints import (
     check_stop,
 )
 from .domain_ontology import DomainVocabulary
-from .extraction import KnowledgeExtractor
+from .extraction import ExtractionCounts, KnowledgeExtractor
 from .rdf import ONTOLOGY_VERSION
-from .repository import GraphRepository
+from .repository import GraphRepository, select_approved_ontology
 
 logger = logging.getLogger(__name__)
 INDEX_ERRORS = (
@@ -67,6 +68,7 @@ class IndexScope:
     collection_id: UUID | None
     ontology_version: str
     vocabulary: DomainVocabulary | None = None
+    expand_acronym_connectors: bool = False
 
 
 def _resolve_scope(session: Session, document_id: UUID) -> IndexScope:
@@ -80,12 +82,10 @@ def _resolve_scope(session: Session, document_id: UUID) -> IndexScope:
         raise LookupError("Collection not found.")
     if collection.active_ontology_id is None:
         return IndexScope(collection.id, ONTOLOGY_VERSION)
-    ontology = session.get(CollectionOntologyModel, collection.active_ontology_id)
-    if (
-        ontology is None
-        or ontology.collection_id != collection.id
-        or ontology.status != "approved"
-    ):
+    ontology = session.scalar(
+        select_approved_ontology(collection.id, collection.active_ontology_id)
+    )
+    if ontology is None:
         raise ValueError("Collection active ontology is invalid.")
     return IndexScope(
         collection.id,
@@ -93,6 +93,7 @@ def _resolve_scope(session: Session, document_id: UUID) -> IndexScope:
         DomainVocabulary(
             OntologySchema.model_validate(ontology.schema_json), collection.id
         ),
+        ontology.generation_metadata.get("sample_policy") == DIVERSE_SAMPLE_POLICY,
     )
 
 
@@ -132,6 +133,8 @@ def index_document(
 ) -> Graph:
     started = perf_counter()
     extractor.token_usage = None
+    extractor.counts = ExtractionCounts()
+    extraction_model = extractor.model_name
     attempt_id = uuid4()
     model = GraphIndexAttemptModel
     values = {
@@ -159,11 +162,14 @@ def index_document(
             raise StaleGraphIndex("Graph indexing scope changed before execution.")
         check_job(session, job_fence, scope.collection_id, stop_event, lock=True)
         run_extractor = extractor.for_collection(scope.collection_id, scope.vocabulary)
+        if scope.expand_acronym_connectors:
+            run_extractor.expand_acronym_connectors = True
         work = session.get(GraphWork, document_id)
         if (
             work is None
             or work.ontology_version != scope.ontology_version
             or work.extraction_format != EXTRACTION_FORMAT
+            or work.extraction_model != extraction_model
         ):
             session.execute(
                 delete(Checkpoint).where(Checkpoint.document_id == document_id)
@@ -173,6 +179,7 @@ def index_document(
                 session.add(work)
             work.ontology_version = scope.ontology_version
             work.extraction_format = EXTRACTION_FORMAT
+            work.extraction_model = extraction_model
             work.failure_count = 0
             work.error = None
             work.completed_chunks = 0
@@ -254,7 +261,6 @@ def index_document(
 
     def finish(graph: Graph | None, *, continuation=False) -> bool:
         input_tokens, output_tokens = run_extractor.token_usage or (None, None)
-        extractor.token_usage = run_extractor.token_usage
         with Session(engine) as session, session.begin():
             current = _scope_is_current(session, document_id, scope)
             if not current:
@@ -305,6 +311,9 @@ def index_document(
         )
         finish(None)
         raise
+    finally:
+        extractor.token_usage = run_extractor.token_usage
+        extractor.counts = run_extractor.counts
     if not finish(graph):
         raise StaleGraphIndex("Graph indexing attempt is stale.")
     return graph
@@ -356,7 +365,12 @@ def _make_extractor() -> KnowledgeExtractor:
     indexing_settings = settings.model_copy(
         update={"llm_reasoning_effort": settings.graph_index_reasoning_effort}
     )
-    model = build_open_ai_model(indexing_settings, timeout=45, max_retries=1)
+    model = build_open_ai_model(
+        indexing_settings,
+        model=settings.graph_extraction_model,
+        timeout=45,
+        max_retries=1,
+    )
     extractor = KnowledgeExtractor.from_model(
         model, max_concurrency=settings.graph_index_max_concurrency
     )
@@ -400,6 +414,11 @@ def reindex_collection(
     """Rebuild only incompatible collection snapshots, reusing stored chunks."""
     from ..database.knowledge_graph import DocumentKnowledgeGraphModel
 
+    extraction_model = (
+        extractor.model_name
+        if extractor is not None
+        else get_settings().graph_extraction_model
+    )
     with Session(engine) as session:
         check_job(session, job_fence, collection_id, stop_event)
         collection = session.get(CollectionModel, collection_id)
@@ -416,6 +435,7 @@ def reindex_collection(
                 GraphWork.ontology_version,
                 GraphWork.extraction_format,
                 GraphWork.failure_count,
+                GraphWork.extraction_model,
             )
             .outerjoin(snapshot, snapshot.document_id == DocumentModel.id)
             .outerjoin(
@@ -438,6 +458,7 @@ def reindex_collection(
             work_version,
             work_format,
             failures,
+            work_model,
         ) in rows:
             reset = work_version != version or work_format != EXTRACTION_FORMAT
             eligible = (
@@ -449,7 +470,11 @@ def reindex_collection(
                 or (work_version is not None and reset)
             )
             if eligible:
-                if not reset and (failures or 0) >= MAX_DOCUMENT_FAILURES:
+                if (
+                    not reset
+                    and work_model == extraction_model
+                    and (failures or 0) >= MAX_DOCUMENT_FAILURES
+                ):
                     exhausted = True
                 else:
                     document_ids.append(identifier)

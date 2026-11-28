@@ -1,6 +1,7 @@
+import re
 from uuid import UUID
 
-from sqlalchemy import func, literal, select, text
+from sqlalchemy import func, literal, literal_column, select, text
 from sqlalchemy.orm import Session
 
 from ...database.document import (
@@ -22,7 +23,14 @@ from ...models.document import (
     DocumentVector,
     DocumentVectors,
 )
+from ..collection import CollectionRepository
 from .repository import DocumentRepository
+
+_IDENTIFIER = re.compile(
+    r"(?<![\w.-])(?:[A-Za-z][A-Za-z0-9]*[-.]\d[A-Za-z0-9]*"
+    r"(?:[-.][A-Za-z0-9]+)*|[A-Z]{2,10})(?![\w-]|\.\w)"
+)
+_WEBSEARCH_SYNTAX = re.compile(r'"|(?<!\S)-\S|\bOR\b', re.IGNORECASE)
 
 
 class PostgresDocumentRepository(DocumentRepository):
@@ -33,11 +41,13 @@ class PostgresDocumentRepository(DocumentRepository):
         collection_id: UUID | None = None,
         scoped: bool = False,
         auto_graph_index: bool = False,
+        embedding_model: str | None = None,
     ):
         self.session = session
         self.collection_id = collection_id
         self.scoped = scoped
         self.auto_graph_index = auto_graph_index
+        self.embedding_model = embedding_model
 
     def _scope(self, query):
         return (
@@ -45,6 +55,12 @@ class PostgresDocumentRepository(DocumentRepository):
             if self.scoped
             else query
         )
+
+    def _vector_scope(self, query):
+        query = self._scope(query)
+        if self.embedding_model is not None:
+            query = query.where(DocumentModel.embedding_model == self.embedding_model)
+        return query
 
     def get(self, document_id: UUID) -> Document | None:
         query = self._scope(
@@ -71,18 +87,16 @@ class PostgresDocumentRepository(DocumentRepository):
             content=document.content,
             uploaded_at=document.uploaded_at,
             collection_id=document.collection_id,
+            embedding_model=self.embedding_model,
         )
 
         try:
             if self.scoped and document.collection_id != self.collection_id:
                 raise ValueError("Document must belong to the selected collection")
             if document.collection_id is not None:
-                from ...repositories.collection import CollectionRepository
-                from ...services.collection import CollectionService
-
                 # Lock and enqueue before flushing the document: FK locks must
                 # follow the collection lock used by approval and deletion.
-                CollectionService(CollectionRepository(self.session)).stage_upload(
+                CollectionRepository(self.session).stage_upload(
                     document.collection_id, auto_graph_index=self.auto_graph_index
                 )
             pages = {
@@ -187,6 +201,7 @@ class PostgresDocumentRepository(DocumentRepository):
                 DocumentModel.name.label("document_name"),
                 DocumentPageModel.page_number.label("page_number"),
                 DocumentChunkModel.chunk_index.label("chunk_index"),
+                DocumentChunkModel.id.label("chunk_id"),
                 DocumentChunkModel.embedding.label("vector"),
             )
             .select_from(DocumentChunkModel)
@@ -200,13 +215,14 @@ class PostgresDocumentRepository(DocumentRepository):
             )
         )
 
-        rows = self.session.execute(self._scope(query)).mappings().all()
+        rows = self.session.execute(self._vector_scope(query)).mappings().all()
         return [
             DocumentVector(
                 document_id=row["document_id"],
                 document_name=row["document_name"],
                 page_number=row["page_number"],
                 chunk_index=row["chunk_index"],
+                chunk_id=row["chunk_id"],
                 vector=row["vector"],
             )
             for row in rows
@@ -217,12 +233,12 @@ class PostgresDocumentRepository(DocumentRepository):
     ) -> DocumentRetrievedChunks:
         distance = DocumentChunkModel.embedding.cosine_distance(embedding)
         score = (1 - distance).label("score")
-        if self.scoped:
+        if self.scoped or self.embedding_model is not None:
             # Iterative HNSW scans replenish candidates rejected by the SQL scope.
             self.session.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
             self.session.execute(text("SET LOCAL hnsw.ef_search = 100"))
         hits = (
-            self._scope(
+            self._vector_scope(
                 select(DocumentChunkModel.id.label("chunk_id"), score)
                 .join(
                     DocumentPageModel,
@@ -243,6 +259,37 @@ class PostgresDocumentRepository(DocumentRepository):
         return [
             DocumentRetrievedChunk(**row)
             for row in self.session.execute(query).mappings()
+        ]
+
+    def search_lexical(self, query: str, top_k: int) -> DocumentRetrievedChunks:
+        if not query.strip():
+            return []
+
+        config = literal_column("'simple'")
+        terms = func.websearch_to_tsquery(config, query)
+        if not _WEBSEARCH_SYNTAX.search(query):
+            identifiers = list(dict.fromkeys(_IDENTIFIER.findall(query)))[:8]
+            if identifiers and identifiers != [query.strip()]:
+                # Natural-language questions can name an exact code without
+                # sharing the surrounding words in its source passage.
+                alternatives = func.websearch_to_tsquery(
+                    config, " OR ".join(identifiers)
+                )
+                terms = terms.bool_op("||")(alternatives)
+        document = func.to_tsvector(config, DocumentChunkModel.text)
+        score = func.ts_rank_cd(document, terms).label("score")
+        statement = (
+            self._scope(self._retrieved_chunks_query(score))
+            .where(
+                DocumentChunkModel.embedding.is_not(None),
+                document.bool_op("@@")(terms),
+            )
+            .order_by(score.desc(), DocumentChunkModel.id)
+            .limit(top_k)
+        )
+        return [
+            DocumentRetrievedChunk(**row)
+            for row in self.session.execute(statement).mappings()
         ]
 
     def get_parent_chunks(

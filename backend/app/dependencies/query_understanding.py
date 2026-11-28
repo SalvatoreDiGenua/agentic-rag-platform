@@ -2,10 +2,9 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from ..config import Settings
+from ..config import Settings, get_settings
+from ..services.open_ai_model import build_open_ai_model
 from ..services.query_understanding import QueryUnderstandingService
-from .config import get_settings
-from .open_ai_model import build_open_ai_model
 
 
 def get_query_understanding_service(

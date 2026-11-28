@@ -7,22 +7,13 @@ from app.models.agent_runtime import AgentRuntime
 from app.models.conversation import ConversationMessage
 from app.models.query_understanding import QueryInterpretation, QueryVariant
 from app.services.conversation import ConversationService
-from tests.helpers import ScriptedChatModel, make_chunk, make_context, tool_call_message
-
-
-class FakeConversationRepository:
-    def __init__(self, history=None):
-        self.messages = list(history or [])
-
-    def add_message(self, conversation_id, message):
-        saved = message.model_copy(
-            update={"id": uuid4(), "created_at": datetime.now(UTC)}
-        )
-        self.messages.append(saved)
-        return saved
-
-    def get_messages(self, conversation_id):
-        return list(self.messages)
+from tests.helpers import (
+    FakeConversationRepository,
+    ScriptedChatModel,
+    make_chunk,
+    make_context,
+    tool_call_message,
+)
 
 
 class FakeAgent:
@@ -54,12 +45,38 @@ def test_start_turn_binds_original_conversation_and_last_four_prior_messages():
     ]
     context = make_context()
     service = ConversationService(
-        FakeConversationRepository(history), AgentRuntime(FakeAgent([]), context)
+        FakeConversationRepository(history),
+        AgentRuntime(FakeAgent([AIMessage("Certo.")]), context),
     )
-    service._start_turn(conversation_id, "riprova")
+    service.add_message_with_agent(conversation_id, "riprova")
     assert context.conversation_id == conversation_id
     assert context.original_question == "riprova"
     assert [message.text for message in context.prior_messages] == ["2", "3", "4", "5"]
+
+
+def test_start_turn_excludes_a_concurrent_question_after_its_own_message():
+    conversation_id = uuid4()
+
+    class InterleavedRepository(FakeConversationRepository):
+        def get_messages(self, conversation_id):
+            return [
+                *super().get_messages(conversation_id),
+                _message("user", "Una seconda richiesta", conversation_id),
+            ]
+
+    history = [_message("user", "Contesto", conversation_id)]
+    context = make_context()
+    agent = FakeAgent([AIMessage("Risposta.")])
+    service = ConversationService(
+        InterleavedRepository(history), AgentRuntime(agent, context)
+    )
+
+    saved, _ = service.add_message_with_agent(
+        conversation_id, "La domanda di questo turno"
+    )
+
+    assert [message.text for message in agent.received] == ["Contesto", saved.content]
+    assert [message.text for message in context.prior_messages] == ["Contesto"]
 
 
 def test_ambiguous_search_persists_clarification_without_insufficiency():

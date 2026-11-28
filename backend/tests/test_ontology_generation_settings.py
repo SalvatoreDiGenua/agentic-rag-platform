@@ -99,7 +99,7 @@ def test_invalid_limits_are_rejected(field, value):
 
 
 def test_model_builder_forwards_budget_to_same_gateway():
-    from app.dependencies.open_ai_model import build_open_ai_model
+    from app.services.open_ai_model import build_open_ai_model
 
     configured = settings().model_copy(
         update={
@@ -108,7 +108,7 @@ def test_model_builder_forwards_budget_to_same_gateway():
             "omniroute_api_key": "test",
         }
     )
-    with patch("app.dependencies.open_ai_model.ChatOpenAI") as constructor:
+    with patch("app.services.open_ai_model.ChatOpenAI") as constructor:
         build_open_ai_model(
             configured, model="auto/best-reasoning", timeout=180, max_tokens=8192
         )

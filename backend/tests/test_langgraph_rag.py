@@ -269,6 +269,45 @@ def test_ambiguous_interpretation_asks_without_search():
     assert context.verification_status == "not_required"
 
 
+def test_experimental_hybrid_drafts_with_parent_but_only_cites_a_leaf():
+    parent = make_chunk("Paragraph context across two source excerpts.")
+    first = make_chunk("First scoped excerpt.").model_copy(
+        update={"parent_id": parent.chunk_id}
+    )
+    second = make_chunk("Second scoped excerpt.").model_copy(
+        update={"parent_id": parent.chunk_id}
+    )
+    question = "Which passages apply?"
+    answer = first.text
+    retrieval = QueryAwareRetrievalService(
+        {(RetrievalMode.HYBRID, question): [first, second]}
+    )
+    retrieval.expand_parent_context = Mock(return_value=[first, second, parent])
+    context = make_context(
+        retrieval,
+        make_validation_service(
+            verdict=GroundingVerdict(
+                grounded=True,
+                supported_claims=[SupportedClaim(claim=answer, evidence_numbers=[1])],
+            )
+        ),
+    )
+    context.retrieval_mode = RetrievalMode.HYBRID
+    context.retrieval_lexical = True
+    model = ScriptedChatModel(responses=[question_route_message(), AIMessage(answer)])
+
+    build_langgraph_conversation_agent(model).invoke(
+        {"messages": [HumanMessage(question)]}, context=context
+    )
+
+    assert parent.text in model.seen_calls[-1][-1].text
+    assert parent.chunk_id not in context.retrieved
+    assert context.verified_retrieved_chunks() == [first]
+    retrieval.expand_parent_context.assert_called_once_with(
+        [first, second], preserve_leaves=True
+    )
+
+
 @pytest.mark.parametrize(
     ("question", "standalone", "query", "answer"),
     [

@@ -12,10 +12,10 @@ from sqlalchemy import create_engine, select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database.document import DocumentModel
 from app.database.ingestion import DocumentIngestionJob
 from app.database.initialize_db import Base
-from app.dependencies.config import get_settings
 from app.repositories.ingestion import IngestionRepository
 from app.services.ingestion import IngestionJobRunner, IngestionProcessor
 

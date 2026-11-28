@@ -1,11 +1,9 @@
 from langchain_core.messages import AIMessage, HumanMessage
 
-from app.agents.langchaing_rag import (
-    MAX_MODEL_CALLS_PER_RUN,
-    build_langchain_conversation_agent,
-)
+from app.agents.langchaing_rag import build_langchain_conversation_agent
+from app.agents.middleware.grounding_guard import MAX_MODEL_CALLS_PER_RUN
 from app.agents.partial_response import best_effort_document_response
-from tests.helpers import make_context, make_chunk, ScriptedChatModel, tool_call_message
+from tests.helpers import ScriptedChatModel, make_chunk, make_context, tool_call_message
 
 
 def test_runaway_tools_end_with_a_synthesis_of_graded_evidence():

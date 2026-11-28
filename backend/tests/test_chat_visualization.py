@@ -1,8 +1,12 @@
 from uuid import uuid4
 
+import numpy as np
+from matplotlib.axes import Axes
+
 from app.models.document import DocumentRetrievedChunk, DocumentVector
 from app.repositories.document.repository import DocumentRepository
 from app.services.chat import ChatService
+from app.services.embedding_visualization import EmbeddingVisualizationService
 
 
 def test_document_repository_restores_vector_listing_for_visualization():
@@ -67,3 +71,67 @@ def test_chat_service_uses_visualization_pipeline_when_enabled():
 
     assert response.answer == "Risposta generata"
     assert len(visualization_service.calls) >= 2
+
+
+def test_plot_highlights_only_the_retrieved_chunk_with_the_same_id(
+    monkeypatch, tmp_path
+):
+    retrieved = DocumentRetrievedChunk(
+        document_id=uuid4(),
+        document_name="manuale.pdf",
+        page_id=uuid4(),
+        chunk_id=uuid4(),
+        text="Contesto rilevante",
+        score=0.91,
+    )
+    vectors = [
+        DocumentVector(
+            document_id=document_id,
+            document_name=retrieved.document_name,
+            page_number=1,
+            chunk_index=0,
+            vector=[0.1, 0.2],
+            **ids,
+        )
+        for document_id, ids in (
+            (uuid4(), {"chunk_id": uuid4()}),
+            (retrieved.document_id, {"chunk_id": retrieved.chunk_id}),
+            (retrieved.document_id, {}),
+        )
+    ]
+    original_plot = Axes.plot
+    links = []
+
+    def record_plot(axes, *args, **kwargs):
+        if kwargs.get("linestyle") == "--":
+            links.append(args[:2])
+        return original_plot(axes, *args, **kwargs)
+
+    monkeypatch.setattr(Axes, "plot", record_plot)
+    monkeypatch.chdir(tmp_path)
+    png = EmbeddingVisualizationService().plot(
+        np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0], [0.0, 0.0]]),
+        vectors,
+        [retrieved],
+    )
+
+    assert links == [([0.0, 2.0], [0.0, 2.0])]
+    assert png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_projection_handles_empty_corpus_and_one_dimensional_vectors():
+    service = EmbeddingVisualizationService()
+    assert service.create_matrix([]).shape == (0, 2)
+    np.testing.assert_array_equal(
+        service.create_matrix_with_query([], [3.0]), [[0.0, 0.0]]
+    )
+    vector = DocumentVector(
+        document_id=uuid4(),
+        document_name="manuale.pdf",
+        page_number=1,
+        chunk_index=0,
+        vector=[1.0],
+    )
+    np.testing.assert_array_equal(
+        service.create_matrix_with_query([vector], [3.0]), [[-1.0, 0.0], [1.0, 0.0]]
+    )

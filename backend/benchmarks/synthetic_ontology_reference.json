@@ -1,6 +1,6 @@
 {
   "domain_name": "Synthetic bicycle workshop",
-  "domain_description": "Manually annotated structural reference for synthetic.json. Identifiers must be aligned before comparing independently named proposals.",
+  "domain_description": "Manually annotated structural reference for the Aurora and Velora bicycle sources in synthetic.json. The Thermal Protection Check is an Inspection. Identifiers must be aligned before comparing independently named proposals.",
   "classes": [
     {"id": "Bicycle", "label": "Bicycle"},
     {"id": "Component", "label": "Component"},

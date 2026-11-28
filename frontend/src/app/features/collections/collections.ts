@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -27,9 +28,22 @@ import { Collection, CollectionsService, OntologySchema } from '../../api';
 import { SnackbarService } from '../../shared/services/snackbar';
 import { getApiErrorMessage } from '../../core/services/api-error/api-error-message';
 import { Documents } from '../documents/documents';
-import { OntologyEditor, splitKeywords } from './ontology-editor';
-import { PendingChangesDialog } from './pending-changes-guard';
-import { KnowledgeMapDialog } from './knowledge-map-dialog';
+import { OntologyEditor } from './ontology/ontology-editor';
+import { splitKeywords } from './collection-keywords';
+import { PendingChangesDialog } from './ontology/pending-changes-guard';
+import { KnowledgeMapDialog } from './knowledge-map/knowledge-map-dialog';
+
+const COLLECTION_ACTION = 'collections-action';
+const NAME_LENGTH = Validators.maxLength(200);
+const REQUIRED_NAME = [Validators.required, NAME_LENGTH];
+const ACTIVE_JOB_STATUSES = new Set([
+  'pending',
+  'queued',
+  'running',
+  'generating',
+  'indexing',
+  'processing',
+]);
 
 @Component({
   selector: 'app-collections',
@@ -63,14 +77,13 @@ export class Collections {
   private readonly snackbar = inject(SnackbarService);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly locks = inject(RequestLockService);
-  readonly pending = this.locks.isPending('collections-action');
+  readonly pending = this.locks.isPending(COLLECTION_ACTION);
   private metadataCollectionId = '';
   readonly creating = signal(false);
-  readonly selectedVersion = signal<string>('');
   readonly actionError = signal('');
   readonly history = inject(ChatHistoryStore);
   readonly form = this.fb.group({
-    name: ['', [Validators.required, Validators.maxLength(200)]],
+    name: ['', REQUIRED_NAME],
     description: [''],
     keywords: [''],
   });
@@ -93,24 +106,26 @@ export class Collections {
   readonly collection = computed(() =>
     this.detail.hasValue() ? this.detail.value() : undefined,
   );
+  private readonly versions = computed(() =>
+    this.ontologies.hasValue() ? this.ontologies.value() : [],
+  );
+  private readonly selectedVersion = linkedSignal({
+    source: this.versions,
+    computation: (versions, previous): string =>
+      versions.find(({ id }) => id === previous?.value)?.id ??
+      versions[0]?.id ??
+      previous?.value ??
+      '',
+  });
   readonly ontology = computed(() => {
-    const versions = this.ontologies.hasValue() ? this.ontologies.value() : [];
-    return versions.find((v) => v.id === this.selectedVersion()) ?? versions[0];
+    const versions = this.versions();
+    return (
+      versions.find(({ id }) => id === this.selectedVersion()) ?? versions[0]
+    );
   });
 
   constructor() {
     effect(() => this.history.collectionId.set(this.collection_id()));
-    effect(() => {
-      const versions = this.ontologies.hasValue()
-        ? this.ontologies.value()
-        : [];
-      if (
-        versions.length &&
-        !versions.some((version) => version.id === this.selectedVersion())
-      ) {
-        this.selectedVersion.set(versions[0].id);
-      }
-    });
     effect(() => {
       const value = this.collection();
       if (
@@ -118,10 +133,7 @@ export class Collections {
         (this.metadataCollectionId !== value.id || !this.form.dirty)
       ) {
         this.metadataCollectionId = value.id;
-        this.form.controls.name.setValidators([
-          Validators.required,
-          Validators.maxLength(200),
-        ]);
+        this.form.controls.name.setValidators(REQUIRED_NAME);
         this.form.reset({
           name: value.name,
           description: value.description ?? '',
@@ -137,16 +149,7 @@ export class Collections {
           value.metadata_status,
           value.ontology_status,
           value.reindex_status,
-        ].some((status) =>
-          [
-            'pending',
-            'queued',
-            'running',
-            'generating',
-            'indexing',
-            'processing',
-          ].includes(status),
-        )
+        ].some((status) => ACTIVE_JOB_STATUSES.has(status))
       ) {
         this.detail.reload();
         this.ontologies.reload();
@@ -157,7 +160,7 @@ export class Collections {
 
   startCreate(): void {
     this.form.reset();
-    this.form.controls.name.setValidators(Validators.maxLength(200));
+    this.form.controls.name.setValidators(NAME_LENGTH);
     this.form.controls.name.updateValueAndValidity();
     this.creating.set(true);
     this.actionError.set('');
@@ -376,7 +379,7 @@ export class Collections {
     return schema ? this.saveOntology({ schema, approve: false }) : false;
   }
   private options() {
-    return { context: createRequestLockContext('collections-action') };
+    return { context: createRequestLockContext(COLLECTION_ACTION) };
   }
   private reload(): void {
     this.list.reload();

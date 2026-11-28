@@ -1,9 +1,8 @@
-from collections.abc import Callable
 from uuid import UUID
 
 from fastapi import UploadFile
 
-from ..errors import DocumentTooLargeError, InvalidDocumentError, NoIndexableTextError
+from ..errors import NoIndexableTextError
 from ..models.document import (
     Document,
     DocumentChunks,
@@ -11,11 +10,10 @@ from ..models.document import (
     DocumentSummaries,
     DocumentUploadResult,
 )
+from ..pdf_upload import MAX_DOCUMENT_BYTES, validate_pdf_content, validate_pdf_filename
 from ..repositories.document.repository import DocumentRepository
 from .chunking import ChunkingService
 from .pdf_extractor import PdfExtractorService
-
-MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 
 
 class DocumentService:
@@ -24,13 +22,11 @@ class DocumentService:
         pdf_extractor_service: PdfExtractorService,
         chunking_service: ChunkingService,
         document_repository: DocumentRepository,
-        schedule_graph_index: Callable[[UUID], None] | None = None,
         collection_id: UUID | None = None,
     ):
         self.pdf_extractor_service = pdf_extractor_service
         self.chunking_service = chunking_service
         self.document_repository = document_repository
-        self.schedule_graph_index = schedule_graph_index
         self.collection_id = collection_id
 
     def list(self) -> DocumentSummaries:
@@ -47,11 +43,6 @@ class DocumentService:
         document_added = self.document_repository.insert(document, pages, chunks)
         if document_added.uploaded_at is None:
             raise RuntimeError("Persisted document is missing its upload timestamp")
-        if (
-            self.schedule_graph_index is not None
-            and document_added.collection_id is not None
-        ):
-            self.schedule_graph_index(document_added.id)
         return DocumentUploadResult(
             status="processed",
             document_id=document_added.id,
@@ -66,16 +57,10 @@ class DocumentService:
         if document is None:
             return None
 
-        name = document.filename
-        if not name or not name.lower().endswith(".pdf"):
-            raise InvalidDocumentError("Only PDF documents are supported.")
-
+        name = validate_pdf_filename(document.filename)
         # Read at most one byte beyond the limit: never load an unbounded upload.
         content = await document.read(MAX_DOCUMENT_BYTES + 1)
-        if len(content) > MAX_DOCUMENT_BYTES:
-            raise DocumentTooLargeError("PDF exceeds the 20 MiB upload limit.")
-        if not content.startswith(b"%PDF-"):
-            raise InvalidDocumentError("Invalid PDF file signature.")
+        validate_pdf_content(content)
 
         return Document(
             name=name,

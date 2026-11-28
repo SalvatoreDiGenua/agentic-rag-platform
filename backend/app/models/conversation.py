@@ -92,12 +92,6 @@ class Conversation(BaseModel):
 type Conversations = list[Conversation]
 
 
-class ConversationMessageChunks(BaseModel):
-    message_id: UUID
-    chunk_id: UUID
-    score: float
-
-
 class ClaimEvidence(BaseModel):
     claim: str
     chunk_ids: list[UUID] = Field(default_factory=list)

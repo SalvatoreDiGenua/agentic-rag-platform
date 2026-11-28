@@ -20,17 +20,19 @@
       mat-flat-button
       type="button"
       class="!h-11 !rounded-xl !px-5 !shadow-none"
-      [disabled]="isUploading()"
+      [disabled]="ingestion.isUploading()"
       (click)="inputFile.click()"
     >
       <mat-icon fontIcon="upload_file" />
       {{ 'documents.upload' | transloco }}
     </button>
   </header>
-  @if (isUploading()) {
+  @if (ingestion.isUploading()) {
     <mat-progress-bar
-      [mode]="uploadProgress() === null ? 'indeterminate' : 'determinate'"
-      [value]="uploadProgress() ?? 0"
+      [mode]="
+        ingestion.uploadProgress() === null ? 'indeterminate' : 'determinate'
+      "
+      [value]="ingestion.uploadProgress() ?? 0"
       [attr.aria-label]="'documents.transferProgress' | transloco"
     />
     <div
@@ -38,71 +40,76 @@
       role="status"
       aria-live="polite"
     >
-      @if (uploadPhase() === 'accepting') {
+      @if (ingestion.uploadPhase() === 'accepting') {
         {{ 'documents.jobs.accepting' | transloco }}
-      } @else if (uploadProgress() === null) {
+      } @else if (ingestion.uploadProgress() === null) {
         {{ 'documents.sending' | transloco }}
       } @else {
-        {{ 'documents.sending' | transloco }} {{ uploadProgress() }}%
+        {{ 'documents.sending' | transloco }} {{ ingestion.uploadProgress() }}%
       }
     </div>
   }
-  @if (canRetrySubmission()) {
+  @if (ingestion.canRetrySubmission()) {
     <div class="px-5 py-3 text-sm border-b border-border" role="alert">
       <p>{{ 'documents.jobs.uncertain' | transloco }}</p>
-      <p class="mt-1 text-error">{{ submissionError() }}</p>
+      <p class="mt-1 text-error">{{ ingestion.submissionError() }}</p>
       <button
         mat-stroked-button
         type="button"
-        [disabled]="isUploading()"
-        (click)="retrySubmission()"
+        [disabled]="ingestion.isUploading()"
+        (click)="ingestion.retrySubmission()"
       >
         {{ 'documents.jobs.retryTransfer' | transloco }}
       </button>
     </div>
   }
-  @if (uploadFailures().length) {
+  @if (ingestion.uploadFailures().length) {
     <div
       class="px-5 py-3 text-sm border-b border-border text-error"
       role="status"
     >
       <p class="font-semibold">{{ 'documents.failedFiles' | transloco }}</p>
       <ul class="mt-1 list-inside list-disc wrap-anywhere">
-        @for (failure of uploadFailures(); track $index) {
+        @for (failure of ingestion.uploadFailures(); track $index) {
           <li>{{ failure.filename }} — {{ failure.error }}</li>
         }
       </ul>
     </div>
   }
   <div class="min-h-0 p-4 sm:p-7 flex flex-1 flex-col">
-    @if (jobs().length || jobsError()) {
+    @if (ingestion.jobs().length || ingestion.jobsError()) {
       <section
         class="mb-5 shrink-0"
         [attr.aria-label]="'documents.jobs.title' | transloco"
       >
-        <details [open]="jobsNeedAttention()">
+        <details [open]="ingestion.jobsNeedAttention()">
           <summary
             class="min-h-11 py-2 text-base font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
           >
             {{ 'documents.jobs.title' | transloco }}
-            ({{ jobs().length }})
+            ({{ ingestion.jobs().length }})
           </summary>
           <div class="max-h-80 overflow-y-auto">
             <p class="mt-1 text-sm text-muted">
               {{ 'documents.jobs.hint' | transloco }}
             </p>
-            @if (jobsError()) {
+            @if (ingestion.jobsError()) {
               <div class="mt-2 text-sm" role="alert">
                 <p>
-                  {{ 'documents.jobs.loadError' | transloco }} {{ jobsError() }}
+                  {{ 'documents.jobs.loadError' | transloco }}
+                  {{ ingestion.jobsError() }}
                 </p>
-                <button mat-button type="button" (click)="refreshJobs()">
+                <button
+                  mat-button
+                  type="button"
+                  (click)="ingestion.refreshJobs()"
+                >
                   {{ 'documents.jobs.refresh' | transloco }}
                 </button>
               </div>
             }
             <ul class="divide-y divide-border">
-              @for (job of jobs(); track job.id) {
+              @for (job of ingestion.jobs(); track job.id) {
                 <li
                   class="gap-2 py-3 flex flex-col"
                   [attr.data-job-id]="job.id"
@@ -128,11 +135,11 @@
                     </p>
                     <mat-progress-bar
                       [mode]="
-                        jobProgress(job) === null
+                        ingestion.jobProgress(job) === null
                           ? 'indeterminate'
                           : 'determinate'
                       "
-                      [value]="jobProgress(job) ?? 0"
+                      [value]="ingestion.jobProgress(job) ?? 0"
                       [attr.aria-label]="
                         ('documents.jobs.stage.' + job.stage | transloco) +
                         ': ' +
@@ -150,9 +157,9 @@
                       {{ 'documents.jobs.reupload' | transloco }}
                     </p>
                   }
-                  @if (jobActionErrors()[job.id]) {
+                  @if (ingestion.jobActionErrors()[job.id]) {
                     <p class="text-sm text-error" role="alert">
-                      {{ jobActionErrors()[job.id] }}
+                      {{ ingestion.jobActionErrors()[job.id] }}
                     </p>
                   }
                   @if (job.retryable || job.cancellable) {
@@ -161,8 +168,8 @@
                         <button
                           mat-stroked-button
                           type="button"
-                          [disabled]="jobPending(job.id)"
-                          (click)="recoverJob(job, 'retry')"
+                          [disabled]="ingestion.jobPending(job.id)"
+                          (click)="ingestion.recoverJob(job, 'retry')"
                           [attr.aria-label]="
                             'documents.jobs.retryNamed'
                               | transloco: { name: job.filename }
@@ -175,8 +182,8 @@
                         <button
                           mat-button
                           type="button"
-                          [disabled]="jobPending(job.id)"
-                          (click)="recoverJob(job, 'cancel')"
+                          [disabled]="ingestion.jobPending(job.id)"
+                          (click)="ingestion.recoverJob(job, 'cancel')"
                           [attr.aria-label]="
                             'documents.jobs.cancelNamed'
                               | transloco: { name: job.filename }
@@ -344,7 +351,7 @@
           mat-stroked-button
           type="button"
           class="!mt-5 !rounded-xl"
-          [disabled]="isUploading()"
+          [disabled]="ingestion.isUploading()"
           (click)="inputFile.click()"
         >
           {{ 'documents.firstUpload' | transloco }}

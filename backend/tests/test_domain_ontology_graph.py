@@ -384,7 +384,7 @@ def test_reindex_collection_only_chooses_incompatible_snapshots_in_its_scope(
     session.__enter__.return_value = session
     session.get.return_value = SimpleNamespace(active_ontology_id=ontology_id)
     session.execute.return_value.all.return_value = [
-        (document_id, None, None, None, None, None, None)
+        (document_id, None, None, None, None, None, None, None)
     ]
     monkeypatch.setattr(indexing, "Session", Mock(return_value=session))
     index = Mock()

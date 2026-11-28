@@ -40,7 +40,8 @@ come funzionano le tre modalità, come indicizzare i PDF e come usare le API.
 Installa Docker con Compose v2 e avvia un gateway LLM compatibile con OpenAI
 che supporti le chiamate a strumenti. L’esempio usa OmniRoute sulla porta
 `20128` della macchina host. Avvia il gateway fuori dallo stack Compose.
-Al primo utilizzo FastEmbed può scaricare i modelli di embedding.
+OmniRoute serve anche gli embedding di Jina Text Small. Per un archivio già
+popolato, segui la procedura di [aggiornamento degli embedding](backend/README.md#aggiornare-gli-embedding-dei-documenti-esistenti).
 
 Esegui i comandi dalla root del repository. Su PowerShell copia il file di
 esempio se `backend/.env` non esiste già. Su Linux e macOS usa
@@ -186,12 +187,12 @@ PostgreSQL applica le credenziali iniziali quando crea il database nel volume.
 
 ## Formattazione prima del commit
 
-Dalla root del progetto, dopo aver creato il virtualenv del backend, installa
-gli strumenti di sviluppo e attiva l’hook Git. Comandi per Windows.
+Dalla root del progetto, installa gli strumenti di sviluppo e attiva l’hook
+Git. I comandi usano `uv` 0.9.26 e PowerShell.
 
 ```powershell
 npm --prefix frontend ci
-./backend/.venv/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
+uv sync --project backend --locked --python 3.13 --group dev
 ./backend/.venv/Scripts/python.exe -m pre_commit install --install-hooks
 ```
 

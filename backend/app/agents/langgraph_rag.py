@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from functools import lru_cache, partial
 from operator import add
-from time import monotonic
+from time import monotonic, perf_counter
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -16,11 +16,11 @@ from loguru import logger
 from openai import OpenAIError
 from pydantic import BaseModel, Field
 
-from ..dependencies.open_ai_model import get_open_ai_model
 from ..models.conversation import AgentToolStep
 from ..models.document import DocumentRetrievedChunks
 from ..models.types import NonEmptyString
 from ..services.chunk_utils import looks_truncated
+from ..services.open_ai_model import get_open_ai_model
 from ..services.validation import format_numbered_passages
 from .context import KnowledgeBaseContext
 from .middleware.answer_language import last_user_text
@@ -34,6 +34,11 @@ from .tools.read_page import read_document_page
 from .tools.search_knowledge_base import SearchKnowledgeBaseSearchMode, retrieve_chunks
 
 _ROUTING_TIMEOUT_SECONDS = 20
+_INTENT_ONLY_INSTRUCTIONS = (
+    "\n\nPer questo turno restituisci soltanto l'intento. Lascia standalone_question "
+    "a null. Se la domanda indica un argomento documentale già discusso, "
+    "scegli search e lascia la risoluzione dei riferimenti al planner."
+)
 _ROUTING_PROMPT = """Instrada l'ultima richiesta dell'utente in una chat con una knowledge base di PDF.
 Usa la cronologia per risolvere i riferimenti. Per una richiesta di riprovare o
 riformulare, recupera la richiesta sostanziale a cui l'utente si riferisce,
@@ -137,20 +142,28 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
         if not runtime.context.original_question:
             runtime.context.original_question = question
         update = {"question": question, "query": question}
+        context = runtime.context
+        intent_only = context.single_query_plan and context.query_understanding_enabled
+        prompt = _ROUTING_PROMPT + (_INTENT_ONLY_INSTRUCTIONS if intent_only else "")
+        started = perf_counter()
+        context.routing_calls += 1
         try:
             route = router.invoke(
-                [SystemMessage(content=_ROUTING_PROMPT), *messages],
+                [SystemMessage(content=prompt), *messages],
                 config,
                 timeout=_ROUTING_TIMEOUT_SECONDS,
             )
         except (OpenAIError, TimeoutError, ValueError, KeyError) as exc:
             logger.warning("LangGraph routing failed ({})", type(exc).__name__)
             route = None
+        finally:
+            context.routing_duration_ms += (perf_counter() - started) * 1000
 
         if route is None:
             return Command(update=update, goto="search_knowledge_base")
-        update["query"] = route.standalone_question or question
-        runtime.context.routed_standalone_question = route.standalone_question
+        if not intent_only:
+            update["query"] = route.standalone_question or question
+            context.routed_standalone_question = route.standalone_question
         if route.intent in ("catalog", "overview"):
             return Command(
                 update={
@@ -161,6 +174,12 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
                 goto="list_documents",
             )
         if route.intent == "direct" and route.direct_reason is not None:
+            if (
+                intent_only
+                and route.direct_reason == "clarification"
+                and len(messages) > 1
+            ):
+                return Command(update=update, goto="search_knowledge_base")
             return Command(update=update, goto="answer_directly")
         return Command(update=update, goto="search_knowledge_base")
 
@@ -292,7 +311,9 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
                 f"\nAffermazioni contestate:\n{unsupported}"
                 "\nRiscrivi la bozza eliminando le affermazioni prive di supporto."
             )
-        request += "\n\nPassaggi:\n" + format_numbered_passages(state["evidence"])
+        evidence = state["evidence"]
+        request += context.supplemental_context(evidence)
+        request += "\n\nPassaggi:\n" + format_numbered_passages(evidence)
         reply = model.invoke(
             [SystemMessage(content=_DRAFT_PROMPT), HumanMessage(content=request)],
             config,

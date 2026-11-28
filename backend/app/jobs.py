@@ -16,14 +16,22 @@ from procrastinate.exceptions import AlreadyEnqueued
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.orm import Session, load_only
 
+from .config import get_settings
 from .database import (
     initialize_db,  # noqa: F401 - register all ORM relationships in CLI workers
 )
 from .database.collection import CollectionJobModel
+from .database.connection import get_engine
 from .database.ingestion import DocumentIngestionJob
 
 SCHEMA = "rag_jobs"
-TABLES = {"rag.ingest": DocumentIngestionJob, "rag.collection": CollectionJobModel}
+INGEST_TASK = "rag.ingest"
+COLLECTION_TASK = "rag.collection"
+TABLES = {
+    INGEST_TASK: DocumentIngestionJob,
+    COLLECTION_TASK: CollectionJobModel,
+}
+DISPATCH_LOCK = text("SELECT pg_try_advisory_xact_lock(719231249)")
 
 
 def _namespace(connection, schema):
@@ -54,14 +62,12 @@ def execution_token(job):
 def dispatch(engine, *, schema=SCHEMA, max_running=None):
     """Publish committed outbox rows only; duplicate scans never lose a revision."""
     if max_running is None:
-        from .dependencies.config import get_settings
-
         max_running = get_settings().ingestion_max_running
     producer = procrastinate.App(connector=procrastinate.SyncPsycopgConnector())
     count = 0
     now = datetime.now(UTC)
     with Session(engine) as session, session.begin():
-        if not session.scalar(text("SELECT pg_try_advisory_xact_lock(719231249)")):
+        if not session.scalar(DISPATCH_LOCK):
             return 0
         _namespace(session.connection(), schema)
         for task, model in TABLES.items():
@@ -94,7 +100,7 @@ def dispatch(engine, *, schema=SCHEMA, max_running=None):
                 identity = f"{task}:{row.id}:{row.revision}"
                 lock = (
                     f"ingestion-slot:{row.id.int % max_running}"
-                    if task == "rag.ingest"
+                    if task == INGEST_TASK
                     else f"collection:{row.collection_id}"
                 )
                 try:
@@ -115,7 +121,7 @@ def dispatch(engine, *, schema=SCHEMA, max_running=None):
 async def recover(app, engine):
     """Revoke the old publisher BEFORE resetting library delivery, idempotently."""
     with engine.begin() as coordinator:
-        if not coordinator.scalar(text("SELECT pg_try_advisory_xact_lock(719231249)")):
+        if not coordinator.scalar(DISPATCH_LOCK):
             return
         await _recover(app, engine)
 
@@ -128,21 +134,20 @@ async def _recover(app, engine):
                 job, status=procrastinate.jobs.Status.FAILED, delete_job=False
             )
             continue
-        if model is not None:
-            with Session(engine) as session, session.begin():
-                session.execute(
-                    update(model)
-                    .where(
-                        model.id == UUID(job.task_kwargs["job_id"]),
-                        model.revision == UUID(job.task_kwargs["revision"]),
-                        model.lease_token == execution_token(job),
-                        model.status == "processing",
-                    )
-                    .values(
-                        lease_token=None,
-                        lease_until=datetime.now(UTC) - timedelta(seconds=1),
-                    )
+        with Session(engine) as session, session.begin():
+            session.execute(
+                update(model)
+                .where(
+                    model.id == UUID(job.task_kwargs["job_id"]),
+                    model.revision == UUID(job.task_kwargs["revision"]),
+                    model.lease_token == execution_token(job),
+                    model.status == "processing",
                 )
+                .values(
+                    lease_token=None,
+                    lease_until=datetime.now(UTC) - timedelta(seconds=1),
+                )
+            )
         await app.job_manager.retry_job(job)
 
 
@@ -169,37 +174,35 @@ def build_worker(
         )
     )
 
-    def execute(context, job_id, revision, ingest):
-        stop = AbortSignal(context)
-        factory = ingestion_factory if ingest else collection_factory
-        runner = (
-            factory(stop)
-            if factory
-            else IngestionJobRunner(engine)
-            if ingest
-            else CollectionJobRunner(engine, stop_event=stop)
-        )
+    def execute(context, job_id, revision, run_once, *args):
         options = {
             "job_id": UUID(job_id),
             "revision": UUID(revision),
             "execution_token": execution_token(context.job),
         }
         try:
-            if ingest:
-                runner.run_once(stop, **options)
-            else:
-                runner.run_once(**options)
+            run_once(*args, **options)
         except Exception:  # noqa: BLE001 - sanitize task errors before library logging
             # Library logs must not receive provider bodies or SQL parameters.
             raise RuntimeError("Background execution unavailable.") from None
 
-    @app.task(name="rag.ingest", pass_context=True, retry=2)
+    @app.task(name=INGEST_TASK, pass_context=True, retry=2)
     def ingest(context, *, job_id, revision):
-        execute(context, job_id, revision, True)
+        stop = AbortSignal(context)
+        runner = (
+            ingestion_factory(stop) if ingestion_factory else IngestionJobRunner(engine)
+        )
+        execute(context, job_id, revision, runner.run_once, stop)
 
-    @app.task(name="rag.collection", pass_context=True, retry=2)
+    @app.task(name=COLLECTION_TASK, pass_context=True, retry=2)
     def collection(context, *, job_id, revision):
-        execute(context, job_id, revision, False)
+        stop = AbortSignal(context)
+        runner = (
+            collection_factory(stop)
+            if collection_factory
+            else CollectionJobRunner(engine, stop_event=stop)
+        )
+        execute(context, job_id, revision, runner.run_once)
 
     @app.periodic(cron="* * * * * */2")
     @app.task(
@@ -275,8 +278,6 @@ async def run_workers(app):
 
 
 def main():
-    from .dependencies.database import get_engine
-
     engine = get_engine()
     install(engine)
     dispatch(engine)

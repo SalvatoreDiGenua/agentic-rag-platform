@@ -1,9 +1,8 @@
 # Backend Agentic RAG
 
 API FastAPI su Python 3.13, servita da Uvicorn. SQLAlchemy e psycopg gestiscono
-PostgreSQL 18 con pgvector. FastEmbed calcola gli embedding in locale e può
-riordinare i risultati con un reranker. Generazione e verifica delle risposte
-passano per il gateway LLM compatibile con OpenAI configurato nell’ambiente.
+PostgreSQL 18 con pgvector. Il gateway OmniRoute serve gli embedding di Jina
+Text Small, il reranking e i modelli per la generazione e verifica delle risposte.
 
 ## Avvio locale
 
@@ -14,23 +13,33 @@ Per eseguire solo FastAPI sulla macchina host, avvia PostgreSQL dalla root.
 docker compose up -d --wait db
 ```
 
-Da `backend/`, crea l’ambiente Python. L’esempio usa PowerShell.
+Da `backend/`, installa `uv` 0.9.26 e sincronizza l’ambiente Python 3.13.
+`pyproject.toml` dichiara le dipendenze e `uv.lock` fissa le versioni usate
+in sviluppo, in CI e nell’immagine Docker. Per il solo runtime, usa `--no-dev`
+al posto di `--group dev`.
+
+```sh
+uv sync --locked --python 3.13 --group dev
+```
+
+In PowerShell attiva l’ambiente e prepara la configurazione.
 
 ```powershell
-py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Su Linux e macOS, usa `python3.13 -m venv .venv` e `source .venv/bin/activate`.
-Il file dei requisiti è UTF-16 e include pacchetti Windows. Installa gli altri
-con lo stesso filtro usato in Docker e CI.
+Su Linux e macOS esegui `source .venv/bin/activate` e
+`cp -n .env.example .env`.
+
+Per gli ambienti che usano `pip`, crea un ambiente con `py -3.13 -m venv .venv`
+su Windows o `python3.13 -m venv .venv` su Linux e macOS. Attivalo con i comandi
+sopra. Su Windows installa con `python -m pip install -r requirements.txt`.
+Su Linux e macOS filtra i due pacchetti Windows dal manifest UTF-16.
 
 ```sh
 python -c 'from pathlib import Path; lines = Path("requirements.txt").read_text(encoding="utf-16").splitlines(); Path(".venv/requirements-linux.txt").write_text(chr(10).join(line for line in lines if not line.startswith(("pywin32==", "win32_setctime=="))) + chr(10))'
 python -m pip install -r .venv/requirements-linux.txt
-cp -n .env.example .env
 ```
 
 Configura il gateway in `.env`, quindi esegui da `backend/`.
@@ -43,12 +52,15 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 Swagger è su [localhost:8000/docs](http://localhost:8000/docs) e lo schema
 OpenAPI su [localhost:8000/openapi.json](http://localhost:8000/openapi.json).
+Il worker si avvia con `python -m app.jobs`. RDFLib carica lo store `Oxigraph`
+tramite il plugin `oxrdflib`, installato con le dipendenze runtime.
 
 | Configurazione                                                                                     | Uso                                                                                                                                                                                                              |
 | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OMNIROUTE_URL`, `OPEN_AI_URL`, `OMNIROUTE_API_KEY`, `OMNIROUTE_MODEL`                             | Endpoint di completamento, URL base, credenziale e modello del gateway. In Compose gli URL sono impostati da `DOCKER_OMNIROUTE_URL` e `DOCKER_OPEN_AI_URL` della root, con default `host.docker.internal:20128`. |
 | `POSTGRES_*`                                                                                       | Connessione al DB. In locale la porta pubblicata predefinita è `5433`. In Compose il backend usa `db:5432` e le credenziali definite nello stack.                                                                |
-| `EMBEDDING_MODEL`, `RERANKER_MODEL`                                                                | Modello di embedding multilingue MPNet e reranker Jina multilingue per impostazione predefinita. Il modello di embedding deve produrre vettori a 768 dimensioni.                                                 |
+| `EMBEDDING_MODEL`, `RERANKER_MODEL`                                                                | Default `jina-ai/jina-embeddings-v5-text-small` e `jina-ai/jina-reranker-v2-base-multilingual`. Imposta `RERANKER_MODEL=` per disabilitare il riordino. |
+| `CHUNKING_TOKENIZER_PATH`, `INGESTION_EMBEDDING_BATCH_SIZE`                                          | Percorso facoltativo di un `tokenizer.json` locale e dimensione del batch del worker, predefinita a `64`. |
 | `GROUNDING_MODEL`, `GROUNDING_TIMEOUT_SECONDS`                                                     | Modello facoltativo per la verifica, con fallback a `OMNIROUTE_MODEL`, e budget temporale facoltativo condiviso dai controlli di grounding.                                                                      |
 | `AGENT_HISTORY_WINDOW`                                                                             | Numero massimo di messaggi recenti forniti all’agente, con default `12`.                                                                                                                                         |
 | `AUTH_USERNAME`, `AUTH_PASSWORD_HASH`, `AUTH_SESSION_SECRET`, `AUTH_COOKIE_SECURE`, `CORS_ORIGINS` | Credenziali, firma e trasporto del cookie, origini autorizzate. La procedura per generare le credenziali è nel [README generale](../README.md#2-configura-laccesso).                                             |
@@ -132,16 +144,20 @@ spazio dei documenti indipendenti. Gli endpoint di gestione sono sotto
    devono contenere testo estraibile. I file scansionati richiedono OCR a monte.
 2. La preparazione del testo ricongiunge le probabili continuazioni tra pagine
    adiacenti. `HierarchicalNodeParser` di LlamaIndex usa `SentenceSplitter`
-   per generare nodi padre da 480 token e foglie con un obiettivo di 192 token,
-   ridotto se la finestra del modello di embedding è più piccola.
-3. FastEmbed calcola gli embedding delle sole foglie in batch. Padre e foglie
-   risiedono in `document_chunks`. `parent_id` è una chiave esterna sulla
-   stessa tabella e `source_spans` conserva in JSONB gli estratti e gli offset
-   nelle pagine originali.
-4. pgvector seleziona le foglie per similarità coseno tramite indice HNSW.
-   Quando il reranking è richiesto e disponibile, il cross-encoder riordina
-   i candidati. Nel flusso LangGraph, due foglie distinte dello stesso padre
-   possono essere sostituite dal padre prima della valutazione di pertinenza.
+   per generare nodi padre da 480 token e foglie con un obiettivo di 192 token.
+   Al primo utilizzo il backend carica il tokenizer multilingue da Hugging
+   Face e lo mette in cache. Se il backend non può raggiungere Hugging Face,
+   indica una copia locale del `tokenizer.json` con `CHUNKING_TOKENIZER_PATH`.
+3. Il backend invia in batch le foglie a `${OPEN_AI_URL}/embeddings`, con
+   `task=retrieval.passage` e `dimensions=768`. Padre e foglie risiedono in
+   `document_chunks`. `parent_id` collega ogni foglia al padre e `source_spans`
+   conserva in JSONB gli estratti e gli offset nelle pagine originali.
+4. Il backend invia la domanda con `task=retrieval.query`. pgvector seleziona
+   per similarità coseno le foglie dei documenti indicizzati con il modello
+   configurato. Quando richiesto, `${OPEN_AI_URL}/rerank` riordina i candidati.
+   Se il reranker è indisponibile, rimane valido l’ordine della ricerca.
+   Nel flusso LangGraph, più foglie dello stesso padre possono essere
+   sostituite dal padre prima della valutazione di pertinenza.
 
 [Estrazione PDF](app/services/pdf_extractor.py) ·
 [Chunking](app/services/chunking.py) ·
@@ -199,9 +215,24 @@ mostrano disponibilità e stato. `POST /knowledge-graph/documents/{id}/reindex`
 avvia una nuova indicizzazione. `GRAPH_RETRIEVAL_HOPS` imposta uno o due
 passaggi, con default due. `GRAPH_RETRIEVAL_MAX_BYTES` limita la dimensione
 complessiva degli snapshot caricati in memoria, con default 4 MiB.
-`GRAPH_INDEX_REASONING_EFFORT` regola il ragionamento per la sola estrazione
-del grafo, con default `low`. `GRAPH_INDEX_MAX_CONCURRENCY` limita le chiamate
-parallele al gateway per documento, con default 3.
+
+Imposta `GRAPH_INDEX_MODEL` in `backend/.env` con l’alias esatto di OmniRoute.
+Il modello deve supportare le risposte strutturate tramite chiamata a funzione.
+Se il valore è vuoto, l’estrazione usa `OMNIROUTE_MODEL`. La proposta
+dell’ontologia usa `ONTOLOGY_MODEL`. In Compose, applica una modifica al file
+ricreando backend e worker con `docker compose up -d backend worker`. Al primo
+aggiornamento del codice, aggiungi `--build` per applicare anche la migrazione.
+
+Il nuovo alias si applica ai prossimi job. Alla ripresa di un’indicizzazione,
+il worker ricrea i checkpoint associati a un alias diverso o privo di
+provenienza. Gli snapshot già pronti restano consultabili. Per rigenerarne
+uno, usa l’endpoint di reindicizzazione con `force=true`. Per confrontare
+modelli specifici usa alias diretti del provider. Gli alias dinamici `auto/*`
+delegano la scelta di ogni richiesta a OmniRoute.
+
+`GRAPH_INDEX_REASONING_EFFORT` regola il ragionamento dell’estrattore con
+default `low`. `GRAPH_INDEX_MAX_CONCURRENCY` limita le chiamate parallele al
+gateway per documento, con default 5.
 
 ### Prova via API
 
@@ -224,6 +255,44 @@ di evidenze a grafo. Per esempio, `not_indexed` indica che il grafo non è
 ancora indicizzato. [Architettura e benchmark GraphRAG](../docs/GRAPH_RAG_ARCHITECTURE.md)
 
 ## Agenti e citazioni
+
+### Varianti da valutare
+
+Usa un database e un backend di test dedicati. Esegui `python -m app.database.migrations`
+per applicare la revisione `20261121_document_fts`, che indicizza i chunk già presenti
+senza rigenerare gli embedding. Prova e misura la creazione dell'indice su una copia prima
+di pianificare l'upgrade di un database in uso.
+
+| Impostazione | Percorso di prova |
+|---|---|
+| `RETRIEVAL_LEXICAL=true` | Aggiunge la graduatoria full-text alle ricerche conversazionali in modalità `hybrid`. |
+| `RETRIEVAL_RERANK_AFTER_FUSION=true` | Applica il cross-encoder al pool fuso nel percorso conversazionale `hybrid`. |
+| `GRAPH_VERIFY_PATHS=true` | Valida le fonti RDF per premessa e inoltra al grader soltanto cammini completi rispetto ai passaggi disponibili. |
+| `ONTOLOGY_DIVERSIFY_SAMPLES=true` | Seleziona un campione più vario per le nuove proposte di ontologia e richiede una citazione verificabile per ogni voce. |
+| `SINGLE_QUERY_PLAN=true` | Con `QUERY_UNDERSTANDING_ENABLED=true`, usa la domanda originale come base del planner e subordina la seconda ricerca all'esito della prima. |
+
+Le varianti partono disattivate. Il benchmark confronta le opzioni sperimentali con le
+impostazioni correnti prima di un'eventuale attivazione predefinita. Il campionamento
+si applica alle nuove proposte. La strategia registrata su ciascuna proposta determina
+quale regola di validazione usare durante modifica e approvazione.
+
+Per un confronto in-process, prepara una collezione di test con i documenti del
+dataset e applica le migrazioni. Esegui il benchmark da `backend/`.
+
+```text
+python -m benchmarks.retrieval_variants --dataset benchmarks/synthetic_qualification.json --collection-id <UUID> --output retrieval-qualification.json
+```
+
+Il report confronta le quattro configurazioni con la profondità nativa e a pari
+profondità. Tiene separati provenienza lessicale, stato del grafo e cammini RDF
+verificati. Per le conversazioni, `python -m benchmarks.graph_rag --help` mostra
+come incrociare `--answer-runtime` e `--answer-transport`. Usa un'istanza dedicata
+per quel driver, perché modifica e ripristina le impostazioni globali. I casi
+con risposte e generazione richiedono un profilo modello per la valutazione.
+
+[Piano e soglie di valutazione](../docs/superpowers/plans/2026-11-21-backend-rag.md)
+
+### Comprensione della domanda
 
 La comprensione semantica delle domande è opt-in: `QUERY_UNDERSTANDING_ENABLED`
 ha default `false`. Per provarla abilita `QUERY_UNDERSTANDING_ENABLED=true`
@@ -287,7 +356,7 @@ prima di inoltrare la richiesta.
 
 `python -m app.database.migrations` applica le revisioni Alembic prima di
 Uvicorn, anche in Docker. Il database vuoto riceve pgvector, tabelle, indici
-e la revisione `20261113_baseline`; gli avvii successivi sono idempotenti.
+e tutte le revisioni a partire da `20261113_baseline`. Gli avvii successivi sono idempotenti.
 Il valore iniziale della modalità di ricerca è `vector`.
 
 Per un database esistente non ancora versionato, prima del primo avvio della
@@ -305,15 +374,39 @@ CHECK normalizzate da PostgreSQL in tabelle temporanee. Una differenza blocca
 lo stamp, senza adattare o cancellare dati. Il downgrade della baseline è
 disabilitato perché eliminerebbe documenti. Il vecchio `create_tables()` resta
 un'utilità di compatibilità; non è il comando di avvio del container.
-Questo aggiornamento non esegue l'adozione sul database applicativo in uso.
 I comandi e il modello
 dei dati sono descritti nella [documentazione GraphRAG](../docs/GRAPH_RAG_ARCHITECTURE.md).
 
-Da `backend/` con l’ambiente Python attivo.
+### Aggiornare gli embedding dei documenti esistenti
+
+La migrazione `20261121_embedding_model` aggiunge il modello associato a
+ogni documento. I vettori prodotti prima della migrazione restano archiviati
+e vengono esclusi dalla ricerca vettoriale fino all’aggiornamento. I documenti
+restano disponibili per la ricerca lessicale e per GraphRAG.
+
+Dopo aver applicato le migrazioni, esegui da `backend/` il comando per la
+raccolta da aggiornare, oppure seleziona i documenti senza raccolta.
+
+```sh
+python -m app.database.reembed --collection-id <UUID>
+python -m app.database.reembed --unassigned
+```
+
+Con Compose esegui dalla radice `docker compose run --rm --no-deps backend
+python -m app.database.reembed` seguito da `--collection-id <UUID>` oppure
+`--unassigned`. Il comando invia al gateway i testi dei passaggi già indicizzati
+e aggiorna i vettori un documento alla volta. PDF, chunk, riferimenti e grafo
+restano disponibili. In caso di interruzione, rilancia lo stesso comando per
+riprendere dai documenti ancora da aggiornare.
+
+### Test
+
+Da `backend/` con l’ambiente Python attivo. Usa il gruppo `dev` con `uv`.
+Se hai preparato l’ambiente con `pip`, esegui prima
+`python -m pip install -r requirements-dev.txt`.
 
 ```sh
 python -m pytest -q tests --ignore=tests/integration
-python -m pip install -r requirements-dev.txt
 python -m ruff format --check app tests
 ```
 

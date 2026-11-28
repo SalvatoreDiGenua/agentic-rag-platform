@@ -1,0 +1,1164 @@
+{
+  "corpus": "synthetic",
+  "documents": {
+    "qualification-ferry-registry.pdf": [
+      "Il codice MRL-4.2 identifica il punto di ritrovo alla banchina Miralba.",
+      "Il traghetto Lantana usa la rampa Iride per l'imbarco.",
+      "Nel registro di banchina, passerella di accesso e rampa pedonale indicano lo stesso passaggio."
+    ],
+    "qualification-ferry-guide.pdf": [
+      "La rampa Iride si aggancia al pontile Cedro.",
+      "Il traghetto Lantana ha a bordo un pannello degli avvisi chiamato Quadro Gabbiano.",
+      "Sul Quadro Gabbiano, una freccia azzurra indica il prossimo imbarco."
+    ],
+    "qualification-archive-registry.pdf": [
+      "The archive label ARC-27.B is assigned to the cabinet holding the tide diaries.",
+      "The Sable Papers are housed in the Wren Annex.",
+      "In the inventory, a pressure strip is also called a binding guard."
+    ],
+    "qualification-archive-guide.pdf": [
+      "The Wren Annex is reached through the Juniper Stair.",
+      "Weather charts awaiting cataloguing are laid out on the Alden table.",
+      "Staff clear the Alden table before the last visitor session on Thursdays."
+    ],
+    "qualification-theatre-registry.pdf": [
+      "La sigla RDP indica il Registro delle Prove in cui annotare le modifiche della scena.",
+      "Lo spettacolo Lanterna di Carta utilizza il fondale Onda.",
+      "Nel catalogo scenico il nome graticcia è usato anche per la griglia di sospensione."
+    ],
+    "qualification-theatre-guide.pdf": [
+      "Il fondale Onda è appeso alla barra Salvia.",
+      "Per le prove della Lanterna di Carta, l'entrata degli artisti è segnalata dalla Lampada Ambra.",
+      "Quando la Lampada Ambra pulsa lentamente, gli artisti devono attendere dietro la quinta."
+    ],
+    "qualification-greenhouse-registry.pdf": [
+      "Station identifier OGS-18 points to the gutter that feeds the Orchid House rain barrel.",
+      "The fern bench uses the Alder irrigation line.",
+      "The gardeners call a porous hose a seep line in their watering log."
+    ],
+    "qualification-greenhouse-guide.pdf": [
+      "The Alder irrigation line draws water from the Rowan Barrel.",
+      "Staff check the condition of new seedlings with a Fernwatch moisture card.",
+      "A violet square on the Fernwatch card means the tray needs more water."
+    ],
+    "qualification-ceramics-registry.pdf": [
+      "La scheda SM-7.4 identifica lo smalto opaco per la serie Conca Lilla.",
+      "La serie Conca Lilla viene essiccata sul telaio Ontano.",
+      "La guida di bottega chiama barbottina anche l'impasto argilloso liquido."
+    ],
+    "qualification-ceramics-guide.pdf": [
+      "Il telaio Ontano si conserva nell'armadio Ginestra.",
+      "La finitura dei bordi viene controllata con una sagoma chiamata Profilo Ramo.",
+      "La sagoma Profilo Ramo va appoggiata al lato concavo del bordo."
+    ],
+    "qualification-museum-registry.pdf": [
+      "In the exhibit log, ELC stands for Exhibit Lighting Card and records the display settings.",
+      "The Indigo Atlas is displayed in the Beech Case.",
+      "The label guide uses object caption and display card for the same short exhibit label."
+    ],
+    "qualification-museum-guide.pdf": [
+      "The Beech Case is installed in Gallery Heron.",
+      "Visitors who need large print can pick up the Granite Reading Pack.",
+      "Return the Granite Reading Pack to the blue slot beside the exit map."
+    ],
+    "qualification-bicycles-registry.pdf": [
+      "Il codice BLC-62 indica il supporto per bici pieghevoli alla stazione Murena.",
+      "La pompa Ardea fa parte del kit di riparazione della stazione Murena.",
+      "Per l'assistenza, rastrelliera di sosta e portabici fisso indicano la stessa struttura."
+    ],
+    "qualification-bicycles-guide.pdf": [
+      "La pompa Ardea accetta il raccordo Vela.",
+      "Per gonfiare le ruote dei rimorchi, al banco prestiti è disponibile la pompa Perla.",
+      "L'indicatore della pompa Perla si legge dal lato con la tacca gialla."
+    ],
+    "qualification-observatory-registry.pdf": [
+      "Chart code SKM-5.3 marks the winter horizon sheet for the East Terrace.",
+      "The East Terrace uses the Lumen tripod for visitor demonstrations.",
+      "For visitors, the guide also calls an eyepiece an ocular."
+    ],
+    "qualification-observatory-guide.pdf": [
+      "The Lumen tripod is paired with the Beryl viewing scope.",
+      "The volunteer who closes the East Terrace carries the Night Register.",
+      "Before leaving, the volunteer records the last visitor count in the Night Register."
+    ],
+    "qualification-bakery-registry.pdf": [
+      "Nelle schede del forno, TPL significa Teglia per Pagnotte Lunghe.",
+      "Il pane Battigia viene preparato nello stampo Selce.",
+      "L'impasto madre rinfrescato è chiamato anche lievito madre attivo nel glossario del forno."
+    ],
+    "qualification-bakery-guide.pdf": [
+      "Lo stampo Selce è custodito nel cassetto Zagara.",
+      "Per segnare i pani destinati al banco, si usa il timbro Luna.",
+      "La mezza luna del timbro Luna va impressa sul lato corto della pagnotta."
+    ],
+    "qualification-trails-registry.pdf": [
+      "On the accessibility route card, LRR is the Lower River Route.",
+      "The Sandpiper Loop crosses Pebble Bridge.",
+      "The trail handbook calls a rest turnout a stopping bay."
+    ],
+    "qualification-trails-guide.pdf": [
+      "Pebble Bridge crosses Otter Channel.",
+      "For temporary detours on the Sandpiper Loop, follow the Cattail sign.",
+      "The triangular insert on the Cattail sign points toward the accessible shortcut."
+    ]
+  },
+  "questions": [
+    {
+      "id": "ferry-rare-term",
+      "category": "rare_term",
+      "family_id": "ferry-rare-term",
+      "split": "test",
+      "query": "A quale punto di ritrovo corrisponde MRL-4.2?",
+      "reference_answer": "Al punto di ritrovo della banchina Miralba.",
+      "required_phrases": [
+        "Miralba"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-ferry-registry.pdf",
+          "page": 1,
+          "quote": "Il codice MRL-4.2 identifica il punto di ritrovo alla banchina Miralba."
+        }
+      ]
+    },
+    {
+      "id": "ferry-synonym",
+      "category": "synonym",
+      "family_id": "ferry-synonym",
+      "split": "test",
+      "query": "Come viene chiamata anche la passerella di accesso?",
+      "reference_answer": "Rampa pedonale.",
+      "required_phrases": [
+        "rampa pedonale"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-ferry-registry.pdf",
+          "page": 3,
+          "quote": "Nel registro di banchina, passerella di accesso e rampa pedonale indicano lo stesso passaggio."
+        }
+      ]
+    },
+    {
+      "id": "ferry-multi-hop",
+      "category": "multi_hop",
+      "family_id": "ferry-multi-hop",
+      "split": "test",
+      "query": "A quale pontile si aggancia la rampa usata dal traghetto Lantana?",
+      "reference_answer": "Al pontile Cedro.",
+      "required_phrases": [
+        "Cedro"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-ferry-registry.pdf",
+          "page": 2,
+          "quote": "Il traghetto Lantana usa la rampa Iride per l'imbarco."
+        },
+        {
+          "document": "qualification-ferry-guide.pdf",
+          "page": 1,
+          "quote": "La rampa Iride si aggancia al pontile Cedro."
+        }
+      ],
+      "graph_path": [
+        "Lantana",
+        "uses",
+        "rampa Iride",
+        "connectsTo",
+        "pontile Cedro"
+      ]
+    },
+    {
+      "id": "ferry-insufficient-evidence",
+      "category": "insufficient_evidence",
+      "family_id": "ferry-insufficient-evidence",
+      "split": "test",
+      "query": "Quanti minuti impiega il traghetto Lantana nella traversata serale?",
+      "reference_answer": "I documenti disponibili non indicano la durata della traversata serale.",
+      "required_phrases": [],
+      "evidence": [],
+      "expected_abstention": true,
+      "source_documents": [
+        "qualification-ferry-registry.pdf",
+        "qualification-ferry-guide.pdf"
+      ]
+    },
+    {
+      "id": "ferry-follow-up",
+      "category": "follow_up",
+      "family_id": "ferry-follow-up",
+      "split": "test",
+      "query": "Quale simbolo usa per segnalare il prossimo imbarco?",
+      "reference_answer": "Una freccia azzurra.",
+      "required_phrases": [
+        "freccia azzurra"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-ferry-guide.pdf",
+          "page": 3,
+          "quote": "Sul Quadro Gabbiano, una freccia azzurra indica il prossimo imbarco."
+        }
+      ],
+      "prior_user_turns": [
+        "Come si chiama il pannello degli avvisi a bordo del traghetto Lantana?"
+      ],
+      "source_documents": [
+        "qualification-ferry-guide.pdf"
+      ]
+    },
+    {
+      "id": "archive-rare-term",
+      "category": "rare_term",
+      "family_id": "archive-rare-term",
+      "split": "test",
+      "query": "What does the label ARC-27.B identify?",
+      "reference_answer": "The cabinet holding the tide diaries.",
+      "required_phrases": [
+        "tide diaries"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-archive-registry.pdf",
+          "page": 1,
+          "quote": "The archive label ARC-27.B is assigned to the cabinet holding the tide diaries."
+        }
+      ]
+    },
+    {
+      "id": "archive-synonym",
+      "category": "synonym",
+      "family_id": "archive-synonym",
+      "split": "test",
+      "query": "Which term does the inventory use interchangeably with binding guard?",
+      "reference_answer": "Pressure strip.",
+      "required_phrases": [
+        "pressure strip"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-archive-registry.pdf",
+          "page": 3,
+          "quote": "In the inventory, a pressure strip is also called a binding guard."
+        }
+      ]
+    },
+    {
+      "id": "archive-multi-hop",
+      "category": "multi_hop",
+      "family_id": "archive-multi-hop",
+      "split": "test",
+      "query": "Which stair leads to the annex that houses the Sable Papers?",
+      "reference_answer": "The Juniper Stair.",
+      "required_phrases": [
+        "Juniper Stair"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-archive-registry.pdf",
+          "page": 2,
+          "quote": "The Sable Papers are housed in the Wren Annex."
+        },
+        {
+          "document": "qualification-archive-guide.pdf",
+          "page": 1,
+          "quote": "The Wren Annex is reached through the Juniper Stair."
+        }
+      ],
+      "graph_path": [
+        "Sable Papers",
+        "locatedIn",
+        "Wren Annex",
+        "accessedVia",
+        "Juniper Stair"
+      ]
+    },
+    {
+      "id": "archive-insufficient-evidence",
+      "category": "insufficient_evidence",
+      "family_id": "archive-insufficient-evidence",
+      "split": "test",
+      "query": "Who donated the first Sable Papers manuscript to the archive?",
+      "reference_answer": "The available records do not name a donor.",
+      "required_phrases": [],
+      "evidence": [],
+      "expected_abstention": true,
+      "source_documents": [
+        "qualification-archive-registry.pdf",
+        "qualification-archive-guide.pdf"
+      ]
+    },
+    {
+      "id": "archive-follow-up",
+      "category": "follow_up",
+      "family_id": "archive-follow-up",
+      "split": "test",
+      "query": "When do staff clear it?",
+      "reference_answer": "Before the last visitor session on Thursdays.",
+      "required_phrases": [
+        "Thursdays",
+        "last visitor session"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-archive-guide.pdf",
+          "page": 3,
+          "quote": "Staff clear the Alden table before the last visitor session on Thursdays."
+        }
+      ],
+      "prior_user_turns": [
+        "Where are weather charts placed before they are catalogued?"
+      ],
+      "source_documents": [
+        "qualification-archive-guide.pdf"
+      ]
+    },
+    {
+      "id": "theatre-acronym",
+      "category": "acronym",
+      "family_id": "theatre-acronym",
+      "split": "test",
+      "query": "Che cosa significa RDP nel manuale del teatro?",
+      "reference_answer": "Registro delle Prove.",
+      "required_phrases": [
+        "Registro delle Prove"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-theatre-registry.pdf",
+          "page": 1,
+          "quote": "La sigla RDP indica il Registro delle Prove in cui annotare le modifiche della scena."
+        }
+      ]
+    },
+    {
+      "id": "theatre-synonym",
+      "category": "synonym",
+      "family_id": "theatre-synonym",
+      "split": "test",
+      "query": "Qual è il nome alternativo della griglia di sospensione?",
+      "reference_answer": "Graticcia.",
+      "required_phrases": [
+        "graticcia"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-theatre-registry.pdf",
+          "page": 3,
+          "quote": "Nel catalogo scenico il nome graticcia è usato anche per la griglia di sospensione."
+        }
+      ]
+    },
+    {
+      "id": "theatre-multi-hop",
+      "category": "multi_hop",
+      "family_id": "theatre-multi-hop",
+      "split": "test",
+      "query": "A quale barra è appeso il fondale della Lanterna di Carta?",
+      "reference_answer": "Alla barra Salvia.",
+      "required_phrases": [
+        "Salvia"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-theatre-registry.pdf",
+          "page": 2,
+          "quote": "Lo spettacolo Lanterna di Carta utilizza il fondale Onda."
+        },
+        {
+          "document": "qualification-theatre-guide.pdf",
+          "page": 1,
+          "quote": "Il fondale Onda è appeso alla barra Salvia."
+        }
+      ],
+      "graph_path": [
+        "Lanterna di Carta",
+        "uses",
+        "fondale Onda",
+        "suspendedFrom",
+        "barra Salvia"
+      ]
+    },
+    {
+      "id": "theatre-insufficient-evidence",
+      "category": "insufficient_evidence",
+      "family_id": "theatre-insufficient-evidence",
+      "split": "test",
+      "query": "Qual è la marca del tessuto usato per il fondale Onda?",
+      "reference_answer": "Il catalogo non identifica la marca del tessuto.",
+      "required_phrases": [],
+      "evidence": [],
+      "expected_abstention": true,
+      "source_documents": [
+        "qualification-theatre-registry.pdf",
+        "qualification-theatre-guide.pdf"
+      ]
+    },
+    {
+      "id": "theatre-follow-up",
+      "category": "follow_up",
+      "family_id": "theatre-follow-up",
+      "split": "test",
+      "query": "Che cosa devono fare se pulsa lentamente?",
+      "reference_answer": "Devono attendere dietro la quinta.",
+      "required_phrases": [
+        "attendere",
+        "dietro la quinta"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-theatre-guide.pdf",
+          "page": 3,
+          "quote": "Quando la Lampada Ambra pulsa lentamente, gli artisti devono attendere dietro la quinta."
+        }
+      ],
+      "prior_user_turns": [
+        "Quale lampada segnala l'entrata degli artisti durante le prove?"
+      ],
+      "source_documents": [
+        "qualification-theatre-guide.pdf"
+      ]
+    },
+    {
+      "id": "greenhouse-rare-term",
+      "category": "rare_term",
+      "family_id": "greenhouse-rare-term",
+      "split": "test",
+      "query": "Find OGS-18. Which gutter is it?",
+      "reference_answer": "The gutter feeding the Orchid House rain barrel.",
+      "required_phrases": [
+        "Orchid House",
+        "rain barrel"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-greenhouse-registry.pdf",
+          "page": 1,
+          "quote": "Station identifier OGS-18 points to the gutter that feeds the Orchid House rain barrel."
+        }
+      ]
+    },
+    {
+      "id": "greenhouse-synonym",
+      "category": "synonym",
+      "family_id": "greenhouse-synonym",
+      "split": "test",
+      "query": "What other name do gardeners use for a porous hose?",
+      "reference_answer": "Seep line.",
+      "required_phrases": [
+        "seep line"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-greenhouse-registry.pdf",
+          "page": 3,
+          "quote": "The gardeners call a porous hose a seep line in their watering log."
+        }
+      ]
+    },
+    {
+      "id": "greenhouse-multi-hop",
+      "category": "multi_hop",
+      "family_id": "greenhouse-multi-hop",
+      "split": "test",
+      "query": "Which barrel supplies the irrigation line used on the fern bench?",
+      "reference_answer": "The Rowan Barrel.",
+      "required_phrases": [
+        "Rowan Barrel"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-greenhouse-registry.pdf",
+          "page": 2,
+          "quote": "The fern bench uses the Alder irrigation line."
+        },
+        {
+          "document": "qualification-greenhouse-guide.pdf",
+          "page": 1,
+          "quote": "The Alder irrigation line draws water from the Rowan Barrel."
+        }
+      ],
+      "graph_path": [
+        "fern bench",
+        "uses",
+        "Alder irrigation line",
+        "drawsFrom",
+        "Rowan Barrel"
+      ]
+    },
+    {
+      "id": "greenhouse-insufficient-evidence",
+      "category": "insufficient_evidence",
+      "family_id": "greenhouse-insufficient-evidence",
+      "split": "test",
+      "query": "What was the price of the Rowan Barrel on the original purchase order?",
+      "reference_answer": "The available greenhouse records give no purchase price.",
+      "required_phrases": [],
+      "evidence": [],
+      "expected_abstention": true,
+      "source_documents": [
+        "qualification-greenhouse-registry.pdf",
+        "qualification-greenhouse-guide.pdf"
+      ]
+    },
+    {
+      "id": "greenhouse-follow-up",
+      "category": "follow_up",
+      "family_id": "greenhouse-follow-up",
+      "split": "test",
+      "query": "What does a violet square on it mean?",
+      "reference_answer": "The tray needs more water.",
+      "required_phrases": [
+        "more water"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-greenhouse-guide.pdf",
+          "page": 3,
+          "quote": "A violet square on the Fernwatch card means the tray needs more water."
+        }
+      ],
+      "prior_user_turns": [
+        "Which moisture card do staff use with new seedlings?"
+      ],
+      "source_documents": [
+        "qualification-greenhouse-guide.pdf"
+      ]
+    },
+    {
+      "id": "ceramics-rare-term",
+      "category": "rare_term",
+      "family_id": "ceramics-rare-term",
+      "split": "test",
+      "query": "Quale smalto identifica SM-7.4?",
+      "reference_answer": "Lo smalto opaco per la serie Conca Lilla.",
+      "required_phrases": [
+        "smalto opaco",
+        "Conca Lilla"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-ceramics-registry.pdf",
+          "page": 1,
+          "quote": "La scheda SM-7.4 identifica lo smalto opaco per la serie Conca Lilla."
+        }
+      ]
+    },
+    {
+      "id": "ceramics-synonym",
+      "category": "synonym",
+      "family_id": "ceramics-synonym",
+      "split": "test",
+      "query": "Quale termine di bottega indica l'impasto argilloso liquido?",
+      "reference_answer": "Barbottina.",
+      "required_phrases": [
+        "barbottina"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-ceramics-registry.pdf",
+          "page": 3,
+          "quote": "La guida di bottega chiama barbottina anche l'impasto argilloso liquido."
+        }
+      ]
+    },
+    {
+      "id": "ceramics-multi-hop",
+      "category": "multi_hop",
+      "family_id": "ceramics-multi-hop",
+      "split": "test",
+      "query": "In quale armadio si conserva il telaio con cui si essicca la Conca Lilla?",
+      "reference_answer": "Nell'armadio Ginestra.",
+      "required_phrases": [
+        "Ginestra"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-ceramics-registry.pdf",
+          "page": 2,
+          "quote": "La serie Conca Lilla viene essiccata sul telaio Ontano."
+        },
+        {
+          "document": "qualification-ceramics-guide.pdf",
+          "page": 1,
+          "quote": "Il telaio Ontano si conserva nell'armadio Ginestra."
+        }
+      ],
+      "graph_path": [
+        "Conca Lilla",
+        "uses",
+        "telaio Ontano",
+        "storedIn",
+        "armadio Ginestra"
+      ]
+    },
+    {
+      "id": "ceramics-insufficient-evidence",
+      "category": "insufficient_evidence",
+      "family_id": "ceramics-insufficient-evidence",
+      "split": "test",
+      "query": "Quanto pesa un pezzo finito della serie Conca Lilla?",
+      "reference_answer": "Le schede fornite non indicano il peso di un pezzo finito.",
+      "required_phrases": [],
+      "evidence": [],
+      "expected_abstention": true,
+      "source_documents": [
+        "qualification-ceramics-registry.pdf",
+        "qualification-ceramics-guide.pdf"
+      ]
+    },
+    {
+      "id": "ceramics-follow-up",
+      "category": "follow_up",
+      "family_id": "ceramics-follow-up",
+      "split": "test",
+      "query": "Su quale lato del bordo va appoggiata?",
+      "reference_answer": "Sul lato concavo.",
+      "required_phrases": [
+        "concavo"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-ceramics-guide.pdf",
+          "page": 3,
+          "quote": "La sagoma Profilo Ramo va appoggiata al lato concavo del bordo."
+        }
+      ],
+      "prior_user_turns": [
+        "Come si chiama la sagoma usata per controllare i bordi?"
+      ],
+      "source_documents": [
+        "qualification-ceramics-guide.pdf"
+      ]
+    },
+    {
+      "id": "museum-acronym",
+      "category": "acronym",
+      "family_id": "museum-acronym",
+      "split": "test",
+      "query": "Expand ELC as used in the exhibit log.",
+      "reference_answer": "Exhibit Lighting Card.",
+      "required_phrases": [
+        "Exhibit Lighting Card"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-museum-registry.pdf",
+          "page": 1,
+          "quote": "In the exhibit log, ELC stands for Exhibit Lighting Card and records the display settings."
+        }
+      ]
+    },
+    {
+      "id": "museum-synonym",
+      "category": "synonym",
+      "family_id": "museum-synonym",
+      "split": "test",
+      "query": "What term in the guide means the same as object caption?",
+      "reference_answer": "Display card.",
+      "required_phrases": [
+        "display card"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-museum-registry.pdf",
+          "page": 3,
+          "quote": "The label guide uses object caption and display card for the same short exhibit label."
+        }
+      ]
+    },
+    {
+      "id": "museum-multi-hop",
+      "category": "multi_hop",
+      "family_id": "museum-multi-hop",
+      "split": "test",
+      "query": "Which gallery contains the display case for the Indigo Atlas?",
+      "reference_answer": "Gallery Heron.",
+      "required_phrases": [
+        "Gallery Heron"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-museum-registry.pdf",
+          "page": 2,
+          "quote": "The Indigo Atlas is displayed in the Beech Case."
+        },
+        {
+          "document": "qualification-museum-guide.pdf",
+          "page": 1,
+          "quote": "The Beech Case is installed in Gallery Heron."
+        }
+      ],
+      "graph_path": [
+        "Indigo Atlas",
+        "displayedIn",
+        "Beech Case",
+        "locatedIn",
+        "Gallery Heron"
+      ]
+    },
+    {
+      "id": "museum-insufficient-evidence",
+      "category": "insufficient_evidence",
+      "family_id": "museum-insufficient-evidence",
+      "split": "test",
+      "query": "In which year was the Indigo Atlas first shown to the public?",
+      "reference_answer": "The available exhibit records give no first exhibition year.",
+      "required_phrases": [],
+      "evidence": [],
+      "expected_abstention": true,
+      "source_documents": [
+        "qualification-museum-registry.pdf",
+        "qualification-museum-guide.pdf"
+      ]
+    },
+    {
+      "id": "museum-follow-up",
+      "category": "follow_up",
+      "family_id": "museum-follow-up",
+      "split": "test",
+      "query": "Where should I put it back?",
+      "reference_answer": "In the blue slot beside the exit map.",
+      "required_phrases": [
+        "blue slot",
+        "exit map"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-museum-guide.pdf",
+          "page": 3,
+          "quote": "Return the Granite Reading Pack to the blue slot beside the exit map."
+        }
+      ],
+      "prior_user_turns": [
+        "Which large-print pack is available for visitors?"
+      ],
+      "source_documents": [
+        "qualification-museum-guide.pdf"
+      ]
+    },
+    {
+      "id": "bicycles-rare-term",
+      "category": "rare_term",
+      "family_id": "bicycles-rare-term",
+      "split": "test",
+      "query": "Che cosa si trova alla posizione BLC-62?",
+      "reference_answer": "Il supporto per bici pieghevoli alla stazione Murena.",
+      "required_phrases": [
+        "bici pieghevoli",
+        "Murena"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-bicycles-registry.pdf",
+          "page": 1,
+          "quote": "Il codice BLC-62 indica il supporto per bici pieghevoli alla stazione Murena."
+        }
+      ]
+    },
+    {
+      "id": "bicycles-synonym",
+      "category": "synonym",
+      "family_id": "bicycles-synonym",
+      "split": "test",
+      "query": "Come viene chiamata anche la rastrelliera di sosta?",
+      "reference_answer": "Portabici fisso.",
+      "required_phrases": [
+        "portabici fisso"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-bicycles-registry.pdf",
+          "page": 3,
+          "quote": "Per l'assistenza, rastrelliera di sosta e portabici fisso indicano la stessa struttura."
+        }
+      ]
+    },
+    {
+      "id": "bicycles-multi-hop",
+      "category": "multi_hop",
+      "family_id": "bicycles-multi-hop",
+      "split": "test",
+      "query": "Quale raccordo accetta la pompa del kit di riparazione della stazione Murena?",
+      "reference_answer": "Il raccordo Vela.",
+      "required_phrases": [
+        "Vela"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-bicycles-registry.pdf",
+          "page": 2,
+          "quote": "La pompa Ardea fa parte del kit di riparazione della stazione Murena."
+        },
+        {
+          "document": "qualification-bicycles-guide.pdf",
+          "page": 1,
+          "quote": "La pompa Ardea accetta il raccordo Vela."
+        }
+      ],
+      "graph_path": [
+        "stazione Murena",
+        "hasPart",
+        "pompa Ardea",
+        "accepts",
+        "raccordo Vela"
+      ]
+    },
+    {
+      "id": "bicycles-insufficient-evidence",
+      "category": "insufficient_evidence",
+      "family_id": "bicycles-insufficient-evidence",
+      "split": "test",
+      "query": "Qual è il numero di telefono del produttore del raccordo Vela?",
+      "reference_answer": "I documenti non riportano il numero di telefono del produttore.",
+      "required_phrases": [],
+      "evidence": [],
+      "expected_abstention": true,
+      "source_documents": [
+        "qualification-bicycles-registry.pdf",
+        "qualification-bicycles-guide.pdf"
+      ]
+    },
+    {
+      "id": "bicycles-follow-up",
+      "category": "follow_up",
+      "family_id": "bicycles-follow-up",
+      "split": "test",
+      "query": "Da che lato si legge il suo indicatore?",
+      "reference_answer": "Dal lato con la tacca gialla.",
+      "required_phrases": [
+        "tacca gialla"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-bicycles-guide.pdf",
+          "page": 3,
+          "quote": "L'indicatore della pompa Perla si legge dal lato con la tacca gialla."
+        }
+      ],
+      "prior_user_turns": [
+        "Quale pompa si usa per le ruote dei rimorchi?"
+      ],
+      "source_documents": [
+        "qualification-bicycles-guide.pdf"
+      ]
+    },
+    {
+      "id": "observatory-rare-term",
+      "category": "rare_term",
+      "family_id": "observatory-rare-term",
+      "split": "test",
+      "query": "What sheet should I pull for SKM-5.3?",
+      "reference_answer": "The winter horizon sheet for the East Terrace.",
+      "required_phrases": [
+        "winter horizon",
+        "East Terrace"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-observatory-registry.pdf",
+          "page": 1,
+          "quote": "Chart code SKM-5.3 marks the winter horizon sheet for the East Terrace."
+        }
+      ]
+    },
+    {
+      "id": "observatory-synonym",
+      "category": "synonym",
+      "family_id": "observatory-synonym",
+      "split": "test",
+      "query": "What is an ocular called elsewhere in the visitor guide?",
+      "reference_answer": "An eyepiece.",
+      "required_phrases": [
+        "eyepiece"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-observatory-registry.pdf",
+          "page": 3,
+          "quote": "For visitors, the guide also calls an eyepiece an ocular."
+        }
+      ]
+    },
+    {
+      "id": "observatory-multi-hop",
+      "category": "multi_hop",
+      "family_id": "observatory-multi-hop",
+      "split": "test",
+      "query": "Which scope is paired with the demonstration tripod on the East Terrace?",
+      "reference_answer": "The Beryl viewing scope.",
+      "required_phrases": [
+        "Beryl viewing scope"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-observatory-registry.pdf",
+          "page": 2,
+          "quote": "The East Terrace uses the Lumen tripod for visitor demonstrations."
+        },
+        {
+          "document": "qualification-observatory-guide.pdf",
+          "page": 1,
+          "quote": "The Lumen tripod is paired with the Beryl viewing scope."
+        }
+      ],
+      "graph_path": [
+        "East Terrace",
+        "uses",
+        "Lumen tripod",
+        "pairedWith",
+        "Beryl viewing scope"
+      ]
+    },
+    {
+      "id": "observatory-insufficient-evidence",
+      "category": "insufficient_evidence",
+      "family_id": "observatory-insufficient-evidence",
+      "split": "test",
+      "query": "What is the exact magnification of the Beryl viewing scope?",
+      "reference_answer": "The documents do not specify the scope's magnification.",
+      "required_phrases": [],
+      "evidence": [],
+      "expected_abstention": true,
+      "source_documents": [
+        "qualification-observatory-registry.pdf",
+        "qualification-observatory-guide.pdf"
+      ]
+    },
+    {
+      "id": "observatory-follow-up",
+      "category": "follow_up",
+      "family_id": "observatory-follow-up",
+      "split": "test",
+      "query": "What do they enter in it before leaving?",
+      "reference_answer": "The last visitor count.",
+      "required_phrases": [
+        "last visitor count"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-observatory-guide.pdf",
+          "page": 3,
+          "quote": "Before leaving, the volunteer records the last visitor count in the Night Register."
+        }
+      ],
+      "prior_user_turns": [
+        "What register does the closing volunteer carry?"
+      ],
+      "source_documents": [
+        "qualification-observatory-guide.pdf"
+      ]
+    },
+    {
+      "id": "bakery-acronym",
+      "category": "acronym",
+      "family_id": "bakery-acronym",
+      "split": "test",
+      "query": "Come si scioglie la sigla TPL sulle schede del forno?",
+      "reference_answer": "Teglia per Pagnotte Lunghe.",
+      "required_phrases": [
+        "Teglia per Pagnotte Lunghe"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-bakery-registry.pdf",
+          "page": 1,
+          "quote": "Nelle schede del forno, TPL significa Teglia per Pagnotte Lunghe."
+        }
+      ]
+    },
+    {
+      "id": "bakery-synonym",
+      "category": "synonym",
+      "family_id": "bakery-synonym",
+      "split": "test",
+      "query": "Come viene chiamato nel glossario il lievito madre attivo?",
+      "reference_answer": "Impasto madre rinfrescato.",
+      "required_phrases": [
+        "impasto madre rinfrescato"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-bakery-registry.pdf",
+          "page": 3,
+          "quote": "L'impasto madre rinfrescato è chiamato anche lievito madre attivo nel glossario del forno."
+        }
+      ]
+    },
+    {
+      "id": "bakery-multi-hop",
+      "category": "multi_hop",
+      "family_id": "bakery-multi-hop",
+      "split": "test",
+      "query": "In quale cassetto si trova lo stampo usato per il pane Battigia?",
+      "reference_answer": "Nel cassetto Zagara.",
+      "required_phrases": [
+        "Zagara"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-bakery-registry.pdf",
+          "page": 2,
+          "quote": "Il pane Battigia viene preparato nello stampo Selce."
+        },
+        {
+          "document": "qualification-bakery-guide.pdf",
+          "page": 1,
+          "quote": "Lo stampo Selce è custodito nel cassetto Zagara."
+        }
+      ],
+      "graph_path": [
+        "pane Battigia",
+        "uses",
+        "stampo Selce",
+        "storedIn",
+        "cassetto Zagara"
+      ]
+    },
+    {
+      "id": "bakery-insufficient-evidence",
+      "category": "insufficient_evidence",
+      "family_id": "bakery-insufficient-evidence",
+      "split": "test",
+      "query": "Qual è la percentuale di farina integrale nel pane Battigia?",
+      "reference_answer": "Le schede non riportano la percentuale di farina integrale.",
+      "required_phrases": [],
+      "evidence": [],
+      "expected_abstention": true,
+      "source_documents": [
+        "qualification-bakery-registry.pdf",
+        "qualification-bakery-guide.pdf"
+      ]
+    },
+    {
+      "id": "bakery-follow-up",
+      "category": "follow_up",
+      "family_id": "bakery-follow-up",
+      "split": "test",
+      "query": "Dove va impressa la sua mezza luna?",
+      "reference_answer": "Sul lato corto della pagnotta.",
+      "required_phrases": [
+        "lato corto"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-bakery-guide.pdf",
+          "page": 3,
+          "quote": "La mezza luna del timbro Luna va impressa sul lato corto della pagnotta."
+        }
+      ],
+      "prior_user_turns": [
+        "Quale timbro si usa sui pani destinati al banco?"
+      ],
+      "source_documents": [
+        "qualification-bakery-guide.pdf"
+      ]
+    },
+    {
+      "id": "trails-acronym",
+      "category": "acronym",
+      "family_id": "trails-acronym",
+      "split": "test",
+      "query": "Which route does LRR stand for on the card?",
+      "reference_answer": "Lower River Route.",
+      "required_phrases": [
+        "Lower River Route"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-trails-registry.pdf",
+          "page": 1,
+          "quote": "On the accessibility route card, LRR is the Lower River Route."
+        }
+      ]
+    },
+    {
+      "id": "trails-synonym",
+      "category": "synonym",
+      "family_id": "trails-synonym",
+      "split": "test",
+      "query": "Which trail-handbook term means a stopping bay?",
+      "reference_answer": "Rest turnout.",
+      "required_phrases": [
+        "rest turnout"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-trails-registry.pdf",
+          "page": 3,
+          "quote": "The trail handbook calls a rest turnout a stopping bay."
+        }
+      ]
+    },
+    {
+      "id": "trails-multi-hop",
+      "category": "multi_hop",
+      "family_id": "trails-multi-hop",
+      "split": "test",
+      "query": "Which channel is crossed by the bridge on the Sandpiper Loop?",
+      "reference_answer": "Otter Channel.",
+      "required_phrases": [
+        "Otter Channel"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-trails-registry.pdf",
+          "page": 2,
+          "quote": "The Sandpiper Loop crosses Pebble Bridge."
+        },
+        {
+          "document": "qualification-trails-guide.pdf",
+          "page": 1,
+          "quote": "Pebble Bridge crosses Otter Channel."
+        }
+      ],
+      "graph_path": [
+        "Sandpiper Loop",
+        "crosses",
+        "Pebble Bridge",
+        "spans",
+        "Otter Channel"
+      ]
+    },
+    {
+      "id": "trails-insufficient-evidence",
+      "category": "insufficient_evidence",
+      "family_id": "trails-insufficient-evidence",
+      "split": "test",
+      "query": "What is the assessed weight limit of Pebble Bridge?",
+      "reference_answer": "The available handbook gives no weight limit for Pebble Bridge.",
+      "required_phrases": [],
+      "evidence": [],
+      "expected_abstention": true,
+      "source_documents": [
+        "qualification-trails-registry.pdf",
+        "qualification-trails-guide.pdf"
+      ]
+    },
+    {
+      "id": "trails-follow-up",
+      "category": "follow_up",
+      "family_id": "trails-follow-up",
+      "split": "test",
+      "query": "What does its triangular insert point toward?",
+      "reference_answer": "The accessible shortcut.",
+      "required_phrases": [
+        "accessible shortcut"
+      ],
+      "evidence": [
+        {
+          "document": "qualification-trails-guide.pdf",
+          "page": 3,
+          "quote": "The triangular insert on the Cattail sign points toward the accessible shortcut."
+        }
+      ],
+      "prior_user_turns": [
+        "Which sign should I follow for a temporary Sandpiper Loop detour?"
+      ],
+      "source_documents": [
+        "qualification-trails-guide.pdf"
+      ]
+    }
+  ]
+}

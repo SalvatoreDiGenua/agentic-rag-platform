@@ -3,9 +3,8 @@
 from fastapi import Depends
 from sqlalchemy import Engine
 
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..repositories.ingestion import IngestionRepository
-from .config import get_settings
 from .database import get_engine
 
 

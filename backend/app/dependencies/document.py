@@ -3,14 +3,13 @@ from uuid import UUID
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..repositories.document.postgres import PostgresDocumentRepository
 from ..repositories.document.repository import DocumentRepository
 from ..services.chunking import ChunkingService
 from ..services.document import DocumentService
 from ..services.pdf_extractor import PdfExtractorService
 from .chunking import get_chunking_service
-from .config import get_settings
 from .database import get_session
 from .scope import get_collection_scope
 
@@ -22,6 +21,7 @@ def get_document_repository(
     return PostgresDocumentRepository(
         session=session,
         auto_graph_index=settings.graph_auto_index,
+        embedding_model=settings.embedding_model,
     )
 
 
@@ -42,6 +42,7 @@ def get_scoped_document_repository(
             collection_id=collection_id,
             scoped=True,
             auto_graph_index=settings.graph_auto_index,
+            embedding_model=document_repository.embedding_model,
         )
     return document_repository
 

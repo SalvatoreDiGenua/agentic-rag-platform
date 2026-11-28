@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 
 from app.api import conversations
-from app.dependencies.config import get_settings
+from app.config import Settings, get_settings
 from app.dependencies.conversation import get_conversation_repository
 from app.dependencies.database import get_session
 from app.dependencies.document import get_document_service
@@ -19,7 +19,7 @@ from app.dependencies.retrieval import get_retrieval_service
 from app.dependencies.validation import get_validation_service
 from app.models.agent_settings import AgentType
 from app.models.retrieval import RetrievalMode
-from tests.test_conversation_service import FakeConversationRepository
+from tests.helpers import FakeConversationRepository
 
 
 @pytest.mark.parametrize("streaming", [False, True])
@@ -72,19 +72,15 @@ def test_each_message_reads_both_settings_and_builds_an_isolated_context(streami
         collection_id=scope
     )
     api.dependency_overrides[get_validation_service] = lambda: Mock()
-    api.dependency_overrides[get_settings] = lambda: SimpleNamespace(
-        grounding_timeout_seconds=None,
-        agent_history_window=12,
-        query_understanding_enabled=False,
-    )
+    api.dependency_overrides[get_settings] = lambda: Settings.model_construct()
     path = f"/conversations/{uuid4()}/messages"
     with (
         patch(
-            "app.agents.langchaing_rag.get_langchain_conversation_agent",
+            "app.dependencies.conversation.get_langchain_conversation_agent",
             return_value=CompiledAgent(AgentType.LANGCHAIN),
         ),
         patch(
-            "app.agents.langchaing_rag.get_langgraph_conversation_agent",
+            "app.dependencies.conversation.get_langgraph_conversation_agent",
             return_value=CompiledAgent(AgentType.LANGGRAPH),
         ),
         TestClient(api) as client,

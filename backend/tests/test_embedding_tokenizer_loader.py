@@ -1,91 +1,54 @@
-import json
-from pathlib import Path
-from types import SimpleNamespace
-
-from fastembed import TextEmbedding
-from tokenizers import Tokenizer, models
+from huggingface_hub.errors import LocalEntryNotFoundError
+from tokenizers import Tokenizer, models, pre_tokenizers
 
 from app.services.embedding import load_embedding_tokenizer
 
+REPO = "Xenova/paraphrase-multilingual-mpnet-base-v2"
+REVISION = "e5d116277351513fd260955ece953ecddde7046e"
 
-def test_tokenizer_loading_uses_runtime_configuration_without_inference(
+
+def _tokenizer_file(tmp_path):
+    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0, "ciao": 1}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    path = tmp_path / "tokenizer.json"
+    tokenizer.save(str(path))
+    return path
+
+
+def test_tokenizer_uses_local_file_without_contacting_hugging_face(
     tmp_path, monkeypatch
 ):
-    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0, "[PAD]": 1}, unk_token="[UNK]"))
-    tokenizer.save(str(tmp_path / "tokenizer.json"))
-    (tmp_path / "tokenizer_config.json").write_text(
-        json.dumps({"model_max_length": 17, "pad_token": "[PAD]"})
-    )
-    (tmp_path / "special_tokens_map.json").write_text("{}")
+    def unexpected_download(*args, **kwargs):
+        raise AssertionError("A local tokenizer file should not trigger a download")
 
-    def tokenizer_files(repo, cache_dir, extra_patterns, **kwargs):
-        assert repo
-        assert extra_patterns == []
-        return str(tmp_path)
+    monkeypatch.setattr("huggingface_hub.hf_hub_download", unexpected_download)
+    result = load_embedding_tokenizer(str(_tokenizer_file(tmp_path)))
 
-    monkeypatch.setattr(
-        TextEmbedding, "download_files_from_huggingface", tokenizer_files
-    )
-
-    def no_inference(*args, **kwargs):
-        raise AssertionError("token counting constructed an inference model")
-
-    monkeypatch.setattr(TextEmbedding, "__init__", no_inference)
-    monkeypatch.setattr(TextEmbedding, "download_model", no_inference)
-    load_embedding_tokenizer.cache_clear()
-    try:
-        result = load_embedding_tokenizer(
-            "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
-        )
-        assert result.truncation["max_length"] == 17
-    finally:
-        load_embedding_tokenizer.cache_clear()
+    assert result.encode("ciao mondo").ids == [1, 0]
 
 
-def test_cold_cache_downloads_only_tokenizer_artifacts(tmp_path, monkeypatch):
-    from huggingface_hub.errors import LocalEntryNotFoundError
-
-    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0, "[PAD]": 1}, unk_token="[UNK]"))
-    tokenizer.save(str(tmp_path / "tokenizer.json"))
-    (tmp_path / "tokenizer_config.json").write_text(
-        json.dumps({"model_max_length": 192, "pad_token": "[PAD]"})
-    )
+def test_tokenizer_downloads_only_the_pinned_tokenizer_json(tmp_path, monkeypatch):
+    path = _tokenizer_file(tmp_path)
     requests = []
-    monkeypatch.setattr(
-        "app.services.embedding.define_cache_dir", lambda: tmp_path / "cache"
-    )
 
-    def snapshot_download(**kwargs):
-        assert Path(kwargs["cache_dir"]).is_relative_to(tmp_path)
+    def download(**kwargs):
         requests.append(kwargs)
         if kwargs.get("local_files_only"):
             raise LocalEntryNotFoundError("not cached")
-        return str(tmp_path)
+        return str(path)
 
-    monkeypatch.setattr(
-        "fastembed.common.model_management.snapshot_download", snapshot_download
-    )
-    monkeypatch.setattr(
-        "fastembed.common.model_management.model_info",
-        lambda *_: SimpleNamespace(sha="test"),
-    )
-    monkeypatch.setattr(
-        "fastembed.common.model_management.list_repo_tree", lambda *args, **kwargs: []
-    )
+    monkeypatch.setattr("huggingface_hub.hf_hub_download", download)
     load_embedding_tokenizer.cache_clear()
     try:
-        result = load_embedding_tokenizer(
-            "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
-        )
-        assert result.truncation["max_length"] == 192
-        assert len(requests) == 2
-        for request in requests:
-            assert set(request["allow_patterns"]) == {
-                "config.json",
-                "tokenizer.json",
-                "tokenizer_config.json",
-                "special_tokens_map.json",
-                "preprocessor_config.json",
-            }
+        result = load_embedding_tokenizer()
     finally:
         load_embedding_tokenizer.cache_clear()
+
+    assert result.encode("ciao mondo").ids == [1, 0]
+    request = {
+        "repo_id": REPO,
+        "filename": "tokenizer.json",
+        "revision": REVISION,
+        "token": False,
+    }
+    assert requests == [{**request, "local_files_only": True}, request]

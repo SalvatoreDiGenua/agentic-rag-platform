@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from app.dependencies.config import get_settings
+from app.config import get_settings
 from app.security.sessions import COOKIE_NAME, create_session
 
 
