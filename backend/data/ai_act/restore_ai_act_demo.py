@@ -75,7 +75,9 @@ BEGIN
     ) THEN
         INSERT INTO public.documents
             (id, name, collection_id, content, uploaded_at, embedding_model)
-        SELECT id, name, collection_id, content, uploaded_at, embedding_model
+        -- Earlier ingestion runs did not record the model for every PDF in this archive.
+        SELECT id, name, collection_id, content, uploaded_at,
+               COALESCE(embedding_model, 'jina-ai/jina-embeddings-v5-text-small')
         FROM pg_temp.documents;
     ELSE
         INSERT INTO public.documents (id, name, collection_id, content, uploaded_at)

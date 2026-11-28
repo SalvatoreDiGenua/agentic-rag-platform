@@ -5,9 +5,9 @@ from fastapi.testclient import TestClient
 
 from app.api.documents import router
 from app.dependencies.document import get_document_repository
-from app.dependencies.embedding import get_embedding_service
 from app.dependencies.scope import get_collection_scope
 from app.models.document import Document
+from app.services.embedding import get_embedding_service
 
 
 def test_pdf_download_does_not_initialize_embedding_model():
