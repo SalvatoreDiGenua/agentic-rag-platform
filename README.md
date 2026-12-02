@@ -9,7 +9,8 @@ Le **Raccolte** separano i domini documentali e le relative chat. Dopo l'upload
 il backend propone nome, descrizione e keyword. Puoi generare un'ontologia,
 modificarla e approvarla prima di usarla nel Knowledge Graph. I documenti
 indipendenti conservano caricamento e chat vettoriale senza configurazione
-ontologica. [Architettura e API delle raccolte](docs/SMART_COLLECTIONS.md).
+ontologica. Le API delle raccolte gestiscono i metadati, l’associazione dei
+documenti e il ciclo di generazione e approvazione dell’ontologia.
 
 Nelle nuove chat la prima domanda seleziona automaticamente la raccolta tramite
 LLM, usando nome, descrizione e keyword. Se il contesto è ambiguo, la domanda
@@ -122,8 +123,9 @@ richiesta API, compresi i dati del multipart.
 Per i dettagli su chunking, agenti, API e sviluppo locale, consulta il
 [README backend](backend/README.md). Il [README frontend](frontend/README.md)
 descrive routing, streaming e generazione del client TypeScript.
-La [documentazione GraphRAG](docs/GRAPH_RAG_ARCHITECTURE.md) descrive le tre
-modalità di ricerca, la reindicizzazione dei PDF e il benchmark.
+Per usare GraphRAG con PDF già caricati, puoi reindicizzarli per costruire il
+grafo. Il benchmark confronta la qualità delle risposte nelle tre modalità di
+ricerca.
 
 ## Gestione dei container
 
