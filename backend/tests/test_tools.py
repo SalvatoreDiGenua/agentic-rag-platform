@@ -7,6 +7,8 @@ from uuid import uuid4
 
 import pytest
 from langchain_core.runnables import RunnableLambda
+from rdflib import RDF, RDFS, Graph, Literal, URIRef
+from sqlalchemy import create_engine
 
 from app.agents.tools.check_answer_grounding import check_answer_grounding
 from app.agents.tools.grade_retrieved_chunks import grade_retrieved_chunks
@@ -16,10 +18,12 @@ from app.agents.tools.search_knowledge_base import (
     get_search_config,
     search_knowledge_base,
 )
-from app.models.query_understanding import QueryVariant
+from app.knowledge_graph.graph_retrieval import GraphRetrieval, GraphRetrievalResult
+from app.knowledge_graph.repository import GraphRepository
+from app.models.query_understanding import QueryInterpretation, QueryVariant
 from app.models.retrieval import RetrievalMode
 from app.models.validation import GroundingVerdict, RelevanceGrade
-from app.services.retrieval import RetrievalOutcome
+from app.services.retrieval import RetrievalOutcome, RetrievalService
 from app.services.validation import ValidationService
 from tests.helpers import (
     FakeRetrievalService,
@@ -76,6 +80,68 @@ def test_retrieval_event_reports_graph_status_without_source_text(
         context.original_question,
     ):
         assert private_text not in str(fields)
+
+
+@pytest.mark.parametrize(
+    ("query", "indexed", "expected_seeds", "resolutions"),
+    [
+        ("Bicycle", True, ("urn:bicycle",), 1),
+        ("Unrelated", True, (), 1),
+        ("Bicycle", False, (), 0),
+    ],
+)
+def test_search_reuses_resolved_graph_seeds(
+    monkeypatch, query, indexed, expected_seeds, resolutions
+):
+    rdf_graph = Graph()
+    if indexed:
+        entity = URIRef("urn:bicycle")
+        rdf_graph.add((entity, RDFS.label, Literal("Bicycle")))
+        rdf_graph.add((URIRef("urn:fact"), RDF.subject, entity))
+    monkeypatch.setattr(GraphRepository, "load_corpus", lambda _, **kwargs: rdf_graph)
+    graph = GraphRetrieval(create_engine("sqlite://"), max_bytes=1000, hops=1)
+    resolve = Mock(wraps=graph.resolve_seed_ids)
+    monkeypatch.setattr(graph, "resolve_seed_ids", resolve)
+    context = make_context(RetrievalService(None, Mock(), graph_retrieval=graph))
+    context.query_understanding_enabled = True
+    context.retrieval_mode = RetrievalMode.GRAPH
+    context.interpretation = QueryInterpretation(
+        standalone_question=query,
+        primary=QueryVariant(query=query, entity_ids=["urn:foreign"]),
+    )
+
+    content, _ = search_knowledge_base.func(
+        query=query, depth_search="normal", runtime=runtime_for(context)
+    )
+
+    assert resolve.call_count == resolutions
+    assert context.search_attempts[0].entity_ids == expected_seeds
+    assert ("Entità: Bicycle" in content) == bool(expected_seeds)
+
+
+@pytest.mark.parametrize("detailed", [False, True])
+def test_search_resolves_graph_seeds_when_adapter_omits_them(detailed):
+    class LegacyGraph:
+        def retrieve(self, query, top_k):
+            return [], "no_graph_evidence"
+
+        def resolve_seed_ids(self, query, entity_ids):
+            return ("urn:resolved",)
+
+    class DetailedGraph(LegacyGraph):
+        def retrieve_detailed(self, query, top_k, *, entity_ids, intent):
+            return GraphRetrievalResult([], "no_graph_evidence")
+
+    graph = DetailedGraph() if detailed else LegacyGraph()
+    context = make_context(RetrievalService(None, Mock(), graph_retrieval=graph))
+    context.query_understanding_enabled = True
+    context.retrieval_mode = RetrievalMode.GRAPH
+
+    search_knowledge_base.func(
+        query="Bicycle", depth_search="normal", runtime=runtime_for(context)
+    )
+
+    assert context.search_attempts[0].entity_ids == ("urn:resolved",)
 
 
 def test_search_config_rejects_unknown_mode():

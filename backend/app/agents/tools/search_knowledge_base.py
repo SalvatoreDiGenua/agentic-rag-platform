@@ -240,9 +240,11 @@ def _retrieve_chunks(
             graph_status = outcome.graph_status
             graph_paths = getattr(outcome, "graph_paths", ())
             if variant:
-                matched_seeds = context.retrieval_service.graph_seed_ids(
-                    query, variant.entity_ids
-                )
+                matched_seeds = getattr(outcome, "matched_entity_ids", None)
+                if matched_seeds is None:
+                    matched_seeds = context.retrieval_service.graph_seed_ids(
+                        query, variant.entity_ids
+                    )
             trace = f"Retrieval: {mode.value} → {outcome.effective_mode.value}"
             if outcome.graph_status:
                 trace += f" ({outcome.graph_status})"

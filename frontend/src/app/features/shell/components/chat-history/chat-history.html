@@ -87,6 +87,23 @@
           </button>
         </div>
       }
+      @if (store.loadMoreError()) {
+        <p role="alert" class="px-3 py-1 text-xs text-error">
+          Impossibile caricare altre conversazioni. Riprova.
+        </p>
+      }
+      @if (store.hasMore()) {
+        <button
+          mat-button
+          type="button"
+          [disabled]="store.loadingMore()"
+          (click)="store.loadMore()"
+        >
+          {{
+            store.loadingMore() ? 'Caricamento…' : 'Carica altre conversazioni'
+          }}
+        </button>
+      }
     </nav>
   }
 </section>

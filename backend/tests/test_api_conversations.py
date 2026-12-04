@@ -9,8 +9,12 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, event, insert
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from app.api import conversations
+from app.database.conversation import ConversationMessageModel, ConversationModel
 from app.dependencies.conversation import (
     get_conversation_repository,
     get_conversation_service,
@@ -19,6 +23,7 @@ from app.dependencies.document import get_document_service
 from app.dependencies.reranker import get_reranker_service
 from app.dependencies.scope import get_collection_scope
 from app.models.conversation import Conversation, ConversationMessage
+from app.repositories.conversation.postgres import PostgresConversationRepository
 from app.services.embedding import get_embedding_service
 
 
@@ -189,6 +194,96 @@ def test_conversation_crud_works_without_loading_models(method, path, status, bo
     )
     if not path.startswith("/"):
         assert scope_calls == [scope]
+
+
+def test_history_paginates_summaries_without_loading_full_conversations():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    scope = uuid4()
+    latest, older, unrelated = (UUID(int=index) for index in (3, 2, 1))
+    timestamp = datetime(2026, 11, 20, tzinfo=UTC)
+    with engine.begin() as connection:
+        ConversationModel.__table__.create(connection)
+        ConversationMessageModel.__table__.create(connection)
+        connection.execute(
+            insert(ConversationModel.__table__),
+            [
+                {"id": latest, "created_at": timestamp, "collection_id": scope},
+                {"id": older, "created_at": timestamp, "collection_id": scope},
+                {"id": unrelated, "created_at": timestamp, "collection_id": None},
+            ],
+        )
+        connection.execute(
+            insert(ConversationMessageModel.__table__),
+            [
+                {
+                    "id": UUID(int=index),
+                    "conversation_id": latest,
+                    "role": role,
+                    "content": content,
+                    "created_at": timestamp,
+                }
+                for index, role, content in [
+                    (1, "user", "Prima domanda"),
+                    (2, "assistant", "Prima risposta"),
+                    (3, "user", "Seconda domanda"),
+                    (4, "assistant", "Ultima risposta " + "x" * 240),
+                ]
+            ],
+        )
+
+    history_queries = []
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def record_query(conn, cursor, statement, params, context, executemany):
+        history_queries.append(statement)
+
+    app = FastAPI()
+    app.include_router(conversations.router, prefix="/conversations")
+
+    def repository():
+        with Session(engine) as session:
+            yield PostgresConversationRepository(session)
+
+    def resolve_scope(collection_id: UUID | None = None):
+        return collection_id
+
+    app.dependency_overrides[get_conversation_repository] = repository
+    app.dependency_overrides[get_collection_scope] = resolve_scope
+    with TestClient(app) as client:
+        path = "/conversations/history"
+        params = {"collection_id": str(scope), "limit": 1}
+        response = client.get(path, params=params)
+        assert response.status_code == 200
+        first = response.json()
+        assert first["items"] == [
+            {
+                "id": str(latest),
+                "collection_id": str(scope),
+                "created_at": "2026-11-20T00:00:00",
+                "title": "Prima domanda",
+                "preview": "Ultima risposta " + "x" * 224,
+            }
+        ]
+        assert first["next_cursor"]
+        response = client.get(path, params={**params, "cursor": first["next_cursor"]})
+        assert response.status_code == 200
+        second = response.json()
+        assert [item["id"] for item in second["items"]] == [str(older)]
+        assert second["items"][0]["title"] is None
+        assert second["items"][0]["preview"] == ""
+        assert second["next_cursor"] is None
+        assert client.get(path, params={"cursor": "malformed"}).status_code == 422
+
+    assert len(history_queries) == 2
+    assert all("conversation_message_chunks" not in query for query in history_queries)
+    assert all(
+        "conversation_message_tool_traces" not in query for query in history_queries
+    )
+    engine.dispose()
 
 
 def test_blocking_work_runs_off_the_event_loop():

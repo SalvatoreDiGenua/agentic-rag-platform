@@ -182,23 +182,27 @@ class CollectionRepository:
             if auto_graph_index:
                 self.stage_job(collection, "reindex")
 
-    def response(self, row: CollectionModel) -> Collection:
-        count = self.session.scalar(
-            select(func.count())
-            .select_from(DocumentModel)
-            .where(DocumentModel.collection_id == row.id)
-        )
+    def response(
+        self, row: CollectionModel, *, document_count: int | None = None
+    ) -> Collection:
+        if document_count is None:
+            document_count = self.session.scalar(
+                select(func.count())
+                .select_from(DocumentModel)
+                .where(DocumentModel.collection_id == row.id)
+            )
         return Collection.model_validate(row).model_copy(
-            update={"document_count": count or 0}
+            update={"document_count": document_count or 0}
         )
 
     def list(self) -> list[Collection]:
-        rows = self.session.scalars(
-            select(CollectionModel).order_by(
-                CollectionModel.created_at.desc(), CollectionModel.id
-            )
-        ).all()
-        return [self.response(row) for row in rows]
+        rows = self.session.execute(
+            select(CollectionModel, func.count(DocumentModel.collection_id))
+            .outerjoin(DocumentModel, DocumentModel.collection_id == CollectionModel.id)
+            .group_by(CollectionModel.id)
+            .order_by(CollectionModel.created_at.desc(), CollectionModel.id)
+        )
+        return [self.response(row, document_count=count) for row, count in rows]
 
     def documents(self, collection_id: UUID) -> list[DocumentSummary]:
         self.get(collection_id)

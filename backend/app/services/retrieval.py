@@ -45,7 +45,8 @@ class RetrievalOutcome:
     effective_mode: RetrievalMode
     graph_status: str | None = None
     channels: dict[UUID, list[RetrievalChannel]] = field(default_factory=dict)
-    matched_entity_ids: tuple[str, ...] = ()
+    # None indica che l'adattatore non ha riportato i seed usati dal grafo.
+    matched_entity_ids: tuple[str, ...] | None = None
     experimental_channels: dict[UUID, list[RankedChannel]] = field(default_factory=dict)
     graph_paths: tuple[GraphPath, ...] = ()
 
@@ -148,12 +149,13 @@ class RetrievalService:
         )
         graph: DocumentRetrievedChunks = []
         status = None
-        matched: tuple[str, ...] = ()
+        matched: tuple[str, ...] | None = () if mode == RetrievalMode.VECTOR else None
         paths: tuple[GraphPath, ...] = ()
         if mode != RetrievalMode.VECTOR:
             retrieval = self.graph_retrieval
             if retrieval is None:
                 status = "graph_unavailable"
+                matched = ()
             elif callable(getattr(type(retrieval), "retrieve_detailed", None)):
                 leaf_options = (
                     {"preserve_leaves": True}
@@ -167,11 +169,8 @@ class RetrievalService:
                     intent=intent,
                     **leaf_options,
                 )
-                graph, status, matched = (
-                    detailed.chunks,
-                    detailed.status,
-                    detailed.matched_entity_ids,
-                )
+                graph, status = detailed.chunks, detailed.status
+                matched = getattr(detailed, "matched_entity_ids", None)
                 paths = getattr(detailed, "paths", ())
             elif callable(getattr(retrieval, "retrieve", None)):
                 graph, status = retrieval.retrieve(query, collection_k)

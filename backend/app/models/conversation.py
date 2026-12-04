@@ -94,6 +94,19 @@ class Conversation(BaseModel):
 type Conversations = list[Conversation]
 
 
+class ConversationHistoryItem(BaseModel):
+    id: UUID
+    collection_id: UUID | None
+    created_at: datetime
+    title: str | None
+    preview: str
+
+
+class ConversationHistoryPage(BaseModel):
+    items: list[ConversationHistoryItem]
+    next_cursor: str | None = None
+
+
 class ClaimEvidence(BaseModel):
     claim: str
     chunk_ids: list[UUID] = Field(default_factory=list)

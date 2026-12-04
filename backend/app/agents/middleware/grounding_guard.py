@@ -24,52 +24,18 @@ MAX_GUARD_RETRIES = 1
 Verdict = Literal["ok", "missing", "failed", "changed", "unavailable"]
 
 
-def _draft_of_check(messages: list[AnyMessage], check: ToolMessage) -> str:
-    """Testo della bozza passata a quella specifica chiamata di check_answer_grounding."""
-    for message in messages:
-        if isinstance(message, AIMessage):
-            for call in message.tool_calls:
-                if call["id"] == check.tool_call_id:
-                    return str(call["args"].get("draft_answer", ""))
-    return ""
-
-
-def evaluate_final_answer(messages: list[AnyMessage], final_answer: str) -> Verdict:
-    """Stabilisce se la risposta finale è coperta da una verifica positiva.
-
-    - ok: l'ultima verifica è positiva e la risposta coincide esattamente
-      con la bozza verificata.
-    - unavailable: il verificatore non è disponibile.
-    - missing: nessuna verifica valida in questa richiesta.
-    - failed: l'ultima verifica era negativa e la risposta non è stata riverificata.
-    - changed: l'ultima verifica era positiva ma la risposta se ne discosta molto.
-    """
-    last_check = next(
-        (
-            m
-            for m in reversed(messages)
-            if isinstance(m, ToolMessage) and m.name == CHECK_TOOL_NAME
-        ),
-        None,
-    )
-    if last_check is None:
-        return "missing"
-
-    content = str(last_check.content)
-    if content.startswith("La verifica automatica non è disponibile"):
+def evaluate_final_answer(context: KnowledgeBaseContext, final_answer: str) -> Verdict:
+    """Confronta la risposta con la bozza approvata dal giudice nel turno."""
+    if context.has_verified_answer:
+        return "ok" if final_answer == context.verified_draft else "changed"
+    if context.verification_status == "unavailable":
         logger.warning(
             "grounding_guard: verifica non disponibile, nessun nuovo tentativo"
         )
         return "unavailable"
-    if content.startswith("Bozza NON verificata"):
+    if context.verification_status in ("failed", "grounding_failed"):
         return "failed"
-    if not content.startswith("Bozza VERIFICATA"):
-        return "missing"  # es. nessun chunk con cui confrontare
-
-    verified_draft = _draft_of_check(messages, last_check)
-    if final_answer != verified_draft:
-        return "changed"
-    return "ok"
+    return "missing"
 
 
 GUARD_MESSAGES: dict[str, str] = {
@@ -179,16 +145,11 @@ def guard_final_answer(
     if not usable_chunks:
         return None
 
-    verdict = evaluate_final_answer(messages, last.text)
-    # Se il modello ha ritoccato una bozza già verificata, recupera il testo approvato.
-    if verdict == "changed" and context.has_verified_answer:
-        # A positive judge result covers the *draft*, not an independently
-        # rephrased final answer. Replace the last AI message by ID in the
-        # LangGraph message reducer rather than asking the model again.
-        verified_draft = context.verified_draft
-        if verified_draft and evaluate_final_answer(messages, verified_draft) == "ok":
-            logger.info("grounding_guard: restored exact positively verified draft")
-            return last.model_copy(update={"content": verified_draft})
+    verdict = evaluate_final_answer(context, last.text)
+    if verdict == "changed":
+        # L'ID resta lo stesso per sostituire il messaggio nel reducer di LangGraph.
+        logger.info("grounding_guard: restored exact positively verified draft")
+        return last.model_copy(update={"content": context.verified_draft})
 
     if verdict in ("ok", "unavailable"):
         return None

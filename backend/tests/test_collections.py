@@ -5,7 +5,7 @@
 
 from collections import Counter
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -134,6 +134,44 @@ def test_crud_manual_fields_and_collection_document_scope(service):
     with pytest.raises(LookupError):
         service.get(collection.id)
     assert service.get(second.id).name == "Other"
+
+
+def test_list_counts_documents_in_one_query_and_preserves_order(service, engine):
+    oldest = UUID(int=1)
+    empty = UUID(int=2)
+    newest = UUID(int=3)
+    created_at = datetime(2026, 1, 2, tzinfo=UTC)
+    service.session.add_all(
+        [
+            CollectionModel(id=newest, name="Newest", created_at=created_at),
+            CollectionModel(id=empty, name="Empty", created_at=created_at),
+            CollectionModel(
+                id=oldest, name="Oldest", created_at=created_at - timedelta(days=1)
+            ),
+        ]
+    )
+    service.session.commit()
+    add_document(service, newest)
+    add_document(service, newest)
+    add_document(service, oldest)
+    add_document(service, None)
+    queries = []
+
+    def count_queries(_connection, _cursor, statement, *_args):
+        queries.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count_queries)
+    try:
+        collections = service.list()
+    finally:
+        event.remove(engine, "before_cursor_execute", count_queries)
+
+    assert [(row.id, row.name, row.document_count) for row in collections] == [
+        (empty, "Empty", 0),
+        (newest, "Newest", 2),
+        (oldest, "Oldest", 1),
+    ]
+    assert len(queries) == 1
 
 
 @pytest.mark.parametrize(

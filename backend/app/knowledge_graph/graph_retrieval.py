@@ -390,7 +390,7 @@ def _mention_context(
 class GraphRetrievalResult:
     chunks: DocumentRetrievedChunks
     status: str | None
-    matched_entity_ids: tuple[str, ...] = ()
+    matched_entity_ids: tuple[str, ...] | None = None
     paths: tuple[GraphPath, ...] = ()
 
 
@@ -542,7 +542,7 @@ class GraphRetrieval:
     ) -> GraphRetrievalResult:
         graph, status = self._snapshot()
         if not graph:
-            return GraphRetrievalResult([], status)
+            return GraphRetrievalResult([], status, ())
         seeds = self.resolve_seed_ids(query, entity_ids)
         preserve_leaves = preserve_leaves or self.verify_paths
         paths: list[GraphPath] = []

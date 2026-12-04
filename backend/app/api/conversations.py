@@ -2,10 +2,20 @@
 # della risposta.
 import json
 from contextlib import closing
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from loguru import logger
@@ -21,6 +31,7 @@ from ..dependencies.scope import get_collection_scope
 from ..models.conversation import (
     AgentToolStep,
     Conversation,
+    ConversationHistoryPage,
     ConversationMessageResponse,
     Conversations,
     citation_fragments,
@@ -170,6 +181,32 @@ def get_all_conversations(
     collection_id: UUID | None = Depends(get_collection_scope),
 ) -> Conversations:
     return repository.get_all(collection_id=collection_id)
+
+
+@router.get(
+    "/history", tags=["conversations"], operation_id="list_conversation_history"
+)
+def list_conversation_history(
+    repository: Annotated[ConversationRepository, Depends(get_conversation_repository)],
+    collection_id: Annotated[UUID | None, Depends(get_collection_scope)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[str | None, Query(max_length=100)] = None,
+) -> ConversationHistoryPage:
+    before = None
+    if cursor is not None:
+        try:
+            timestamp, identifier = cursor.split("|", 1)
+            before = (datetime.fromisoformat(timestamp), UUID(identifier))
+        except ValueError:
+            raise HTTPException(422, "Invalid conversation history cursor") from None
+
+    rows = repository.list_history(collection_id, limit=limit + 1, before=before)
+    items = rows[:limit]
+    next_cursor = None
+    if len(rows) > limit:
+        last = items[-1]
+        next_cursor = f"{last.created_at.isoformat()}|{last.id}"
+    return ConversationHistoryPage(items=items, next_cursor=next_cursor)
 
 
 @router.get(

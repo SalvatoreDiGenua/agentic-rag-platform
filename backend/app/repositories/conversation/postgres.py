@@ -1,6 +1,7 @@
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select, tuple_
 from sqlalchemy.orm import Session, selectinload
 
 from ...database.conversation import (
@@ -15,6 +16,7 @@ from ...models.collection_routing import ConversationRoutingTrace
 from ...models.conversation import (
     AgentToolStep,
     Conversation,
+    ConversationHistoryItem,
     ConversationMessage,
     ConversationMessages,
     Conversations,
@@ -78,6 +80,65 @@ class PostgresConversationRepository(ConversationRepository):
         return [
             self.__to_domain_conversation(conversation_model)
             for conversation_model in conversation_models
+        ]
+
+    def list_history(
+        self,
+        collection_id: UUID | None,
+        *,
+        limit: int,
+        before: tuple[datetime, UUID] | None = None,
+    ) -> list[ConversationHistoryItem]:
+        conversation = ConversationModel
+        query = select(
+            conversation.id, conversation.collection_id, conversation.created_at
+        )
+        if collection_id is not None:
+            query = query.where(conversation.collection_id == collection_id)
+        if before is not None:
+            query = query.where(
+                tuple_(conversation.created_at, conversation.id) < before
+            )
+        # La coppia data e ID ordina anche le conversazioni create nello stesso istante.
+        page = (
+            query.order_by(conversation.created_at.desc(), conversation.id.desc())
+            .limit(limit)
+            .subquery()
+        )
+
+        message = ConversationMessageModel
+        first_question = (
+            select(message.content)
+            .where(message.conversation_id == page.c.id, message.role == "user")
+            .order_by(message.created_at, message.id)
+            .limit(1)
+            .scalar_subquery()
+        )
+        last_reply = (
+            select(func.substr(message.content, 1, 240))
+            .where(message.conversation_id == page.c.id, message.role == "assistant")
+            .order_by(message.created_at.desc(), message.id.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+        rows = self.session.execute(
+            select(
+                page.c.id,
+                page.c.collection_id,
+                page.c.created_at,
+                first_question,
+                last_reply,
+            ).order_by(page.c.created_at.desc(), page.c.id.desc())
+        )
+        return [
+            ConversationHistoryItem(
+                id=identifier,
+                collection_id=collection,
+                created_at=created_at,
+                title=(question or "").strip()[:80] or None,
+                preview=reply or "",
+            )
+            for identifier, collection, created_at, question, reply in rows
         ]
 
     def get(self, conversation_id: UUID) -> Conversation | None:

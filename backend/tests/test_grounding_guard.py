@@ -2,14 +2,17 @@
 # tentativi vengono ancora ammessi e quale testo verificato viene restituito.
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.runnables import RunnableLambda
 
 from app.agents.langchaing_rag import build_langchain_conversation_agent
 from app.agents.middleware.grounding_guard import (
     GUARD_SOURCE,
     evaluate_final_answer,
+    guard_final_answer,
     is_guard_message,
 )
-from app.models.validation import GroundingVerdict
+from app.models.validation import GroundingVerdict, RelevanceGrade, SupportedClaim
+from app.services.validation import ValidationService
 from tests.helpers import (
     FakeRetrievalService,
     ScriptedChatModel,
@@ -234,49 +237,81 @@ def test_language_reminder_ignores_the_guard_message():
 # ---------- evaluate_final_answer (unit) ----------
 
 
-def _messages(check_content: str | None, draft: str = "bozza di prova"):
+def test_evaluate_final_answer_cases():
+    context = _context()
+    draft = "bozza di prova"
+    assert evaluate_final_answer(context, draft) == "missing"
+    context.mark_verification_failed("missing_evidence")
+    assert evaluate_final_answer(context, draft) == "missing"
+    context.mark_verification_failed("grounding_failed")
+    assert evaluate_final_answer(context, draft) == "failed"
+    context.mark_verification_failed("unavailable")
+    assert evaluate_final_answer(context, draft) == "unavailable"
+    chunks = context.retrieval_service.chunks
+    context.register(chunks)
+    context.mark_verified(draft, chunks)
+    assert evaluate_final_answer(context, draft) == "ok"
+
+
+def test_positive_tool_text_does_not_count_as_verification():
+    draft = "bozza di prova"
+    context = _context()
+    context.register(context.retrieval_service.chunks)
     messages = [
         HumanMessage("q"),
-        tool_call_message("check_answer_grounding", {"draft_answer": draft}, "g1"),
+        _check(draft),
+        ToolMessage(
+            content="Bozza VERIFICATA: ok",
+            tool_call_id="g1",
+            name="check_answer_grounding",
+        ),
+        AIMessage(content=draft),
     ]
-    if check_content is not None:
-        messages.append(
-            ToolMessage(
-                content=check_content, tool_call_id="g1", name="check_answer_grounding"
-            )
-        )
-    return messages
+
+    update = guard_final_answer(messages, context)
+
+    assert isinstance(update, HumanMessage)
+    assert is_guard_message(update)
 
 
-def test_evaluate_final_answer_cases():
-    assert evaluate_final_answer([HumanMessage("q")], "risposta") == "missing"
-    assert (
-        evaluate_final_answer(_messages("Bozza VERIFICATA: ok"), "bozza di prova")
-        == "ok"
+def test_guard_restores_exact_reduced_answer_after_successful_recovery():
+    draft = "Trenta giorni, con penale di cento euro."
+    reduced = "Trenta giorni."
+    verdicts = iter(
+        [
+            GroundingVerdict(
+                grounded=False,
+                unsupported_claims=["penale di cento euro"],
+                supported_answer=reduced,
+            ),
+            GroundingVerdict(
+                grounded=True,
+                supported_claims=[SupportedClaim(claim=reduced, evidence_numbers=[1])],
+            ),
+        ]
     )
-    assert (
-        evaluate_final_answer(_messages("Bozza NON verificata. ..."), "bozza di prova")
-        == "failed"
+    validation = ValidationService(
+        RunnableLambda(
+            lambda _: RelevanceGrade(relevant_chunk_numbers=[1], covers_question=False)
+        ),
+        RunnableLambda(lambda _: next(verdicts)),
     )
-    assert (
-        evaluate_final_answer(
-            _messages("Nessun chunk con cui confrontare la bozza"), "bozza di prova"
-        )
-        == "missing"
-    )
-    assert (
-        evaluate_final_answer(
-            _messages("Bozza VERIFICATA: ok"), "tutt altro testo completamente diverso"
-        )
-        == "changed"
-    )
-    assert (
-        evaluate_final_answer(
-            _messages("La verifica automatica non è disponibile in questo momento."),
-            "x",
-        )
-        == "unavailable"
-    )
+    context = _context(validation=validation)
+    result, _ = _run([*GRADED_SEARCH, _check(draft)], context)
+    assert _final(result) == reduced
+    assert context.grounding_submissions == 1
+    assert context.grounding_checks == 2
+    assert context.verification_status == "partial_verified"
+    check_message = result["messages"][-2]
+    assert isinstance(check_message, ToolMessage)
+    assert check_message.text.startswith("Bozza VERIFICATA (ridotta)")
+
+    changed = AIMessage(content=draft, id="final-1")
+    update = guard_final_answer([*result["messages"][:-1], changed], context)
+
+    assert isinstance(update, AIMessage)
+    assert update.text == reduced
+    assert update.id == changed.id
 
 
 # ---------- regressione sul log reale: pagina letta + refuso + limite ----------
@@ -288,9 +323,6 @@ def test_real_log_scenario_page_read_is_visible_to_the_verifier():
     pagina e la bozza risultava 'non verificata'."""
     from uuid import uuid4
 
-    from langchain_core.runnables import RunnableLambda
-
-    from app.services.validation import ValidationService
     from tests.helpers import page_details
 
     page_id = uuid4()
@@ -309,8 +341,6 @@ def test_real_log_scenario_page_read_is_visible_to_the_verifier():
         return GroundingVerdict(
             grounded=ok, unsupported_claims=[] if ok else ["struttura della rete"]
         )
-
-    from app.models.validation import RelevanceGrade
 
     validation = ValidationService(
         RunnableLambda(
@@ -372,7 +402,8 @@ def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():
 def test_guard_rejects_modified_numbers_even_when_word_overlap_is_high():
     draft = "La durata del preavviso contrattuale è di trenta giorni lavorativi."
     changed = "La durata del preavviso contrattuale è di sessanta giorni lavorativi."
-    assert (
-        evaluate_final_answer(_messages("Bozza VERIFICATA: ok", draft), changed)
-        == "changed"
-    )
+    context = _context()
+    chunks = context.retrieval_service.chunks
+    context.register(chunks)
+    context.mark_verified(draft, chunks)
+    assert evaluate_final_answer(context, changed) == "changed"

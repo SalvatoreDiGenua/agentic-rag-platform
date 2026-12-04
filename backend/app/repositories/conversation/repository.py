@@ -1,9 +1,11 @@
 from abc import ABC, abstractmethod
+from datetime import datetime
 from uuid import UUID
 
 from ...models.collection_routing import ConversationRoutingTrace
 from ...models.conversation import (
     Conversation,
+    ConversationHistoryItem,
     ConversationMessage,
     ConversationMessages,
     Conversations,
@@ -23,6 +25,15 @@ class ConversationRepository(ABC):
 
     @abstractmethod
     def get_all(self, collection_id: UUID | None = None) -> Conversations: ...
+
+    @abstractmethod
+    def list_history(
+        self,
+        collection_id: UUID | None,
+        *,
+        limit: int,
+        before: tuple[datetime, UUID] | None = None,
+    ) -> list[ConversationHistoryItem]: ...
 
     @abstractmethod
     def get(self, conversation_id: UUID) -> Conversation | None: ...

@@ -11,6 +11,8 @@ export * from './collectionGraphVisualization';
 export * from './collectionRoutingCandidate';
 export * from './collectionUpdate';
 export * from './conversation';
+export * from './conversationHistoryItem';
+export * from './conversationHistoryPage';
 export * from './conversationMessage';
 export * from './conversationMessageResponse';
 export * from './conversationRoutingTrace';
