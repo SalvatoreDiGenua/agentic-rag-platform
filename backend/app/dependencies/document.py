@@ -30,6 +30,8 @@ def get_scoped_document_repository(
     document_repository: DocumentRepository = Depends(get_document_repository),
     collection_id: UUID | None = Depends(get_collection_scope),
 ) -> DocumentRepository:
+    # Queste rotte leggono in un ambito esplicito. Con ambito attivo, None indica i
+    # documenti senza collezione.
     if isinstance(document_repository, PostgresDocumentRepository) and (
         "collection_id" in request.query_params
         or "conversation_id" in request.path_params

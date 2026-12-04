@@ -1,3 +1,5 @@
+# L'endpoint esegue il solo recupero dei passaggi e specifica quali canali li hanno
+# trovati.
 import time
 from typing import Annotated
 

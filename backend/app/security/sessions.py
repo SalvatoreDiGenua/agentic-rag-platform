@@ -36,6 +36,8 @@ def check_password(password: str, encoded_hash: str) -> bool:
         if len(salt) < 16 or len(expected) != 32:
             return False
         actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
+        # Il confronto a tempo costante evita di rivelare prefissi del digest tramite la
+        # durata della verifica.
         return hmac.compare_digest(actual, expected)
     except (ValueError, TypeError):
         return False
@@ -69,6 +71,8 @@ def verify_session(
         encoded = signer.unsign(token)
         if signer.sign(encoded).decode() != token:
             return False
+        # Si leggono identità e scadenza soltanto dopo aver verificato la firma del
+        # cookie.
         data = json.loads(base64_decode(encoded.decode("ascii")))
         return (
             isinstance(data, dict)

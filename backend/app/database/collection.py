@@ -44,6 +44,8 @@ class CollectionModel(Base):
     ontology_error: Mapped[str | None] = mapped_column(Text)
     reindex_status: Mapped[str] = mapped_column(default="idle")
     reindex_error: Mapped[str | None] = mapped_column(Text)
+    # La chiave esterna viene creata a parte perché ogni versione dell'ontologia punta a
+    # sua volta alla collezione.
     active_ontology_id: Mapped[UUID | None] = mapped_column(
         ForeignKey(
             "collection_ontologies.id",
@@ -63,6 +65,8 @@ class CollectionModel(Base):
     )
 
 
+# L'indice parziale ammette una sola versione approvata per collezione, lasciando
+# consultabili le altre.
 class CollectionOntologyModel(Base):
     __tablename__ = "collection_ontologies"
     __table_args__ = (
@@ -101,6 +105,8 @@ class CollectionOntologyModel(Base):
     )
 
 
+# Un solo job per tipo e collezione permette di sostituire il lavoro in coda con una
+# nuova revisione.
 class CollectionJobModel(Base):
     __tablename__ = "collection_jobs"
     __table_args__ = (

@@ -1,3 +1,6 @@
+# pgvector è reale in queste prove. Gli embedding sintetici rendono prevedibile l'ordine
+# dei risultati e consentono di verificare le citazioni dopo una reindicizzazione.
+
 """Test di integrazione contro un VERO Postgres con pgvector.
 
 Si attivano solo se è impostata TEST_DATABASE_URL, ad esempio:

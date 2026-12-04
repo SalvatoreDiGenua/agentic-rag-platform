@@ -28,6 +28,7 @@ def get_collection_scope(
             and collection_id != conversation.collection_id
         ):
             raise HTTPException(409, "The conversation collection cannot be changed")
+        # Nei turni successivi vale la collezione salvata all'avvio della conversazione.
         collection_id = conversation.collection_id
     if collection_id is not None:
         from ..database.collection import CollectionModel

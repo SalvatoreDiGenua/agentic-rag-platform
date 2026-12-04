@@ -1,3 +1,6 @@
+# Le due interrogazioni fissano la semantica del filtro opzionale, usato solo quando il
+# chiamante indica una collezione.
+
 from unittest.mock import Mock
 from uuid import uuid4
 

@@ -1,3 +1,6 @@
+# Le versioni bloccate rendono ripetibile la misura del validatore SHACL e delle sue
+# dipendenze.
+
 # Isolated pySHACL validation benchmark, Python 3.13 or 3.14.
 html5rdf==1.2.1
 owlrl==7.6.2

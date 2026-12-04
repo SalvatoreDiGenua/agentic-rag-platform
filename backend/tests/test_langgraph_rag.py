@@ -1,3 +1,6 @@
+# Le transizioni del grafo sono esercitate con servizi controllati per osservare i
+# fallback del planner, i tentativi di ricerca e la verifica della risposta.
+
 from unittest.mock import Mock
 from uuid import uuid4
 

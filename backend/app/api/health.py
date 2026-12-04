@@ -1,3 +1,5 @@
+# La sonda controlla anche la raggiungibilità del database con una query che non dipende
+# dalle tabelle applicative.
 from fastapi import APIRouter, Depends
 from ..dependencies.database import get_engine
 from sqlalchemy import Engine, text

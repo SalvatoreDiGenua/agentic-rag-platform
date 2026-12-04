@@ -3,6 +3,7 @@ from alembic import op
 import sqlalchemy as sa
 ${imports if imports else ""}
 
+# Gli identificatori collegano la revisione generata alla cronologia di Alembic.
 revision = ${repr(up_revision)}
 down_revision = ${repr(down_revision)}
 branch_labels = ${repr(branch_labels)}

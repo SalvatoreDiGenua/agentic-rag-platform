@@ -1,3 +1,6 @@
+# Lo stato mostrato per un documento tiene conto della disponibilità del grafo e della
+# versione dell'ontologia.
+
 from datetime import datetime, timedelta
 
 from .checkpoints import EXTRACTION_FORMAT

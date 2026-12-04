@@ -12,6 +12,8 @@ depends_on = None
 
 
 def upgrade():
+    # Il DDL storico resta congelato nel file associato e non dipende dai modelli ORM
+    # correnti.
     statements = json.loads(
         Path(__file__).with_name("20261113_baseline.json").read_text(encoding="utf-8")
     )

@@ -1,3 +1,5 @@
+# Documenti, pagine e chunk hanno identificatori distinti per risalire dal passaggio
+# recuperato alla pagina originale.
 from datetime import datetime
 from typing import Self
 from uuid import UUID, uuid4
@@ -32,6 +34,7 @@ class DocumentSourceSpan(BaseModel):
     end_offset: int = Field(gt=0)
     text: str = Field(min_length=1)
 
+    # Il testo citato deve avere la stessa lunghezza dell'intervallo nella pagina.
     @model_validator(mode="after")
     def validate_offsets(self) -> Self:
         if self.end_offset - self.start_offset != len(self.text):

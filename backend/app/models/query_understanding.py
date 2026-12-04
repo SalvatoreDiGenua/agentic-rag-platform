@@ -1,3 +1,5 @@
+# L'interpretazione propone una ricerca principale e una variante di recupero. La
+# traccia registra i tentativi effettivi.
 from dataclasses import dataclass
 from typing import Annotated, Literal
 from uuid import UUID

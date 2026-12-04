@@ -1,3 +1,6 @@
+# Il confronto tra schemi vuoti e popolati verifica che il bootstrap aggiunga gli
+# oggetti richiesti senza perdere le righe già presenti.
+
 """Verify additive bootstrap on empty and populated isolated PostgreSQL schemas."""
 
 import argparse

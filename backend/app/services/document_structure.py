@@ -1,3 +1,6 @@
+# La ricostruzione del testo mantiene i riferimenti alle pagine anche quando un
+# passaggio attraversa un cambio di pagina.
+
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -24,6 +27,7 @@ class SourceText:
     text: str
     spans: list[tuple[int, DocumentSourceSpan]]
 
+    # Riporta le posizioni del testo riunito negli intervalli delle pagine originali.
     def page_spans(self, start: int, end: int) -> list[DocumentSourceSpan]:
         excerpts = []
         for position, span in self.spans:

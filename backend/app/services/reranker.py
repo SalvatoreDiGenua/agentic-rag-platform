@@ -1,3 +1,6 @@
+# Il riordinamento usa i punteggi del gateway e conserva quelli del recupero originario
+# nei risultati.
+
 from abc import ABC, abstractmethod
 from math import isfinite
 
@@ -70,4 +73,6 @@ class OmniRouteRerankerService(RerankerService):
             )
         except (httpx.RequestError, KeyError, TypeError, ValueError, OverflowError):
             logger.warning("OmniRoute reranking failed or returned invalid results")
+        # Se il gateway non risponde correttamente, l'ordine prodotto dal recupero resta
+        # utilizzabile.
         return chunks[:result_count]

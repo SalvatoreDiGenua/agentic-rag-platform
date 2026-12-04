@@ -1,3 +1,6 @@
+# Il contratto di generazione isola il chiamante dal gateway usato per inviare i prompt
+# al modello.
+
 from abc import ABC, abstractmethod
 
 

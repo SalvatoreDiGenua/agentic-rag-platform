@@ -1,3 +1,4 @@
+# Esclude configurazione locale, cache e test dal contesto di build del backend.
 .env
 .env.*
 __pycache__

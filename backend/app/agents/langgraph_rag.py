@@ -1,3 +1,6 @@
+# L'agente LangGraph rende esplicito il percorso dalla classificazione della domanda
+# alla verifica della risposta.
+
 from collections.abc import Callable
 from functools import lru_cache, partial
 from operator import add
@@ -241,6 +244,7 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
         )
         return {"tool_activity": [step]}
 
+    # La copertura delle fonti decide se tentare un'altra ricerca o iniziare la bozza.
     def grade(
         state: RagState, runtime: Runtime[KnowledgeBaseContext]
     ) -> Command[Literal["search_knowledge_base", "read_page", "finish"]]:
@@ -375,6 +379,7 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
     graph.add_node("draft_answer", draft_answer)
     graph.add_node("check_answer_grounding", verify)
     graph.add_node("finish", finish)
+    # I nodi con uscita condizionale indicano la tappa successiva tramite Command.
     graph.add_edge(START, "route_question")
     graph.add_edge("answer_directly", END)
     graph.add_edge("search_knowledge_base", "grade_retrieved_chunks")

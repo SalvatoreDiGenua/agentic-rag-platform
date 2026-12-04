@@ -1,3 +1,6 @@
+# Il confronto usa le stesse domande e misura esplicitamente la profondità dei candidati
+# per attribuire le differenze alla variante di ricerca.
+
 from contextlib import contextmanager
 
 from app.models.retrieval import RetrievalMode

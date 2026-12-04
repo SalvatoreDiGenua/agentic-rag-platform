@@ -1,3 +1,6 @@
+# L'indicizzazione salva il lavoro a blocchi e pubblica il grafo solo se documento e
+# revisione sono ancora correnti.
+
 """Build a semantic snapshot from already indexed document pages and chunks."""
 
 import argparse
@@ -221,6 +224,8 @@ def index_document(
             ):
                 raise GraphWorkStopped("Graph ontology is no longer current.")
 
+    # Un risultato parziale può sopravvivere al worker e venire riutilizzato al prossimo
+    # tentativo.
     def checkpoint(chunk_id, payload, usage):
         with Session(engine) as session, session.begin():
             if not _scope_is_current(session, document_id, scope):
@@ -259,6 +264,7 @@ def index_document(
             )
         }
 
+    # La pubblicazione ricontrolla il perimetro prima del salvataggio definitivo.
     def finish(graph: Graph | None, *, continuation=False) -> bool:
         input_tokens, output_tokens = run_extractor.token_usage or (None, None)
         with Session(engine) as session, session.begin():

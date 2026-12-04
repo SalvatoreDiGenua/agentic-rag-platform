@@ -1,3 +1,6 @@
+# Le misure partono dopo aver verificato l'equivalenza su input fissi, sia per le prove
+# restituite da SPARQL sia per la soglia del confronto testuale.
+
 """Deterministic, network-free comparison of migrated query/matching engines."""
 
 import json

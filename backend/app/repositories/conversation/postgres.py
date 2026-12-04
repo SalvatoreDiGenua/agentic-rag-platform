@@ -27,6 +27,8 @@ from ...models.document import (
 )
 from .repository import ConversationRepository
 
+# Le relazioni vengono caricate in anticipo per ricostruire le citazioni senza una query
+# per ogni fonte.
 _MESSAGE_RESOURCES = (
     selectinload(ConversationMessageModel.chunk_links)
     .joinedload(ConversationMessageChunkModel.chunk)
@@ -122,6 +124,8 @@ class PostgresConversationRepository(ConversationRepository):
         chunk_scores = {
             resource.chunk_id: resource.score for resource in message.resources
         }
+        # Ogni frammento citato deve appartenere alla collezione scelta all'avvio della
+        # conversazione.
         if chunk_scores:
             conversation = self.session.get(ConversationModel, conversation_id)
             if conversation is None:

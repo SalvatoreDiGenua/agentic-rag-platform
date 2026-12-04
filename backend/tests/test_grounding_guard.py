@@ -1,3 +1,6 @@
+# Il modello simulato può insistere o riscrivere la bozza. I test verificano quali
+# tentativi vengono ancora ammessi e quale testo verificato viene restituito.
+
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agents.langchaing_rag import build_langchain_conversation_agent

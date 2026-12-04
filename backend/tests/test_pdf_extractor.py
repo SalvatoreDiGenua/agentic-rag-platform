@@ -1,3 +1,6 @@
+# Le pagine fisiche contano per il progresso anche se sono bianche. Superamento dei
+# limiti e annullamento devono propagarsi attraverso il fallback di layout.
+
 from unittest.mock import patch
 from uuid import uuid4
 

@@ -1,3 +1,6 @@
+# L'ordine degli eventi NDJSON e le citazioni ricaricate dalla cronologia devono
+# descrivere lo stesso turno, anche quando cambia il tipo di agente.
+
 """The stream exposes the final answer and its verification status."""
 
 import json

@@ -1,3 +1,5 @@
+# Le rotte di autenticazione aprono e chiudono la sessione tramite un cookie firmato e
+# gestito dal browser.
 """Login endpoints. A server-signed HttpOnly cookie stores the session."""
 
 import hmac
@@ -51,6 +53,7 @@ def login(
     ):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
+    # HttpOnly impedisce al codice JavaScript della pagina di leggere il cookie.
     response.set_cookie(
         key=COOKIE_NAME,
         value=create_session(username, secret.get_secret_value()),

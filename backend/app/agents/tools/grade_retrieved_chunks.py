@@ -1,3 +1,6 @@
+# La valutazione di pertinenza decide quali risultati restano disponibili per la
+# verifica e quali aspetti sono ancora scoperti.
+
 from time import perf_counter
 
 from langchain.tools import ToolRuntime, tool

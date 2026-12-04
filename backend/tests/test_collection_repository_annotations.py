@@ -1,3 +1,6 @@
+# La classe espone un metodo chiamato `list`. I test controllano che le annotazioni
+# continuino a risolvere il tipo predefinito di Python.
+
 """Collection method names must not shadow built-in types in annotations."""
 
 from typing import get_type_hints

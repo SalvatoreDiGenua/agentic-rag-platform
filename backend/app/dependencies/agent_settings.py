@@ -8,6 +8,8 @@ from ..repositories.agent_settings import get_agent_settings
 from .database import get_session
 
 
+# La lettura a ogni richiesta rende operative le modifiche amministrative dal turno
+# successivo.
 def get_current_agent_settings(
     session: Session = Depends(get_session),
 ) -> AgentSettings:

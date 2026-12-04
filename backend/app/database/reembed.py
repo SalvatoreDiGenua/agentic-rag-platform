@@ -61,6 +61,8 @@ def reembed_collection(
         after = document_id
         if not leaves:
             continue
+        # Il calcolo remoto avviene a sessione chiusa, così il database non resta in
+        # attesa del modello.
         vectors = []
         for batch in batched(leaves, batch_size):
             embeddings = embedding_service.embed_many([leaf.text for leaf in batch])
@@ -105,6 +107,8 @@ def reembed_collection(
                     for leaf, vector in zip(leaves, vectors, strict=True)
                 ],
             )
+            # Il cambio di modello e i nuovi vettori vengono pubblicati nella stessa
+            # transazione.
             session.execute(
                 update(DocumentModel)
                 .where(DocumentModel.id == document_id)

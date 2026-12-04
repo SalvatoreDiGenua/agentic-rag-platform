@@ -1,3 +1,6 @@
+# Il prompt di sistema dell'agente LangChain definisce la sequenza di ricerca,
+# valutazione e verifica delle fonti.
+
 CONVERSATION_SYSTEM_PROMPT = """Sei un assistente conversazionale che risponde alle domande dell'utente utilizzando una knowledge base composta da documenti.
 
 ## Lingua della risposta (regola prioritaria)

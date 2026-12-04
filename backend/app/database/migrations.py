@@ -79,6 +79,8 @@ def _matches_frozen_baseline(connection, schema: str) -> bool:
     statements = json.loads(
         (MIGRATIONS / "versions" / f"{BASELINE}.json").read_text(encoding="utf-8")
     )
+    # Lo schema temporaneo riproduce la revisione storica con le definizioni generate da
+    # PostgreSQL.
     reference = "baseline_reference_" + uuid4().hex
     quoted = connection.dialect.identifier_preparer.quote(reference)
     original_path = connection.scalar(text("SHOW search_path"))
@@ -144,6 +146,8 @@ def upgrade_schema(engine=None, *, stamp_existing: bool = False) -> None:
         tables = set(inspect(connection).get_table_names(schema=schema)) - {
             "alembic_version"
         }
+        # Lo schema esistente riceve una revisione solo dopo il confronto con la
+        # versione storica attesa.
         if context.get_current_revision() is None and tables:
             if not stamp_existing:
                 raise ValueError(

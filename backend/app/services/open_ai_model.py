@@ -1,3 +1,6 @@
+# La factory condivide la configurazione del gateway e lascia ai chiamanti la scelta dei
+# limiti per ciascun uso.
+
 from functools import lru_cache
 
 from langchain_openai import ChatOpenAI

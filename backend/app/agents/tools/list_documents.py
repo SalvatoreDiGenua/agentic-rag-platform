@@ -1,3 +1,6 @@
+# L'elenco dei documenti è letto dal servizio di recupero, che applica il perimetro
+# documentale del turno.
+
 from langchain.tools import ToolRuntime, tool
 
 from ...models.document import DocumentSummaries

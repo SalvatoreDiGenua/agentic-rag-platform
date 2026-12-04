@@ -1,3 +1,6 @@
+# L'estrazione con il modello produce candidati che vengono controllati sulle citazioni
+# originali del PDF.
+
 """Extract candidate knowledge and anchor it to stored PDF page excerpts."""
 
 import json
@@ -313,6 +316,8 @@ class KnowledgeExtractor:
         with ThreadPoolExecutor(max_workers=self.max_concurrency) as executor:
             pending: list[ChunkSource] = []
             for chunk_id, spans in jobs:
+                # Il checkpoint consente di riprendere il documento senza richiamare il
+                # modello.
                 if chunk_id in self.checkpoints:
                     check_stop(self.stop_event)
                     yield chunk_id, spans, self.checkpoints[chunk_id]

@@ -1,3 +1,6 @@
+# Il middleware controlla che la risposta finale coincida con una bozza verificata sulle
+# fonti.
+
 from typing import Any, Literal
 
 from langchain.agents import AgentState
@@ -177,6 +180,7 @@ def guard_final_answer(
         return None
 
     verdict = evaluate_final_answer(messages, last.text)
+    # Se il modello ha ritoccato una bozza già verificata, recupera il testo approvato.
     if verdict == "changed" and context.has_verified_answer:
         # A positive judge result covers the *draft*, not an independently
         # rephrased final answer. Replace the last AI message by ID in the

@@ -1,3 +1,6 @@
+# Il corpus AI Act percorre l'ammissione HTTP e l'indicizzazione in background.
+# L'accettazione del file è misurata separatamente dalla disponibilità per la ricerca.
+
 """Exercise real upload -> background vectors on the supplied AI Act corpus.
 
 Run with ``python -m benchmarks.ingestion_usability --database-url ...``.

@@ -1,3 +1,6 @@
+# Le fixture PDF esercitano i criteri di adozione senza caricare i modelli Docling,
+# compreso il caso di scansioni senza testo estraibile.
+
 """Exercise the PDF fixtures and adoption gate without Docling models."""
 
 from copy import deepcopy

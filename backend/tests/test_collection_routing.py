@@ -1,3 +1,6 @@
+# La prima domanda usa i metadati per proporre una collezione. Nei casi ambigui o con
+# una scelta non più valida, l'utente deve poter scegliere esplicitamente.
+
 """First-question routing uses metadata only and fails closed on uncertainty."""
 
 from datetime import UTC, datetime

@@ -1,3 +1,6 @@
+# Gli arresti vengono iniettati durante l'elaborazione di un PDF per osservare ripresa
+# dopo interruzione, nuovo tentativo dopo errore e annullamento.
+
 """Real large-PDF interruption, failed-job retry and independent cancellation."""
 
 import argparse

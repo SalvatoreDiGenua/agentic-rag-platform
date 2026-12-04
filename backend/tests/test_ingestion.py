@@ -1,3 +1,6 @@
+# Il worker viene provato con uno stop anticipato e con un heartbeat rifiutato. Il DTO
+# pubblico omette il PDF e le informazioni interne del lease.
+
 from datetime import UTC, datetime
 from uuid import uuid4
 

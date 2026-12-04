@@ -1,3 +1,6 @@
+# L'accettazione HTTP viene isolata dall'elaborazione asincrona per distinguere il
+# rifiuto dell'intero lotto dagli errori relativi a un solo file.
+
 from datetime import UTC, datetime
 from unittest.mock import Mock, patch
 from uuid import uuid4

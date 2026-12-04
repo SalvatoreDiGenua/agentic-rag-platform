@@ -1,3 +1,6 @@
+# Il repository persiste i grafi dei documenti e ricostruisce il corpus RDF entro il
+# perimetro della raccolta.
+
 """Persist asserted RDF by document using the application's SQLAlchemy session."""
 
 from collections import OrderedDict

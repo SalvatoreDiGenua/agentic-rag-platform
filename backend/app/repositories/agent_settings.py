@@ -26,6 +26,8 @@ def get_agent_settings(session: Session) -> AgentSettings:
 def update_agent_settings(
     session: Session, update: AgentSettingsUpdate
 ) -> AgentSettings:
+    # Il primo aggiornamento crea la riga con i valori predefiniti. I successivi
+    # aggiornano solo i campi forniti.
     changes = update.model_dump(exclude_none=True)
     statement = (
         insert(AgentSettingsModel)

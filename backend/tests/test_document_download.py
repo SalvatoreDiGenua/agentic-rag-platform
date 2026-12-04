@@ -1,3 +1,6 @@
+# Il download del PDF usa soltanto il repository. Un inizializzatore di embedding che
+# fallisce rende visibile qualsiasi accoppiamento accidentale.
+
 from uuid import uuid4
 
 from fastapi import FastAPI

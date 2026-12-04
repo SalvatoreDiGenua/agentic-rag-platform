@@ -1,3 +1,5 @@
+# I modelli conservano insieme ai messaggi le fonti recuperate, il risultato della
+# verifica e le attività dell'agente.
 from collections.abc import Iterator
 from datetime import datetime
 from typing import Literal

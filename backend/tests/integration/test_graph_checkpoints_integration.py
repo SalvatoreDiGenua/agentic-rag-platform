@@ -1,3 +1,6 @@
+# Le prove distinguono il progresso intermedio, recuperabile dopo un'interruzione, dallo
+# snapshot RDF che diventa visibile ai lettori dopo la pubblicazione.
+
 """Isolated schema tests; never point these at the application database."""
 
 import os
@@ -104,6 +107,8 @@ def test_no_partial_rdf_and_resume_persists_progress(graph_db):
         calls.append(messages[-1][1])
         return {"entities": [], "relations": []}
 
+    # L'orologio controllato fa scadere la finestra dopo il primo chunk senza attendere
+    # il tempo reale.
     extractor = KnowledgeExtractor(Mock(invoke=invoke), slice_seconds=10)
     with (
         patch("app.knowledge_graph.extraction.monotonic", side_effect=[0, 0, 11]),

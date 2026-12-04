@@ -1,3 +1,6 @@
+# Il gateway è simulato per controllare la distinzione tra embedding di domanda e di
+# passaggio, oltre all'allineamento dei risultati con gli ingressi.
+
 import json
 
 import httpx

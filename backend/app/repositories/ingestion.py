@@ -58,6 +58,7 @@ class IngestionRepository:
     def _setting(self, name, default):
         return getattr(self.settings, name, default)
 
+    # Il lock transazionale serializza le verifiche di capacità tra processi distinti.
     @staticmethod
     def _admission_lock(session):
         session.execute(
@@ -128,6 +129,7 @@ class IngestionRepository:
                 .options(defer(DocumentIngestionJob.source))
                 .where(DocumentIngestionJob.idempotency_key == idempotency_key)
             )
+            # Un retry HTTP riusa il job se coincidono contenuto, nome e collezione.
             if existing is not None:
                 if (
                     existing.content_sha256,
@@ -326,6 +328,7 @@ class IngestionRepository:
                 row.source,
             )
 
+    # Il tentativo corrente può aggiornare il job finché il suo lease resta valido.
     def _fence(self, claim):
         return (
             DocumentIngestionJob.id == claim.id,
@@ -437,6 +440,7 @@ class IngestionRepository:
             )
             if row is None or (stop_event is not None and stop_event.is_set()):
                 return False
+            # Il salvataggio del documento e la chiusura del job sono atomici.
             PostgresDocumentRepository(
                 session,
                 auto_graph_index=self._setting("graph_auto_index", False),

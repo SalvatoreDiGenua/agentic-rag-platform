@@ -1,3 +1,5 @@
+# Il punto d'ingresso applica configurazione HTTP e gestione degli errori prima di
+# montare le rotte FastAPI.
 import os
 
 from dotenv import load_dotenv
@@ -49,6 +51,7 @@ async def invalid_document_handler(request: Request, exc: InvalidDocumentError):
     return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
+# La sonda e le rotte di autenticazione sono accessibili prima che esista una sessione.
 app.include_router(health.router, prefix="/health")
 app.include_router(ingestion.router, dependencies=[Depends(require_user)])
 app.include_router(

@@ -11,6 +11,8 @@ depends_on = None
 
 def upgrade():
     op.execute("SET LOCAL lock_timeout = '5s'")
+    # I documenti già indicizzati mantengono un modello sconosciuto fino al ricalcolo
+    # dei vettori.
     op.add_column("documents", sa.Column("embedding_model", sa.String(), nullable=True))
 
 

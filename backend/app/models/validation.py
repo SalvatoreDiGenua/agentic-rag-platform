@@ -1,3 +1,5 @@
+# La valutazione dei passaggi misura la copertura della domanda. La verifica associa le
+# affermazioni alle evidenze numerate.
 from pydantic import BaseModel, Field
 
 
@@ -10,7 +12,6 @@ class SupportedClaim(BaseModel):
         description="1-based indexes of passages directly supporting this claim. "
         "Never cite loosely related or contradicting passages.",
     )
-
 
 
 class RelevanceGrade(BaseModel):

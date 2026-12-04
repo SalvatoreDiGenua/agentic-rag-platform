@@ -1,3 +1,6 @@
+# La rappresentazione RDF collega le affermazioni alle citazioni e usa identificatori
+# stabili per unirle tra documenti.
+
 """Versioned ontology and RDF representation of document-backed assertions."""
 
 import json

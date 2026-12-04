@@ -1,3 +1,5 @@
+# Il progetto dichiara la versione Python, le dipendenze e la configurazione degli
+# strumenti di sviluppo.
 [project]
 name = "agentic-rag-backend"
 version = "0.0.0"

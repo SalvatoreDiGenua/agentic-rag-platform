@@ -1,3 +1,6 @@
+# Le relazioni reificate sintetiche fanno variare la dimensione del grafo mantenendo
+# costanti i vincoli SHACL da controllare.
+
 """Verify and time isolated pySHACL validation of synthetic reified relations."""
 
 import argparse

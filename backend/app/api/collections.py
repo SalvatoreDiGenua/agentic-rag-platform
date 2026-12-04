@@ -1,3 +1,5 @@
+# Le raccolte delimitano i documenti consultabili e hanno un proprio ciclo di
+# generazione e approvazione dell'ontologia.
 from typing import Annotated
 from uuid import UUID
 
@@ -82,6 +84,7 @@ async def upload_documents(
     document_service: DocumentServiceDep,
     service: CollectionServiceDep,
 ):
+    # Verifica l'esistenza della raccolta prima di iniziare a processare o trasmettere il lotto.
     await run_in_threadpool(invoke, service.get, collection_id)
     return await bulk_upload_response(
         request, response, files, document_service, collection_id=collection_id

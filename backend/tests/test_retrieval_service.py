@@ -1,3 +1,6 @@
+# I sostituti consentono di osservare la profondità dei candidati, il limite restituito
+# e quali dipendenze vengono attivate da ciascuna modalità di ricerca.
+
 from unittest.mock import Mock
 from uuid import uuid4
 

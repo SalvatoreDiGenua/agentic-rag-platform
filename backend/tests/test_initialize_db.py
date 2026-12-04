@@ -1,3 +1,6 @@
+# Il bootstrap viene osservato senza un server reale per controllare l'abilitazione di
+# pgvector e le dipendenze tra le tabelle registrate.
+
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 

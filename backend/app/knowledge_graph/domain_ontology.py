@@ -1,3 +1,6 @@
+# Il vocabolario della raccolta usa identificatori RDF propri per interpretare classi e
+# relazioni di dominio.
+
 """Compile validated collection schemas under server-owned RDF namespaces."""
 
 import json

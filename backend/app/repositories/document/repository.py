@@ -15,6 +15,8 @@ from ...models.document import (
 )
 
 
+# Il contratto consente ai servizi di usare documenti, pagine e risultati di ricerca
+# senza dipendere da SQLAlchemy.
 class DocumentRepository(ABC):
     @abstractmethod
     def get(self, document_id: UUID) -> Document | None: ...

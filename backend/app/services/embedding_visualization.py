@@ -1,3 +1,6 @@
+# La proiezione bidimensionale mostra come la domanda e i passaggi recuperati si
+# collocano rispetto al corpus.
+
 import uuid
 from pathlib import Path
 

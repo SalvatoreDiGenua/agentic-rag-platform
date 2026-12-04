@@ -1,3 +1,6 @@
+# La vista del grafo applica limiti di dimensione e controlla la provenienza delle
+# citazioni prima di esporle.
+
 """Bounded persisted assertions; no inference, indexing or provider calls."""
 
 import json
@@ -385,6 +388,7 @@ def _merge(items, incoming):
 
 def _bounded_graph(nodes, edges):
     admitted_nodes, admitted_edges = set(), []
+    # Gli archi hanno priorità sui nodi isolati e sono ammessi con entrambi gli estremi.
     for edge in sorted(edges.values(), key=lambda item: item.id):
         endpoints = {edge.source, edge.target}
         if (

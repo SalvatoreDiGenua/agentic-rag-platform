@@ -1,3 +1,5 @@
+# Il contratto distingue la modalità richiesta da quella effettiva, ad esempio quando il
+# grafo è indisponibile.
 from enum import StrEnum
 from typing import Literal
 from uuid import UUID

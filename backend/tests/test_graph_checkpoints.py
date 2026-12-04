@@ -1,3 +1,6 @@
+# Il replay deve riusare i risultati già convalidati senza interrogare di nuovo il
+# modello per i chunk coperti dal checkpoint.
+
 from threading import Event
 from unittest.mock import Mock, patch
 from uuid import uuid4

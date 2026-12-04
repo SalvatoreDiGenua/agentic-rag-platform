@@ -1,4 +1,8 @@
+# La pertinenza abilita il passaggio al grounding. Le fonti della risposta dipendono poi
+# dalle citazioni valide riferite alle singole affermazioni.
+
 """Regression tests for grading gates and traceable source attribution."""
+
 from uuid import uuid4
 
 from langchain_core.runnables import RunnableLambda
@@ -29,7 +33,9 @@ def test_search_results_must_be_graded_before_grounding():
                 or GroundingVerdict(
                     grounded=True,
                     supported_claims=[
-                        SupportedClaim(claim="Unix usa una directory radice.", evidence_numbers=[1])
+                        SupportedClaim(
+                            claim="Unix usa una directory radice.", evidence_numbers=[1]
+                        )
                     ],
                 )
             ),
@@ -37,34 +43,52 @@ def test_search_results_must_be_graded_before_grounding():
     )
     rt = runtime_for(ctx)
 
-    search_knowledge_base.func(query="unix root directory", depth_search="normal", runtime=rt)
-    blocked = check_answer_grounding.func(draft_answer="Unix usa una directory radice.", runtime=rt)
+    search_knowledge_base.func(
+        query="unix root directory", depth_search="normal", runtime=rt
+    )
+    blocked = check_answer_grounding.func(
+        draft_answer="Unix usa una directory radice.", runtime=rt
+    )
     assert "Grounding BLOCCATO" in blocked
     assert ctx.grounding_checks == 0
     assert seen == []
 
     grade_retrieved_chunks.func(question="Filesystem Unix?", runtime=rt)
-    message = check_answer_grounding.func(draft_answer="Unix usa una directory radice.", runtime=rt)
+    message = check_answer_grounding.func(
+        draft_answer="Unix usa una directory radice.", runtime=rt
+    )
     assert "VERIFICATA" in message
     assert ctx.verification_status == "verified"
     assert [c.chunk_id for c in ctx.verified_retrieved_chunks()] == [unix.chunk_id]
-    assert ctx.verified_claims == [{
-        "claim": "Unix usa una directory radice.",
-        "chunk_ids": [unix.chunk_id],
-        "page_ids": [],
-    }]
+    assert ctx.verified_claims == [
+        {
+            "claim": "Unix usa una directory radice.",
+            "chunk_ids": [unix.chunk_id],
+            "page_ids": [],
+        }
+    ]
 
 
 def test_relaxed_search_must_grade_all_pending_and_drop_transformer_chunks():
-    unix = make_chunk("UNIX provides hierarchical directories, mount and file operations.", 0.9, "unix.pdf")
-    irrelevant = make_chunk("Transformer encoder attention matrices and heads.", 0.34, "attention_is_all_you_need.pdf")
+    unix = make_chunk(
+        "UNIX provides hierarchical directories, mount and file operations.",
+        0.9,
+        "unix.pdf",
+    )
+    irrelevant = make_chunk(
+        "Transformer encoder attention matrices and heads.",
+        0.34,
+        "attention_is_all_you_need.pdf",
+    )
     grounding_prompts = []
     grade_prompts = []
 
     def grader(messages):
         grade_prompts.append(messages[1][1])
         return RelevanceGrade(
-            relevant_chunk_numbers=[1], covers_question=False, missing_aspects=["inode details"]
+            relevant_chunk_numbers=[1],
+            covers_question=False,
+            missing_aspects=["inode details"],
         )
 
     def checker(messages):
@@ -79,15 +103,21 @@ def test_relaxed_search_must_grade_all_pending_and_drop_transformer_chunks():
             ],
         )
 
-    ctx = make_context(FakeRetrievalService([unix, irrelevant]), _validation(grader, checker))
+    ctx = make_context(
+        FakeRetrievalService([unix, irrelevant]), _validation(grader, checker)
+    )
     rt = runtime_for(ctx)
 
-    search_knowledge_base.func(query="Unix filesystem", depth_search="normal", runtime=rt)
+    search_knowledge_base.func(
+        query="Unix filesystem", depth_search="normal", runtime=rt
+    )
     grade_retrieved_chunks.func(question="Filesystem Unix?", runtime=rt)
     search_knowledge_base.func(query="Unix inode", depth_search="relaxed", runtime=rt)
     assert irrelevant.chunk_id in ctx.pending_grade_ids
 
-    blocked = check_answer_grounding.func(draft_answer="Unix usa directory gerarchiche.", runtime=rt)
+    blocked = check_answer_grounding.func(
+        draft_answer="Unix usa directory gerarchiche.", runtime=rt
+    )
     assert "Grounding BLOCCATO" in blocked
     assert ctx.grounding_checks == 0
 
@@ -103,7 +133,9 @@ def test_relaxed_search_must_grade_all_pending_and_drop_transformer_chunks():
     assert not ctx.pending_grade_ids
     assert irrelevant.chunk_id in ctx.rejected_chunk_ids
 
-    reply = check_answer_grounding.func(draft_answer="Unix usa directory gerarchiche.", runtime=rt)
+    reply = check_answer_grounding.func(
+        draft_answer="Unix usa directory gerarchiche.", runtime=rt
+    )
     assert "VERIFICATA" in reply
     assert "attention matrices" not in grounding_prompts[-1]
     assert "unix.pdf" in grounding_prompts[-1]
@@ -121,15 +153,19 @@ def test_only_claim_cited_passages_are_returned_not_all_graded_candidates():
         "Unix ha directory gerarchiche.",
         [directory, mount, other],
         [
-            SupportedClaim(claim="Unix ha directory gerarchiche.", evidence_numbers=[1]),
+            SupportedClaim(
+                claim="Unix ha directory gerarchiche.", evidence_numbers=[1]
+            ),
         ],
     )
     assert [c.chunk_id for c in ctx.verified_retrieved_chunks()] == [directory.chunk_id]
-    assert ctx.verified_claims == [{
-        "claim": "Unix ha directory gerarchiche.",
-        "chunk_ids": [directory.chunk_id],
-        "page_ids": [],
-    }]
+    assert ctx.verified_claims == [
+        {
+            "claim": "Unix ha directory gerarchiche.",
+            "chunk_ids": [directory.chunk_id],
+            "page_ids": [],
+        }
+    ]
 
 
 def test_out_of_range_claim_citation_is_discarded_without_inventing_resources():
@@ -137,7 +173,8 @@ def test_out_of_range_claim_citation_is_discarded_without_inventing_resources():
     ctx = make_context()
     ctx.register([chunk])
     ctx.mark_verified(
-        "Unix è gerarchico.", [chunk],
+        "Unix è gerarchico.",
+        [chunk],
         [SupportedClaim(claim="Unix è gerarchico.", evidence_numbers=[42, 0])],
     )
     assert ctx.verified_retrieved_chunks() == []
@@ -154,19 +191,24 @@ def test_page_support_is_attributed_to_page_not_arbitrary_chunk():
     from tests.helpers import page_details
 
     page_id = uuid4()
-    retrieved = make_chunk("A truncated sentence about the filesystem...", 0.9, page_id=page_id)
+    retrieved = make_chunk(
+        "A truncated sentence about the filesystem...", 0.9, page_id=page_id
+    )
     page = page_details(page_id, "The root filesystem supports directories.")
     ctx = make_context()
     ctx.register([retrieved])
     ctx.register_page(page, page.text)
     # The judge only cited the full page, not the retrieved excerpt.
     ctx.mark_verified(
-        "Unix usa directory.", [retrieved, ctx.pages_read[page_id]],
+        "Unix usa directory.",
+        [retrieved, ctx.pages_read[page_id]],
         [SupportedClaim(claim="Unix usa directory.", evidence_numbers=[2])],
     )
     assert ctx.verified_retrieved_chunks() == []
-    assert ctx.verified_claims == [{
-        "claim": "Unix usa directory.",
-        "chunk_ids": [],
-        "page_ids": [page_id],
-    }]
+    assert ctx.verified_claims == [
+        {
+            "claim": "Unix usa directory.",
+            "chunk_ids": [],
+            "page_ids": [page_id],
+        }
+    ]

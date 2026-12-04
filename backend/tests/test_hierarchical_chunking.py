@@ -1,3 +1,6 @@
+# Gli esempi comprendono confini di pagina e testo ripetuto per verificare che ogni
+# chunk conservi gli offset e il collegamento al proprio contesto.
+
 from uuid import uuid4
 
 from app.models.document import DocumentPage

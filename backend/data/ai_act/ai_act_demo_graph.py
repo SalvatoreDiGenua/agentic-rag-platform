@@ -1,3 +1,5 @@
+# La fixture dimostrativa genera grafo e ontologia con riferimenti agli stessi documenti
+# importati dal dump.
 """Compile the hand-authored AI Act fixture for the demo restore script."""
 
 import json
@@ -35,6 +37,7 @@ def graph_seed_sql(seed: Path) -> bytes:
         )
         for key, (kind, name, *extra) in fixture["entities"].items()
     }
+    # Usa la stessa mappa di ID per le evidenze RDF e per le righe importate in PostgreSQL.
     statements = defaultdict(list)
     class_evidence = {}
     relation_evidence = {}

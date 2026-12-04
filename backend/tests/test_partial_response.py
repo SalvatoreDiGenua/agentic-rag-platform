@@ -1,3 +1,6 @@
+# La sintesi al limite di esecuzione usa le prove già valutate. Senza una bozza non si
+# espongono estratti al posto della risposta.
+
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.agents.langchaing_rag import build_langchain_conversation_agent

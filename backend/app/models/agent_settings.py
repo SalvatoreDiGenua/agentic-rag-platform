@@ -1,3 +1,5 @@
+# Il contratto delle impostazioni consente di aggiornare separatamente il tipo di agente
+# e il retrieval.
 from enum import StrEnum
 from typing import Self
 

@@ -71,6 +71,8 @@ class CollectionRepository:
             is not None
         )
 
+    # Il classificatore riceve solo collezioni con documenti e, se presente, il gruppo
+    # dei documenti indipendenti.
     def routing_candidates(self) -> list[CollectionRoutingCandidate]:
         rows = self.session.execute(
             select(
@@ -228,6 +230,8 @@ class CollectionRepository:
             raise LookupError("Ontology not found.")
         return row
 
+    # Le citazioni a sostegno dell'ontologia devono comparire nelle pagine della stessa
+    # collezione.
     def validate_evidence(
         self, collection_id: UUID, schema: OntologySchema, *, required: bool = False
     ) -> None:
@@ -301,6 +305,8 @@ class CollectionRepository:
             )
             .order_by(ranked_documents.c.position)
         ).all()
+        # Dividere il budget fra i documenti selezionati limita il peso dei documenti
+        # più lunghi.
         document_budget = 36000 // selected_count
         samples = (
             self._diversified_samples(collection_id, documents, document_budget)

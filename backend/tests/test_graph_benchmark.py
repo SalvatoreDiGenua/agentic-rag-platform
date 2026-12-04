@@ -1,3 +1,6 @@
+# Le fixture sintetiche rendono verificabili i calcoli sulle citazioni e la
+# compatibilità dei dataset senza eseguire un confronto tramite l'API.
+
 import csv
 import hashlib
 import json

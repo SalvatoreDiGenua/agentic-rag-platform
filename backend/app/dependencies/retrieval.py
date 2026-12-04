@@ -23,6 +23,8 @@ def get_scoped_document_repository(
     session: Session = Depends(get_session),
     repository: DocumentRepository = Depends(get_document_repository),
 ) -> DocumentRepository:
+    # Il recupero su PostgreSQL applica sempre l'ambito, anche quando si cercano i soli
+    # documenti indipendenti.
     if isinstance(repository, PostgresDocumentRepository):
         return PostgresDocumentRepository(
             session,
@@ -33,6 +35,8 @@ def get_scoped_document_repository(
     return repository
 
 
+# Le factory rinviano l'inizializzazione ai percorsi che richiedono davvero embedding o
+# riordino.
 def get_query_embedding_factory() -> Callable[[], EmbeddingService]:
     return get_embedding_service
 

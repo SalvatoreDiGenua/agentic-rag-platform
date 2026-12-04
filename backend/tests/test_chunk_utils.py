@@ -1,3 +1,6 @@
+# La deduplicazione deve conservare il primo rappresentante di ogni gruppo e lasciare in
+# ordine i chunk distinti.
+
 from app.services.chunk_utils import deduplicate_chunks
 from tests.helpers import make_chunk
 
@@ -13,7 +16,10 @@ def test_removes_near_identical_chunks_keeping_the_first():
 
 
 def test_keeps_distinct_chunks_and_order():
-    chunks = [make_chunk(f"argomento diverso numero {i} con parole uniche{i}") for i in range(4)]
+    chunks = [
+        make_chunk(f"argomento diverso numero {i} con parole uniche{i}")
+        for i in range(4)
+    ]
     assert deduplicate_chunks(chunks) == chunks
 
 

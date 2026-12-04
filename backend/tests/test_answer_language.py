@@ -1,3 +1,6 @@
+# Il promemoria linguistico deve seguire l'ultima domanda anche nelle chiamate al
+# modello successive all'uso di uno strumento.
+
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from app.agents.langchaing_rag import build_langchain_conversation_agent

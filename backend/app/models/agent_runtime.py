@@ -1,3 +1,4 @@
+# Entrambe le modalità di esecuzione passano all'agente lo stesso contesto tipizzato.
 from collections.abc import Generator
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar

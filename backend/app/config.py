@@ -1,3 +1,5 @@
+# Il modello delle impostazioni convalida la configurazione dei servizi esterni e i
+# limiti operativi del backend.
 from functools import lru_cache
 
 from pydantic import Field, SecretStr
@@ -150,6 +152,7 @@ class Settings(BaseSettings):
 
     @property
     def graph_extraction_model(self) -> str:
+        # Un valore vuoto eredita il modello generale del gateway.
         return self.graph_index_model.strip() or self.omniroute_model
 
 

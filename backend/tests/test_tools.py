@@ -1,3 +1,6 @@
+# I tool vengono chiamati con un contesto controllato per verificare come registrano le
+# fonti, applicano i limiti e trasformano il risultato in un evento.
+
 from importlib import import_module
 from unittest.mock import Mock
 from uuid import uuid4

@@ -1,3 +1,6 @@
+# Ogni messaggio deve leggere la configurazione aggiornata e avere un contesto proprio,
+# sia per la risposta singola sia per lo streaming.
+
 """Administration changes must reach the next turn, including existing chats."""
 
 import json

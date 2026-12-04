@@ -1,3 +1,6 @@
+# I casi esplicitano quando una domanda pianificata o riformulata può consumare un
+# tentativo e quando la valutazione dei risultati deve precedere una nuova ricerca.
+
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Lock
 

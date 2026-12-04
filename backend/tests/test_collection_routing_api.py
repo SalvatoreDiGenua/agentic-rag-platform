@@ -1,3 +1,6 @@
+# Uno stato di instradamento non risolto resta una risposta HTTP ordinaria. Lo streaming
+# parte solo quando il perimetro della conversazione è confermato.
+
 """The start endpoint is authenticated and never streams an unresolved question."""
 
 from types import SimpleNamespace

@@ -36,6 +36,8 @@ class DocumentIngestionJob(Base):
         Index("ix_ingestion_scope_created", "collection_id", "created_at", "id"),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    # La chiave di idempotenza permette di riconoscere una richiesta di caricamento
+    # ripetuta.
     idempotency_key: Mapped[UUID] = mapped_column(unique=True)
     filename: Mapped[str] = mapped_column(Text)
     collection_id: Mapped[UUID | None] = mapped_column(
@@ -51,6 +53,8 @@ class DocumentIngestionJob(Base):
     completed_units: Mapped[int] = mapped_column(default=0)
     total_units: Mapped[int | None]
     attempts: Mapped[int] = mapped_column(default=0)
+    # Revisione e token del lease distinguono i tentativi e impediscono a un worker
+    # superato di pubblicare.
     revision: Mapped[UUID] = mapped_column(default=uuid4)
     lease_token: Mapped[UUID | None]
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

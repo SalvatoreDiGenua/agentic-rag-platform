@@ -1,3 +1,6 @@
+# Il budget del tokenizer viene imposto durante la prova per rilevare troncamenti dei
+# chunk o lotti di embedding oltre capacità.
+
 import json
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -62,6 +65,8 @@ def test_worker_embeds_complete_leaves_with_runtime_token_budget(monkeypatch):
         _, _, chunks = IngestionProcessor().prepare(
             claim, lambda *_: None, lambda: None
         )
+    # Si disabilita il troncamento per misurare la lunghezza integrale del testo
+    # ricevuto dal gateway simulato.
     counter = Tokenizer.from_str(tokenizer.to_str())
     counter.no_truncation()
     assert sent_batches == [sentences]

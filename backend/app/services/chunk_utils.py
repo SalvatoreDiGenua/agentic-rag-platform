@@ -1,3 +1,6 @@
+# Le euristiche testuali eliminano passaggi quasi identici e segnalano estratti che
+# sembrano interrompersi a metà frase.
+
 import re
 
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks

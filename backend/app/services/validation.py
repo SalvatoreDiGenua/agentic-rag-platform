@@ -1,3 +1,6 @@
+# La pertinenza dei passaggi e la fedeltà della bozza sono valutate separatamente con
+# risposte strutturate.
+
 from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import Runnable
 
@@ -47,6 +50,8 @@ dalle chiamate che consumano quel valore.
 Considera soltanto i passaggi effettivamente inclusi nella richiesta di verifica."""
 
 
+# I numeri sono locali alla richiesta e permettono di risalire al testo immutato della
+# fonte.
 def format_numbered_passages(chunks: DocumentRetrievedChunks) -> str:
     return "\n\n".join(
         f"[{number}] (da: {chunk.document_name})\n{chunk.text}"

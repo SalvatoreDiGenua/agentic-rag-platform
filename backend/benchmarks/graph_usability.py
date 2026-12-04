@@ -1,3 +1,6 @@
+# Le prove deterministiche esercitano i checkpoint sui documenti persistiti. Un campione
+# limitato a parte misura le chiamate effettive di estrazione.
+
 """Deterministic checkpoint mechanics on persisted corpus; separate bounded live sample.
 
 No vector/document mutations, resets, or partial RDF snapshots. The deterministic

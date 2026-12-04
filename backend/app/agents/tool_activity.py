@@ -1,3 +1,6 @@
+# Gli eventi degli strumenti espongono alla chat solo gli argomenti e gli esiti previsti
+# per la visualizzazione.
+
 import json
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Literal

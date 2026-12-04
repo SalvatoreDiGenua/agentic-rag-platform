@@ -1,3 +1,6 @@
+# Eventi di sistema e terminazioni inattese sono simulati per osservare l'arresto
+# coordinato dei due worker e l'eventuale richiesta di riavvio.
+
 import asyncio
 import signal
 from contextlib import asynccontextmanager

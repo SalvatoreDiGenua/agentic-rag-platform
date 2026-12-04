@@ -1,3 +1,6 @@
+# Il servizio combina le modalità di recupero e comunica la modalità effettiva quando il
+# grafo non è utilizzabile.
+
 from __future__ import annotations
 
 from collections import Counter
@@ -62,6 +65,8 @@ class RetrievalOutcome:
         )
 
 
+# La fusione usa la posizione in classifica perché i punteggi di origine hanno scale
+# diverse.
 def _fuse(
     rankings: Sequence[tuple[RankedChannel, DocumentRetrievedChunks]], top_k: int
 ) -> tuple[DocumentRetrievedChunks, dict[UUID, list[RankedChannel]]]:

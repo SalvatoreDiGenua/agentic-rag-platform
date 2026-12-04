@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from .conversation import ConversationMessageChunkModel
 
 
+# Il PDF originale conserva il legame con le pagine e i frammenti indicizzati.
 class DocumentModel(Base):
     __tablename__ = "documents"
 
@@ -92,6 +93,7 @@ class DocumentChunkModel(Base):
             postgresql_with={"m": 16, "ef_construction": 64},
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        # La ricerca lessicale indicizza gli stessi frammenti foglia di quella vettoriale.
         Index(
             "ix_document_chunks_text_fts",
             sql_text("to_tsvector('simple', text)"),
@@ -112,6 +114,7 @@ class DocumentChunkModel(Base):
     chunk_index: Mapped[int] = mapped_column(nullable=False)
     text: Mapped[str] = mapped_column(nullable=False)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(VECTOR_DIMENSIONS))
+    # Il genitore fornisce un passaggio più ampio da recuperare come contesto.
     parent_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("document_chunks.id", ondelete="SET NULL"), index=True
     )

@@ -1,3 +1,6 @@
+# Le prove distinguono le relazioni inferite dalle affermazioni con una fonte
+# documentale e verificano come si conservano le fonti in un round trip RDF.
+
 from uuid import uuid4
 
 from rdflib import OWL, RDF, RDFS, Graph, Literal

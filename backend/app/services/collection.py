@@ -1,3 +1,6 @@
+# Il servizio applica le regole per i metadati delle raccolte e per il passaggio da
+# bozza a ontologia attiva.
+
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select, update

@@ -1,3 +1,6 @@
+# Le stesse domande e fonti attese sono usate per confrontare retrieval vettoriale, a
+# grafo e ibrido tramite l'API effettiva.
+
 """Compare Vector RAG, GraphRAG and Hybrid GraphRAG against the live API."""
 
 import argparse
@@ -222,6 +225,8 @@ def _matches(candidate: Reference, reference: Reference) -> bool:
     )
 
 
+# La copertura della risposta conta ciascuna fonte attesa una volta, anche quando
+# compare in più citazioni.
 def answer_reference_metrics(
     citations: list[Reference], expected: list[Reference]
 ) -> tuple[float | None, bool | None]:

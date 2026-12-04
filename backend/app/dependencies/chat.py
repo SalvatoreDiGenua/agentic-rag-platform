@@ -11,6 +11,8 @@ from .llm import get_llm_service
 from .retrieval import get_retrieval_service, get_scoped_document_repository
 
 
+# Il servizio di chat condivide con il recupero documentale lo stesso ambito della
+# collezione.
 def get_chat_service(
     retrieval_service: RetrievalService = Depends(get_retrieval_service),
     embedding_service: EmbeddingService = Depends(get_embedding_service),

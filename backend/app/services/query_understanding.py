@@ -1,3 +1,6 @@
+# Il pianificatore risolve i riferimenti conversazionali e associa la domanda a entità
+# già presenti nel grafo.
+
 import json
 import unicodedata
 from collections.abc import Callable, Sequence

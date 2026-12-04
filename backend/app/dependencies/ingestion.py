@@ -8,6 +8,8 @@ from ..repositories.ingestion import IngestionRepository
 from .database import get_engine
 
 
+# Accettazione e consultazione dei job richiedono il database, senza caricare i modelli
+# usati dal worker.
 def get_ingestion_repository(
     engine: Engine = Depends(get_engine), settings: Settings = Depends(get_settings)
 ) -> IngestionRepository:

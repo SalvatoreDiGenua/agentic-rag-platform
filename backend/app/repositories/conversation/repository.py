@@ -10,6 +10,8 @@ from ...models.conversation import (
 )
 
 
+# Il servizio usa questo contratto per conservare messaggi, citazioni e traccia di
+# instradamento.
 class ConversationRepository(ABC):
     @abstractmethod
     def create(

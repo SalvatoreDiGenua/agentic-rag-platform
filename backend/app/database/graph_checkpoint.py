@@ -10,6 +10,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from .base import Base
 
 
+# La chiave distingue i checkpoint per versione dell'ontologia e formato di estrazione,
+# oltre che per frammento.
 class DocumentGraphExtractionCheckpointModel(Base):
     __tablename__ = "document_graph_extraction_checkpoints"
 
@@ -29,6 +31,8 @@ class DocumentGraphExtractionCheckpointModel(Base):
     )
 
 
+# Lo stato per documento consente di riprendere l'estrazione dai checkpoint compatibili
+# dopo un'interruzione.
 class DocumentGraphWorkModel(Base):
     __tablename__ = "document_graph_work"
     __table_args__ = (

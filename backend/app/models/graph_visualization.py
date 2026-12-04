@@ -1,3 +1,5 @@
+# La vista separa le asserzioni ricavate dai documenti dalle classi e relazioni
+# dell'ontologia approvata.
 """Read-only graph views: document assertions and approved declarations."""
 
 from uuid import UUID

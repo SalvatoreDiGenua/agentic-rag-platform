@@ -1,3 +1,6 @@
+# Il protocollo appaia letture equivalenti e distingue quelle a freddo da quelle che
+# possono riutilizzare uno snapshot RDF già caricato.
+
 """Paired scoped RDF reads on a synthetic, isolated PostgreSQL/pgvector database.
 
 Run from backend/ with GRAPH_CACHE_DATABASE_URL pointing to a disposable database:
@@ -280,6 +283,8 @@ def run(admin, database_url, relations, documents, runs, baseline_only):
         collection_id = create_fixture(engine, relations, documents)
         modes = ["baseline"] if baseline_only else ["baseline", "cold", "warm"]
         samples = {mode: [] for mode in modes}
+        # La lettura di riferimento fissa fatti e prove attesi prima delle misure, per
+        # verificare l'equivalenza durante ogni esecuzione.
         _, expected, _ = measure(engine, collection_id, "baseline")
         assert len(expected[0]) == relations
         assert len(expected[3]) == relations

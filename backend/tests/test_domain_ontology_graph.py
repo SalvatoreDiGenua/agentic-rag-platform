@@ -1,3 +1,6 @@
+# I test seguono i dati dall'estrazione alla pubblicazione RDF, verificando il perimetro
+# della collezione, le prove testuali e la validità dell'ontologia attiva.
+
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 from uuid import uuid4

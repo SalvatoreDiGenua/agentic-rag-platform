@@ -1,3 +1,5 @@
+# I campi che usano NonEmptyString condividono la stessa normalizzazione degli spazi e
+# il rifiuto di testi vuoti.
 from typing import Annotated
 from pydantic import AfterValidator
 

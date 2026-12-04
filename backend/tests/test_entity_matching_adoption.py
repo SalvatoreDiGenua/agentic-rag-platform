@@ -1,3 +1,6 @@
+# I candidati sintetici saturano il limite di ricerca e includono omonimi per
+# controllare che la corrispondenza approssimata conservi l'identità delle entità.
+
 """Candidate recall under saturation; fuzzy matches never become documentary seeds."""
 
 import pytest

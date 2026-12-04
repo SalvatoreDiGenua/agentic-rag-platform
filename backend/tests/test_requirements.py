@@ -1,3 +1,6 @@
+# I test confrontano le dipendenze pip e uv per rilevare divergenze tra installazioni di
+# produzione e di sviluppo.
+
 import tomllib
 from pathlib import Path
 

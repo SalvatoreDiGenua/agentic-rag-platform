@@ -1,3 +1,6 @@
+# I cookie firmati con il formato storico sono fixture di compatibilità. I casi anomali
+# controllano firme e scadenze prima di accettare una sessione.
+
 import base64
 import hashlib
 import hmac

@@ -12,6 +12,7 @@ from .connection import get_engine
 
 
 def main() -> int:
+    # La diagnostica distingue gli errori di configurazione da quelli di connessione.
     try:
         settings = get_settings()
     except Exception as exc:  # noqa: BLE001 - report only the exception type
@@ -47,7 +48,7 @@ def main() -> int:
         print(f"Core tables present: {tables}/2")
         return 0
     except Exception as exc:  # noqa: BLE001 - redact driver errors at the CLI boundary
-        # Avoid printing full DSNs and secrets from chained DB exceptions.
+        # Mostrare solo il tipo di errore evita di esporre credenziali o stringhe di connessione.
         print(
             f"Connection FAILED ({type(exc).__name__}). "
             "Check 'docker compose logs db backend', the DB volume's "

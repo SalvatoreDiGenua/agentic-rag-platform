@@ -1,3 +1,6 @@
+# L'adattatore invia i prompt al gateway OmniRoute e controlla che la risposta contenga
+# testo utilizzabile.
+
 import httpx
 from langchain_openai import ChatOpenAI
 from openai import APIStatusError

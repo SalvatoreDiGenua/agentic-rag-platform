@@ -1,3 +1,6 @@
+# I casi coprono la visibilità di snapshot, fatti e ontologie nella vista a grafo,
+# compresa la verifica del proprietario del documento selezionato.
+
 """Pure RDF and isolated in-memory query tests: never use the application DB."""
 
 import json

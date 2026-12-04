@@ -1,3 +1,4 @@
+# Strumenti per test, lint e controlli locali prima dei commit.
 pre-commit==4.7.0
 pytest>=8
 ruff==0.16.10

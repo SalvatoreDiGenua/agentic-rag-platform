@@ -1,3 +1,6 @@
+# Un documento senza vettori validi deve fallire prima del salvataggio, così non rimane
+# un PDF che la ricerca non potrebbe restituire.
+
 from unittest.mock import Mock
 
 import pytest

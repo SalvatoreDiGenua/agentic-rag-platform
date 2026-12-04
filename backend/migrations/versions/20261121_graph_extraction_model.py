@@ -11,6 +11,8 @@ depends_on = None
 
 def upgrade():
     op.execute("SET LOCAL lock_timeout = '5s'")
+    # Il modello registrato permette di riconoscere i checkpoint compatibili durante la
+    # ripresa.
     op.add_column(
         "document_graph_work", sa.Column("extraction_model", sa.String(), nullable=True)
     )

@@ -1,3 +1,6 @@
+# Il servizio produce vettori per domande e passaggi e controlla che il gateway rispetti
+# dimensione e ordine attesi.
+
 from functools import lru_cache
 from math import isfinite
 
@@ -57,6 +60,8 @@ class EmbeddingService:
     def vector_size(self) -> int:
         return VECTOR_DIMENSIONS
 
+    # Il gateway riceve compiti diversi per vettorizzare una query o un passaggio del
+    # corpus.
     def embed(self, text: str) -> list[float]:
         return self._embed([text], task="retrieval.query")[0]
 

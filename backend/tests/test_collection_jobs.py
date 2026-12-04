@@ -1,3 +1,6 @@
+# Il lease perso durante l'elaborazione viene simulato per verificare che il worker
+# interrompa il lavoro in modo cooperativo.
+
 from threading import Event
 from unittest.mock import Mock, patch
 from uuid import uuid4

@@ -1,3 +1,6 @@
+# Le prove coprono il ciclo di approvazione delle ontologie e verificano che i job non
+# sovrascrivano modifiche manuali intervenute nel frattempo.
+
 """Deterministic collection/version/lease tests; no gateway or running DB."""
 
 from collections import Counter

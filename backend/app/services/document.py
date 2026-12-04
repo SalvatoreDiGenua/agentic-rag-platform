@@ -1,3 +1,6 @@
+# Il servizio coordina la lettura del PDF, la preparazione dei passaggi e la loro
+# persistenza.
+
 from uuid import UUID
 
 from fastapi import UploadFile

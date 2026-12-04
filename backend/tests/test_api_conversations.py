@@ -1,3 +1,6 @@
+# I servizi sostitutivi isolano il contratto HTTP e permettono di verificare quali
+# richieste raggiungono il dominio e quali operazioni escono dall'event loop.
+
 import threading
 from datetime import UTC, datetime
 from types import SimpleNamespace

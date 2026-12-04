@@ -1,3 +1,5 @@
+# Il worker usa Procrastinate per consegnare i job. Le tabelle applicative restano la
+# fonte dello stato dei lavori.
 """Procrastinate delivery over the transactional domain-job outbox.
 
 Domain rows remain authoritative for admission, progress, retries and publication
@@ -56,6 +58,8 @@ def install(engine, *, schema=SCHEMA):
 
 
 def execution_token(job):
+    # Il token varia a ogni tentativo, così un worker precedente può perdere il diritto
+    # di pubblicare.
     return uuid5(NAMESPACE_URL, f"rag-queue:{job.id}:{job.attempts}")
 
 
@@ -66,6 +70,7 @@ def dispatch(engine, *, schema=SCHEMA, max_running=None):
     producer = procrastinate.App(connector=procrastinate.SyncPsycopgConnector())
     count = 0
     now = datetime.now(UTC)
+    # Un solo dispatcher alla volta confronta i job applicativi con quelli già consegnati.
     with Session(engine) as session, session.begin():
         if not session.scalar(DISPATCH_LOCK):
             return 0
@@ -103,6 +108,7 @@ def dispatch(engine, *, schema=SCHEMA, max_running=None):
                     if task == INGEST_TASK
                     else f"collection:{row.collection_id}"
                 )
+                # Il savepoint isola una consegna duplicata senza annullare il resto del lotto.
                 try:
                     with session.begin_nested():
                         producer.configure_task(
@@ -148,6 +154,8 @@ async def _recover(app, engine):
                     lease_until=datetime.now(UTC) - timedelta(seconds=1),
                 )
             )
+        # Riprogramma la consegna solo dopo che la revoca del vecchio token è stata
+        # salvata.
         await app.job_manager.retry_job(job)
 
 
@@ -183,7 +191,7 @@ def build_worker(
         try:
             run_once(*args, **options)
         except Exception:  # noqa: BLE001 - sanitize task errors before library logging
-            # Library logs must not receive provider bodies or SQL parameters.
+            # Esclude dai log della coda il corpo delle risposte dei provider e i parametri SQL.
             raise RuntimeError("Background execution unavailable.") from None
 
     @app.task(name=INGEST_TASK, pass_context=True, retry=2)
@@ -231,6 +239,7 @@ def build_worker(
 
 
 async def run_workers(app):
+    # La coda di manutenzione ha un worker separato, anche quando sono in corso indicizzazioni.
     async with app.open_async():
         workers = [
             asyncio.create_task(

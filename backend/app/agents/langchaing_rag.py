@@ -1,3 +1,6 @@
+# L'agente LangChain sceglie gli strumenti durante il turno, entro i limiti impostati
+# dai middleware.
+
 from functools import lru_cache
 
 from langchain.agents import create_agent

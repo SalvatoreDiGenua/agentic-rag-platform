@@ -1,3 +1,5 @@
+# L'API espone le asserzioni del grafo, lo stato dell'indice e la richiesta di
+# riestrazione.
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -158,6 +160,7 @@ def graph_index_status(
     )
     attempt = session.get(GraphIndexAttemptModel, document_id)
     work = session.get(GraphWork, document_id)
+    # Stato del tentativo e disponibilità del grafo pubblicato derivano da fonti distinte.
     state, available = resolve_index_status(
         version,
         snapshot_version,
@@ -239,6 +242,8 @@ def reindex_document(
         or work.ontology_version != version
         or work.extraction_format != EXTRACTION_FORMAT
     )
+    # Riusa i checkpoint solo quando formato e ontologia coincidono e il ricalcolo non è
+    # forzato.
     if force or reset:
         session.execute(delete(Checkpoint).where(Checkpoint.document_id == document_id))
     if work is None:
@@ -251,4 +256,5 @@ def reindex_document(
     if force or reset:
         work.completed_chunks = 0
         work.total_chunks = None
+    # Il worker opera su un job di raccolta, anche quando la richiesta parte da un solo documento.
     service.queue_reindex(document.collection_id)

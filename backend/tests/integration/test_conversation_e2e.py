@@ -1,3 +1,6 @@
+# PostgreSQL e gli agenti sono reali. Le risposte del modello e gli embedding sono
+# deterministici per poter confrontare le citazioni salvate dopo il cambio di agente.
+
 """End-to-end: FastAPI + Postgres reale + agent vero (con LLM e embedding finti).
 
 Verifica il cablaggio completo delle dipendenze: endpoint -> ConversationService ->

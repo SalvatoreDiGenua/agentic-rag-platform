@@ -1,3 +1,5 @@
+# Le impostazioni persistite scelgono il tipo di agente e la modalità di ricerca usati
+# nei turni successivi.
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response

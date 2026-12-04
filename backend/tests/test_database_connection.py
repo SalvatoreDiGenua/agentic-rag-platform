@@ -1,3 +1,6 @@
+# La password con caratteri riservati riproduce il caso in cui una stringa di
+# connessione assemblata a mano altererebbe le credenziali.
+
 """Database connection URL must preserve passwords with special characters."""
 
 from types import SimpleNamespace

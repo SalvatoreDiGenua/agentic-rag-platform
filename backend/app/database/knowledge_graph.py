@@ -7,6 +7,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from .base import Base
 
 
+# Il grafo pubblicato registra la versione dell'ontologia usata per interpretare le
+# triple del documento.
 class DocumentKnowledgeGraphModel(Base):
     __tablename__ = "document_knowledge_graphs"
 
@@ -17,6 +19,7 @@ class DocumentKnowledgeGraphModel(Base):
     asserted_turtle: Mapped[str] = mapped_column(Text)
 
 
+# Lo stato dell'ultimo tentativo di indicizzazione è separato dai dati RDF pubblicati.
 class GraphIndexAttemptModel(Base):
     __tablename__ = "document_graph_index_attempts"
 

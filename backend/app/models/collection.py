@@ -1,3 +1,5 @@
+# I modelli separano le modifiche chieste dall'utente, i metadati proposti e lo stato
+# restituito dalla raccolta.
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -26,6 +28,8 @@ class CollectionUpdate(BaseModel):
 
     @model_validator(mode="after")
     def reject_null_required_fields(self):
+        # Un campo assente lascia il valore intatto. Un null esplicito è ammesso solo
+        # per la descrizione.
         for field in ("name", "keywords"):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} cannot be null")

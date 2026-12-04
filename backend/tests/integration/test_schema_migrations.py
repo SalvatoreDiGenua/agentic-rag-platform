@@ -1,3 +1,6 @@
+# Le migrazioni vengono provate sia su uno schema vuoto sia su uno storico, dove
+# l'adozione deve conservare i dati e rilevare divergenze strutturali.
+
 import json
 import os
 from pathlib import Path

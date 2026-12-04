@@ -1,3 +1,6 @@
+# Ogni lavoro di indicizzazione può aggiornare il grafo soltanto con revisione e token
+# di assegnazione ancora validi.
+
 """Small graph worker controls shared without importing the job service."""
 
 from dataclasses import dataclass

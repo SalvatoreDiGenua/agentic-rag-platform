@@ -10,6 +10,7 @@ depends_on = None
 
 def upgrade():
     op.execute("SET LOCAL lock_timeout = '5s'")
+    # L'indice parziale copre solo i frammenti foglia, che hanno un embedding.
     op.execute(
         "CREATE INDEX ix_document_chunks_text_fts ON document_chunks "
         "USING gin (to_tsvector('simple', text)) WHERE embedding IS NOT NULL"

@@ -1,3 +1,5 @@
+# I limiti e i controlli preliminari dei PDF sono condivisi tra caricamento immediato e
+# accodamento.
 from .errors import DocumentTooLargeError, InvalidDocumentError
 
 MAX_DOCUMENT_BYTES = 20 * 1024 * 1024

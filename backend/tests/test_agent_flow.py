@@ -1,3 +1,7 @@
+# Il modello segue una sequenza prestabilita di messaggi. Gli agenti e gli strumenti
+# restano reali, così si può verificare quando ripetono la ricerca o fermano una
+# risposta.
+
 """Test del flusso completo con il VERO grafo dell'agent (create_agent + middleware
 + tool), ma con un modello finto che recita una sequenza di tool call."""
 

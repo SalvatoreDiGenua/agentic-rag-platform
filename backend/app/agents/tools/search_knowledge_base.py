@@ -1,3 +1,6 @@
+# Lo strumento traduce profondità e modalità di ricerca in passaggi utilizzabili
+# dall'agente e dal valutatore.
+
 from hashlib import sha256
 from time import perf_counter
 
@@ -246,6 +249,8 @@ def _retrieve_chunks(
             trace += "\n" if variant else "\n\n"
         resources = deduplicate_chunks(retrieved)
         matched_ids = {chunk.chunk_id for chunk in resources}
+        # Nel recupero ibrido i padri aiutano a interpretare le foglie senza sostituire
+        # le citazioni.
         if experimental_hybrid and any(
             chunk.parent_id is not None for chunk in resources
         ):

@@ -1,3 +1,6 @@
+# La suddivisione gerarchica genera passaggi brevi ricercabili e conserva il contesto
+# dei segmenti più ampi.
+
 from collections import Counter
 from collections.abc import Callable, Sequence
 from functools import cached_property, lru_cache

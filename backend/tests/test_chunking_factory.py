@@ -1,3 +1,6 @@
+# La prova distingue la costruzione del servizio di chunking dal caricamento del
+# tokenizer richiesto dalla strategia.
+
 from uuid import uuid4
 
 from tokenizers import Tokenizer, models, pre_tokenizers

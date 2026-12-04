@@ -1,3 +1,6 @@
+# L'estrazione accetta prove solo se riferite agli intervalli originali del PDF. I casi
+# storici fissano il comportamento quando mancano gli span.
+
 import json
 from threading import Barrier
 from types import SimpleNamespace

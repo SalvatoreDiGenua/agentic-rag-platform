@@ -1,3 +1,5 @@
+# Il vocabolario della raccolta è validato prima della compilazione RDF, compresa la
+# gerarchia tra le classi.
 """Validated domain vocabulary. RDF namespaces are chosen only by the server."""
 
 from datetime import datetime
@@ -94,6 +96,7 @@ class OntologySchema(BaseModel):
             parent is not None and parent not in parents for parent in parents.values()
         ):
             raise ValueError("Unknown parent class.")
+        # La gerarchia RDF richiede che la catena delle classi padre sia priva di cicli.
         dependencies = {
             kind: [parent] if parent else [] for kind, parent in parents.items()
         }

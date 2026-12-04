@@ -1,3 +1,6 @@
+# Una nuova richiesta attraversa instradamento, retrieval e cronologia. Con una
+# conversazione esistente la prova riparte dalla verifica delle citazioni persistite.
+
 """Exercise real gateway routing, retrieval, persisted citations and PDF delivery."""
 
 import argparse

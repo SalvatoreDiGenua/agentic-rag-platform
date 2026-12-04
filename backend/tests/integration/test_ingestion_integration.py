@@ -1,3 +1,6 @@
+# Le prove usano PostgreSQL per verificare idempotenza, passaggio del lease e rollback
+# quando il worker perde il diritto di pubblicare durante l'ingestione.
+
 """Durable ingestion checks: only the explicitly isolated test PostgreSQL is allowed."""
 
 import os
@@ -508,6 +511,8 @@ def test_lease_expiry_during_publication_rolls_back_document_and_queue(
     claim = repository.claim()
     original = PostgresDocumentRepository.insert
 
+    # Il lease scade dopo l'inserimento, quando solo il rollback della stessa
+    # transazione può evitare una pubblicazione parziale.
     def expire_after_insert(self, *args, **kwargs):
         document = original(self, *args, **kwargs)
         repository.clock = lambda: datetime.now(UTC) + timedelta(seconds=121)

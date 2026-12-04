@@ -1,3 +1,6 @@
+# L'estrazione prova a preservare l'ordine di lettura del PDF e mantiene la numerazione
+# delle pagine originali.
+
 import re
 from collections.abc import Callable
 from io import BytesIO

@@ -1,3 +1,5 @@
+# Gli errori di dominio distinguono il rifiuto di un documento dai guasti inattesi
+# durante l'indicizzazione.
 class InvalidDocumentError(ValueError):
     """Document is unsupported or cannot be ingested."""
 

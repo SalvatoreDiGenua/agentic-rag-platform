@@ -1,3 +1,5 @@
+# La chat senza storico indicizza l'eventuale allegato nella raccolta della ricerca
+# prima di generare la risposta.
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile

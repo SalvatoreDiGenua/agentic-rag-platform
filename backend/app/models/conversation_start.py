@@ -1,3 +1,5 @@
+# L'avvio di una conversazione accetta una raccolta indicata dall'utente oppure una
+# domanda per sceglierla.
 from typing import Self
 from uuid import UUID
 

@@ -1,3 +1,6 @@
+# La prima domanda determina la raccolta della nuova conversazione, con scelta esplicita
+# quando l'esito è incerto.
+
 """Resolve a new chat once; uncertainty never widens its document scope."""
 
 import json

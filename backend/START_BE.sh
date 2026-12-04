@@ -1,5 +1,6 @@
 #!/bin/bash
 
+# Avvia FastAPI con ricaricamento automatico dal virtualenv Windows, anche se lo script parte da un'altra cartella.
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")" || exit 1
 source .venv/Scripts/activate || exit 1
 

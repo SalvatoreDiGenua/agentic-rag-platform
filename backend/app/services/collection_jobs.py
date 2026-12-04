@@ -1,3 +1,6 @@
+# Le assegnazioni temporanee rendono recuperabili i lavori interrotti e riservano la
+# pubblicazione al tentativo corrente.
+
 """Durable leased jobs; no request session or transaction survives a model call."""
 
 import json
@@ -198,6 +201,7 @@ class CollectionJobRunner:
                 row.id, row.collection_id, row.kind, row.revision, row.lease_token
             )
 
+    # Revisione e token distinguono questo tentativo da una successiva riassegnazione.
     @staticmethod
     def _current(session: Session, job: ClaimedJob) -> CollectionJobModel | None:
         return session.scalar(

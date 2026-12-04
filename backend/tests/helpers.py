@@ -1,3 +1,6 @@
+# I sostituti registrano gli ingressi e riproducono risposte prestabilite per esercitare
+# gli agenti senza database o chiamate ai modelli.
+
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import UUID, uuid4

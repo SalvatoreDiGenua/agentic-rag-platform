@@ -1,3 +1,6 @@
+# Le risposte del gateway sono simulate per verificare sia le opzioni inviate sia quali
+# generazioni o blocchi di contenuto diventano la risposta finale.
+
 import json
 import traceback
 

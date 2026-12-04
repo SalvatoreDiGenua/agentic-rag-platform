@@ -1,3 +1,6 @@
+# L'esito resta associato al file nell'ordine originale del lotto, anche quando un
+# elemento fallisce o la risposta viene inviata in streaming.
+
 import json
 from datetime import UTC, datetime
 

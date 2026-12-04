@@ -1,3 +1,6 @@
+# La generazione dell'ontologia ha un proprio budget e un proprio modello. I test
+# verificano che questi valori non cambino l'assetto della chat.
+
 from unittest.mock import Mock, patch
 
 import pytest

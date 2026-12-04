@@ -1,3 +1,5 @@
+# La conversazione conserva lo storico dei turni, le attività dell'agente e le fonti
+# della risposta.
 import json
 from contextlib import closing
 from typing import Annotated
@@ -71,6 +73,8 @@ async def stream_message(
     if not await run_in_threadpool(conversation_service.exists, conversation_id):
         raise HTTPException(status_code=404, detail="Conversation not found")
 
+    # Gli eventi intermedi descrivono l'attività dell'agente. Il testo arriva dopo il
+    # salvataggio del turno.
     def events():
         try:
             with closing(
@@ -219,6 +223,7 @@ async def add_message(
         )
 
     document = await document_service.to_domain_document(file)
+    # L'allegato entra nella raccolta del contesto prima che l'agente avvii la ricerca.
     if document is not None:
         await run_in_threadpool(
             document_service.insert,

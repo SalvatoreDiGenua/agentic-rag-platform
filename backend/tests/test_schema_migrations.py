@@ -1,3 +1,6 @@
+# Le migrazioni vengono ispezionate anche senza PostgreSQL per verificare lo schema di
+# partenza e impedire rimozioni distruttive in un downgrade.
+
 import pytest
 from alembic.script import ScriptDirectory
 

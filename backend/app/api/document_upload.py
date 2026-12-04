@@ -1,3 +1,5 @@
+# Le rotte di caricamento condividono i limiti sulla richiesta e restituiscono l'esito
+# di ciascun PDF.
 from __future__ import annotations
 
 import logging
@@ -27,6 +29,7 @@ class BulkUploadRoute(APIRoute):
     def get_route_handler(self):
         handler = super().get_route_handler()
 
+        # Conta i byte in arrivo prima che il parser multipart consumi l'intera richiesta.
         async def limit_upload(request: Request) -> Response:
             received_bytes = 0
 
@@ -87,6 +90,7 @@ async def bulk_upload_response(
 ) -> list[DocumentBulkUploadResult] | StreamingResponse:
     require_batch_size(sum(file.size or 0 for file in files))
     results = _bulk_results(files, service, collection_id=collection_id)
+    # Il client NDJSON può aggiornare l'avanzamento man mano che termina ciascun file.
     if request.headers.get("accept") == NDJSON:
         return StreamingResponse(
             (result.model_dump_json() + "\n" async for result in results),

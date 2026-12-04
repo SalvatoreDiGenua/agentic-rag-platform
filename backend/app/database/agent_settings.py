@@ -4,6 +4,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from .base import Base
 
 
+# Il vincolo sulla chiave booleana consente una sola riga di configurazione globale.
 class AgentSettingsModel(Base):
     __tablename__ = "agent_settings"
     __table_args__ = (

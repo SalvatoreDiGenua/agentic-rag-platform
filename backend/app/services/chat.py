@@ -1,3 +1,6 @@
+# Il flusso di chat diretto costruisce la risposta sui passaggi recuperati e può
+# visualizzarne gli embedding.
+
 from .retrieval import RetrievalService
 from .llm import LLMService
 from ..repositories.document.repository import DocumentRepository

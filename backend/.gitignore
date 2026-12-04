@@ -1,3 +1,4 @@
+# Esclude configurazione locale e artefatti rigenerabili dal controllo di versione.
 __pycache__
 .env
 generated

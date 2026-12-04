@@ -1,3 +1,6 @@
+# Quando il flusso documentale si interrompe, la risposta di ripiego dipende dalle
+# evidenze effettivamente disponibili.
+
 import json
 
 from langchain_core.language_models import BaseChatModel

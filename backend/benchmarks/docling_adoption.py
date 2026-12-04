@@ -1,3 +1,7 @@
+# I casi digitali e scansionati hanno riferimenti noti. Il rapporto confronta testo
+# strutturato e OCR con l'estrattore di riferimento usando solo misure numeriche e
+# controlli.
+
 """Controlled PDF/OCR comparison; emits metrics and checks, never document text."""
 
 import hashlib
@@ -20,6 +24,8 @@ from app.services.chunking import ChunkingService
 from app.services.pdf_extractor import PdfExtractorService
 
 
+# Il criterio richiede tracciabilità alle pagine e riscontro dei marcatori, anche quando
+# la conversione dichiara di essere riuscita.
 def case_is_usable(report):
     return (
         report["status"] == "ConversionStatus.SUCCESS"

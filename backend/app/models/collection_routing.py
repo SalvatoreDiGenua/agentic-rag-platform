@@ -1,3 +1,5 @@
+# La traccia di instradamento conserva candidati e decisione per spiegare la scelta
+# della raccolta.
 """Metadata-only routing contracts shared by startup and persisted traces."""
 
 from typing import Literal

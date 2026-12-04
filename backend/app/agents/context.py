@@ -1,3 +1,6 @@
+# Lo stato del turno collega i passaggi mostrati al modello alle citazioni che potranno
+# essere salvate.
+
 from dataclasses import dataclass, field
 from threading import Lock
 from uuid import UUID
@@ -100,6 +103,7 @@ class KnowledgeBaseContext:
     agent_type: str = "unknown"
     policy_stop_reason: str | None = None
 
+    # Il giudice riceve anche la domanda originale per preservare i vincoli del turno.
     def evidence_question(self, supplied_question: str = "") -> str:
         if not self.query_understanding_enabled:
             return supplied_question or self.original_question

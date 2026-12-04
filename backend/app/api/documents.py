@@ -1,3 +1,4 @@
+# Le rotte documentali espongono i metadati, il PDF originale e il caricamento immediato.
 from typing import Annotated
 from uuid import UUID
 

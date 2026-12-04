@@ -1,3 +1,6 @@
+# Gli identificatori abbreviati valgono solo per l'interpretazione corrente. I casi con
+# riferimenti sconosciuti controllano il ritorno alla ricerca di base.
+
 import json
 from unittest.mock import Mock
 

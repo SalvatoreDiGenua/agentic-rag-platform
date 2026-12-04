@@ -1,3 +1,6 @@
+# Il recupero sul grafo restituisce passaggi verificabili nei documenti a partire da
+# entità e relazioni RDF.
+
 """Bounded SPARQL traversal over document-backed RDF assertions."""
 
 import logging
@@ -262,6 +265,7 @@ class GraphPremise:
 class GraphPath:
     premises: tuple[GraphPremise, ...]
 
+    # Un cammino è citabile se ogni premessa conserva almeno un passaggio di supporto.
     def restrict(self, chunk_ids: set[UUID]) -> "GraphPath | None":
         restricted = []
         for premise in self.premises:

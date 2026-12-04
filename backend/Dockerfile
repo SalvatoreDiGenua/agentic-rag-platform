@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+
+# L'immagine runtime installa le dipendenze dal lockfile ed esegue FastAPI con un utente dedicato.
 FROM ghcr.io/astral-sh/uv:0.9.26 AS uv
 FROM python:3.13-slim-bookworm
 

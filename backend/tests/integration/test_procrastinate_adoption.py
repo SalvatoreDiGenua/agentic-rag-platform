@@ -1,3 +1,6 @@
+# I test esercitano transazioni e worker reali di Procrastinate per misurare gli effetti
+# di arresti, concorrenza e annullamenti sulla coda.
+
 """Queue adoption proofs; never connect to an application database."""
 
 import asyncio

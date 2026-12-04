@@ -1,3 +1,6 @@
+# I test ispezionano il SQL compilato per verificare che il filtro di collezione riduca
+# i candidati prima del limite e dell'ordinamento per rilevanza.
+
 """SQL boundary checks: scope must be applied before ranking or UUID lookup."""
 
 from unittest.mock import MagicMock

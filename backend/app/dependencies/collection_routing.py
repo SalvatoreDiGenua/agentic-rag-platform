@@ -20,6 +20,8 @@ def get_collection_routing_service(
     ],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CollectionRoutingService:
+    # Il classificatore viene costruito all'occorrenza e restituisce una decisione
+    # validabile rispetto allo schema.
     def classifier():
         return build_open_ai_model(
             settings, timeout=30, max_retries=0

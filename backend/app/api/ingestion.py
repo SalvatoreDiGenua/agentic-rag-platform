@@ -1,3 +1,5 @@
+# L'API registra i PDF in coda e restituisce lo stato dei job, mentre l'indicizzazione è
+# affidata al worker.
 from typing import Annotated
 from uuid import UUID
 
@@ -57,7 +59,7 @@ async def enqueue_ingestion_jobs(
     ):
         raise HTTPException(422, "Provide one distinct idempotency key for each file.")
     require_batch_size(sum(file.size or 0 for file in files))
-    # Validate/read the entire bounded batch before any durable admission.
+    # Controlla il peso di tutto il lotto prima di creare il primo job persistente.
     prepared = []
     total = 0
     for file in files:
@@ -66,6 +68,8 @@ async def enqueue_ingestion_jobs(
         require_batch_size(total)
         prepared.append((file.filename or "", content))
     items = []
+    # La chiave appartiene al singolo PDF, così il client può ripetere una richiesta
+    # senza duplicarlo.
     for (filename, content), key in zip(prepared, idempotency_keys, strict=True):
         try:
             pdf_upload.validate_pdf_content(content)
@@ -120,6 +124,7 @@ async def list_ingestion_jobs(
 
 
 def _scope(request, collection_id):
+    # La presenza del parametro distingue il filtro esplicito dall'assenza di un filtro.
     return (
         {"collection_id": collection_id}
         if "collection_id" in request.query_params

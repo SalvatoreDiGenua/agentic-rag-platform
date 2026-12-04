@@ -1,3 +1,6 @@
+# Il disegno del benchmark confronta ricerca lessicale e posizione del reranking sia
+# alla profondità nativa sia alla stessa profondità per tutte le varianti.
+
 """Compare scoped hybrid retrieval arms without changing application settings."""
 
 import argparse
@@ -74,6 +77,8 @@ def run(
             elapsed = (perf_counter() - start) * 1000
         return outcome, elapsed
 
+    # Si registra separatamente il primo avvio, poi si preriscaldano tutte le
+    # combinazioni prima di cronometrare i passaggi.
     _, cold_ms = retrieve(dataset.questions[0], "native", "baseline")
     for question in dataset.questions:
         for schedule, arm in schedules:
@@ -82,6 +87,8 @@ def run(
     rows = []
     for run_index in range(passes):
         for question_index, question in enumerate(dataset.questions):
+            # La rotazione impedisce che una variante venga sempre eseguita per prima
+            # sulla stessa domanda.
             start = (run_index + question_index) % len(schedules)
             for schedule, arm in schedules[start:] + schedules[:start]:
                 outcome, latency = retrieve(question, schedule, arm)

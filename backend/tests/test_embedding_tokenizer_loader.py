@@ -1,3 +1,6 @@
+# Il tokenizer locale ha precedenza. Se manca, il download resta vincolato al file e
+# alla revisione previsti per il conteggio dei token.
+
 from huggingface_hub.errors import LocalEntryNotFoundError
 from tokenizers import Tokenizer, models, pre_tokenizers
 

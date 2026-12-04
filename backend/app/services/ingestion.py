@@ -1,3 +1,6 @@
+# Il worker elabora il PDF in fasi interrompibili e conserva il diritto di pubblicare
+# solo mentre l'assegnazione è valida.
+
 """Polling ingestion worker with cooperative page/batch cancellation and leases."""
 
 import logging

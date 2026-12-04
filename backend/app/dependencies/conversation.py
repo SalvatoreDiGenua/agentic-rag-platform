@@ -38,6 +38,8 @@ def get_conversation_agent_runtime(
         QueryUnderstandingService | None, Depends(get_query_understanding_service)
     ] = None,
 ) -> AgentRuntime[KnowledgeBaseContext]:
+    # La configurazione del turno seleziona il motore dell'agente e mantiene lo stesso
+    # ambito per i suoi strumenti.
     agent_type = agent_settings.active_agent
     collection_id = retrieval_service.collection_id
     logger.info(
@@ -51,6 +53,8 @@ def get_conversation_agent_runtime(
         if agent_type == AgentType.LANGGRAPH
         else get_langchain_conversation_agent()
     )
+    # Il contesto raccoglie i servizi riutilizzati dall'agente durante il recupero e la
+    # verifica delle fonti.
     context = KnowledgeBaseContext(
         retrieval_service=retrieval_service,
         validation_service=validation_service,

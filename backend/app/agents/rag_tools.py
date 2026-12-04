@@ -1,3 +1,6 @@
+# Il catalogo registra gli strumenti di LangChain. LangGraph riutilizza il limite di
+# lettura delle pagine.
+
 from .tools.check_answer_grounding import check_answer_grounding
 from .tools.grade_retrieved_chunks import grade_retrieved_chunks
 from .tools.list_documents import list_documents

@@ -24,6 +24,7 @@ if context.is_offline_mode():
     with context.begin_transaction():
         context.run_migrations()
 elif config.attributes.get("connection") is not None:
+    # Alembic riusa la transazione aperta dal comando applicativo.
     run(config.attributes["connection"])
 else:
     from app.database.connection import get_engine

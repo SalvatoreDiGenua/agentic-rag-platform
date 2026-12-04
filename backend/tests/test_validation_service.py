@@ -1,3 +1,6 @@
+# I giudici simulati consentono di verificare schema strutturato, numerazione delle
+# fonti e recupero dopo errori transitori del provider.
+
 import json
 from unittest.mock import Mock, call
 

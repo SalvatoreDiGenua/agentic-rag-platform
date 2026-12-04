@@ -1,3 +1,6 @@
+# Le misure sono separate per generazione dell'ontologia e indicizzazione dei documenti,
+# così il costo di una fase può essere confrontato senza confonderlo con l'altra.
+
 """In-process ontology and graph benchmarks for an isolated test collection."""
 
 from collections.abc import Callable

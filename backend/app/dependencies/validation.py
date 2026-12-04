@@ -16,6 +16,8 @@ def get_grounding_model() -> ChatOpenAI:
         settings = settings.model_copy(
             update={"llm_reasoning_effort": settings.grounding_reasoning_effort}
         )
+    # Il modello condiviso basta in assenza di impostazioni specifiche per la verifica
+    # delle fonti.
     if settings.grounding_timeout_seconds is None:
         if settings.grounding_model or settings.grounding_reasoning_effort is not None:
             return build_open_ai_model(settings, model=settings.grounding_model)

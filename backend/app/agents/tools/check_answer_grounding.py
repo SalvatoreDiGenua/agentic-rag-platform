@@ -1,3 +1,6 @@
+# La verifica confronta la bozza con le fonti ammesse nel turno e registra quali
+# passaggi sostengono ogni affermazione.
+
 from time import monotonic
 
 from langchain.tools import ToolRuntime, tool

@@ -1,3 +1,6 @@
+# Gli stessi fatti alimentano motori diversi. I controlli riguardano equivalenza delle
+# prove, isolamento dei grafi e riuso sicuro delle istanze in cache.
+
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 

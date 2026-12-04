@@ -1,3 +1,5 @@
+# Lo stato del job indica il ciclo di vita, mentre la fase indica la parte della
+# pipeline in esecuzione.
 from datetime import datetime
 from typing import Literal
 from uuid import UUID

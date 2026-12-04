@@ -1,3 +1,4 @@
+# Il ripristino importa vettori, grafo e conversazioni in un'unica transazione PostgreSQL.
 """Add the preindexed AI Act demo collection to a Compose database."""
 
 import argparse
@@ -154,6 +155,7 @@ def main():
             + "\nSELECT name AS raccolta_importata, id FROM pg_temp.collections;",
         ]
     )
+    # Invia il dump compresso a psql per righe e carica i dati prima nelle tabelle temporanee.
     with (
         gzip.open(SEED, "rb") as source,
         subprocess.Popen(command, cwd=REPOSITORY, stdin=subprocess.PIPE) as process,

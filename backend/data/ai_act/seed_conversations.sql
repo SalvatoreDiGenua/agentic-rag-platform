@@ -1,3 +1,4 @@
+-- Ricollega le conversazioni dimostrative alle pagine e ai chunk della raccolta appena importata.
 CREATE TEMP TABLE demo_turns ON COMMIT DROP AS
 SELECT fixture.ordinal, uuidv4() AS conversation_id, uuidv4() AS assistant_id,
        fixture.turn->>'question' AS question, fixture.turn->>'answer' AS answer,

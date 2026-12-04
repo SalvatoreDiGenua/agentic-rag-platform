@@ -1,3 +1,6 @@
+# I documenti delle collezioni condividono parte del lessico per verificare che la
+# ricerca rispetti il perimetro anche quando un risultato esterno è pertinente.
+
 """Real pgvector/RDF checks with overlapping vocabulary and adversarial UUIDs."""
 
 import os
@@ -80,6 +83,8 @@ def corpus():
         a, b = [service.create(CollectionCreate(name=name)) for name in ("A", "B")]
         identifiers.extend([a.id, b.id])
         documents = []
+        # Il marcatore è diverso per collezione, mentre testo di contesto ed embedding
+        # sono confrontabili.
         for collection, marker in ((a, "ALPHA"), (b, "BETA")):
             quote = f"Risk provider requires obligation {marker}."
             document = Document(

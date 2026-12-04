@@ -1,3 +1,6 @@
+# L'immagine di valutazione aggiunge PyTorch per CPU e i componenti OCR richiesti da
+# Docling.
+
 # Evaluation only: never used by application Compose services.
 ARG BACKEND_IMAGE=agentic-rag-backend:latest
 FROM ${BACKEND_IMAGE}

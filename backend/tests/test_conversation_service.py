@@ -1,3 +1,6 @@
+# I casi di concorrenza fissano il punto in cui si legge la cronologia. I casi di
+# grounding verificano quali fonti vengono salvate con il messaggio finale.
+
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -57,6 +60,8 @@ def test_start_turn_binds_original_conversation_and_last_four_prior_messages():
 def test_start_turn_excludes_a_concurrent_question_after_its_own_message():
     conversation_id = uuid4()
 
+    # La seconda domanda compare dopo il salvataggio della prima per simulare un turno
+    # concorrente nella stessa conversazione.
     class InterleavedRepository(FakeConversationRepository):
         def get_messages(self, conversation_id):
             return [

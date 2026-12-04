@@ -1,3 +1,6 @@
+# Il promemoria sulla lingua si basa sulla domanda dell'utente anche se la cronologia
+# contiene messaggi di controllo.
+
 from langchain.agents.middleware import ModelRequest, dynamic_prompt
 from langchain_core.messages import AnyMessage, HumanMessage
 from .grounding_guard import is_guard_message

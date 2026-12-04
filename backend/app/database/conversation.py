@@ -12,6 +12,8 @@ from .base import Base
 if TYPE_CHECKING:
     from .document import DocumentChunkModel
 
+# Il tipo di agente è facoltativo per compatibilità con lo storico e si applica ai soli
+# messaggi dell'assistente.
 MESSAGE_AGENT_TYPE_CHECK = "agent_type IS NULL OR (role = 'assistant' AND agent_type IN ('langchain', 'langgraph'))"
 
 
@@ -44,6 +46,8 @@ class ConversationModel(Base):
     )
 
 
+# La decisione di instradamento resta associata alla conversazione per rendere
+# verificabile la scelta iniziale.
 class ConversationRoutingDecisionModel(Base):
     __tablename__ = "conversation_routing_decisions"
 
@@ -120,6 +124,8 @@ class ConversationMessageToolTraceModel(Base):
     steps: Mapped[list[dict[str, str | None]]] = mapped_column(JSONB, nullable=False)
 
 
+# La relazione conserva il punteggio della fonte nel singolo messaggio, anche se il
+# frammento viene citato più volte.
 class ConversationMessageChunkModel(Base):
     __tablename__ = "conversation_message_chunks"
 

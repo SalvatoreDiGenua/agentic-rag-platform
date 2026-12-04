@@ -1,3 +1,6 @@
+# La lettura di pagina recupera il contesto oltre il singolo passaggio e conserva ciò
+# che il modello ha visto.
+
 from uuid import UUID
 
 from langchain.tools import ToolRuntime, tool
@@ -53,6 +56,7 @@ def _read_document_page(page_id: str, context: KnowledgeBaseContext) -> str:
     if truncated:
         text = text[:MAX_PAGE_CHARS]
 
+    # Salva esattamente il testo esposto al modello, compreso l'eventuale troncamento.
     context.register_page(page, text)
 
     footer = (

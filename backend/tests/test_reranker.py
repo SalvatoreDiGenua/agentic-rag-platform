@@ -1,3 +1,6 @@
+# Il gateway può riordinare i chunk. Il test controlla che i punteggi originali restino
+# associati al chunk e che un errore conservi l'ordine di partenza.
+
 import httpx
 import pytest
 from pydantic import SecretStr

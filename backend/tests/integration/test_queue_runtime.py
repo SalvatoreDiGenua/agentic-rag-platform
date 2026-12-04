@@ -1,3 +1,6 @@
+# Le prove attraversano sia la coda sia i dati applicativi per verificare l'effetto di
+# una nuova consegna sul worker precedente e sulla pubblicazione dei risultati.
+
 """Application queue integration, isolated from the running database."""
 
 import os

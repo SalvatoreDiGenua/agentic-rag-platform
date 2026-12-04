@@ -1,3 +1,6 @@
+# I test trattano hash della password, validità del cookie e accesso alle rotte protette
+# come passaggi distinti della stessa sessione.
+
 """Regression tests for login, cookie tampering, expiry and protected routes."""
 
 from types import SimpleNamespace

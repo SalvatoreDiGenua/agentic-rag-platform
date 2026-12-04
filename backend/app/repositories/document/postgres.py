@@ -49,6 +49,7 @@ class PostgresDocumentRepository(DocumentRepository):
         self.auto_graph_index = auto_graph_index
         self.embedding_model = embedding_model
 
+    # Con il filtro attivo, collection_id=None seleziona i documenti senza collezione.
     def _scope(self, query):
         return (
             query.where(DocumentModel.collection_id == self.collection_id)
@@ -56,6 +57,8 @@ class PostgresDocumentRepository(DocumentRepository):
             else query
         )
 
+    # Il confronto vettoriale usa soltanto gli embedding compatibili con il modello
+    # configurato.
     def _vector_scope(self, query):
         query = self._scope(query)
         if self.embedding_model is not None:
@@ -136,6 +139,8 @@ class PostgresDocumentRepository(DocumentRepository):
                 )
                 for page in document_pages
             )
+            # I frammenti genitori devono esistere prima di salvare i figli che li
+            # referenziano.
             if parents:
                 self.session.add_all(parents)
                 self.session.flush()
@@ -265,6 +270,8 @@ class PostgresDocumentRepository(DocumentRepository):
         if not query.strip():
             return []
 
+        # Configurazione e filtro sulle foglie coincidono con l'indice GIN definito
+        # nello schema.
         config = literal_column("'simple'")
         terms = func.websearch_to_tsquery(config, query)
         if not _WEBSEARCH_SYNTAX.search(query):
@@ -336,11 +343,11 @@ class PostgresDocumentRepository(DocumentRepository):
                 score,
             )
             .select_from(DocumentChunkModel)
-            .join(  # I will get page of chunk
+            .join(
                 DocumentPageModel,
                 DocumentChunkModel.page_id == DocumentPageModel.id,
             )
-            .join(  # I will get document of page
+            .join(
                 DocumentModel,
                 DocumentPageModel.document_id == DocumentModel.id,
             )

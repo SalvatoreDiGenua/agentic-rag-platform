@@ -1,3 +1,6 @@
+# L'ammissione assegna il PDF alla collezione e ne controlla formato e limiti di lettura
+# prima di consegnarlo alla pipeline.
+
 import asyncio
 from io import BytesIO
 from uuid import uuid4

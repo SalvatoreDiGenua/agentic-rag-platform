@@ -17,6 +17,8 @@ def database_url(settings: Settings) -> URL:
     )
 
 
+# Il motore mantiene un pool condiviso. Il controllo prima del riuso scarta le
+# connessioni interrotte.
 @lru_cache
 def get_engine() -> Engine:
     return create_engine(

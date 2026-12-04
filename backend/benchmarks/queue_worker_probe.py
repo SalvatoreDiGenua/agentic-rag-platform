@@ -1,3 +1,6 @@
+# Il processo separato può essere terminato dall'esterno per osservare il recupero del
+# job da parte della coda di test.
+
 """Killable evaluation worker; accepts only the guarded disposable test database."""
 
 import asyncio

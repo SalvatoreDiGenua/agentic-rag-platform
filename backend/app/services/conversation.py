@@ -1,3 +1,6 @@
+# Il servizio carica la cronologia necessaria all'agente e salva la risposta del turno
+# con fonti ed eventi degli strumenti.
+
 from collections.abc import Generator
 from contextlib import closing
 from datetime import UTC, datetime
@@ -92,6 +95,8 @@ class ConversationService:
     ) -> Generator[AgentToolStep | tuple[ConversationMessage, ConversationMessage]]:
         user_message, messages = self._start_turn(conversation_id, content)
         steps: dict[str, AgentToolStep] = {}
+        # LangGraph emette eventi propri, mentre LangChain li rende disponibili nei
+        # messaggi.
         native_activity = self.agent.agent_type == AgentType.LANGGRAPH
         stream_mode = ["values", "custom"] if native_activity else "values"
         usage = UsageMetadataCallbackHandler()

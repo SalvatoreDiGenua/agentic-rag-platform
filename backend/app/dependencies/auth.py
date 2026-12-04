@@ -9,8 +9,10 @@ from ..security.sessions import COOKIE_NAME, verify_session
 def check_request_origin(request: Request, settings: Settings) -> None:
     if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
         return
+    # Per le richieste che modificano dati si valida l'origine quando il client invia
+    # l'intestazione.
     origin = request.headers.get("origin")
-    # Non-browser clients do not normally send Origin. Cookie-using browsers do.
+    # I client non browser in genere non inviano Origin.
     if origin:
         allowed = {
             value.strip().rstrip("/")

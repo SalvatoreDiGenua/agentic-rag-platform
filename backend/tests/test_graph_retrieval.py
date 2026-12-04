@@ -1,3 +1,6 @@
+# I grafi di prova mettono in relazione percorsi, predicati e citazioni per verificare
+# che un risultato conservi le prove delle singole premesse.
+
 from uuid import UUID, uuid4
 
 import pytest

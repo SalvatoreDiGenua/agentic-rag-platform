@@ -6,6 +6,8 @@ from ..config import get_settings
 from ..services.reranker import OmniRouteRerankerService, RerankerService
 
 
+# Il client HTTP viene riutilizzato tra richieste. Se il modello non è configurato, il
+# riordino è disabilitato.
 @lru_cache
 def get_reranker_service() -> RerankerService | None:
     settings = get_settings()

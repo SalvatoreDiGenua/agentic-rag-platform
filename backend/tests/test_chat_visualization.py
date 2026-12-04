@@ -1,3 +1,6 @@
+# Il grafico deve evidenziare i risultati in base all'identificativo del chunk, anche
+# quando i candidati hanno gli stessi vettori o metadati.
+
 from uuid import uuid4
 
 import numpy as np

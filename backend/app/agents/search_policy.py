@@ -1,3 +1,6 @@
+# La politica di ricerca usa lo stato del turno per decidere se ampliare la ricerca,
+# fermarla o chiedere chiarimenti.
+
 import unicodedata
 
 from langchain_core.runnables import RunnableConfig
