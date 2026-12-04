@@ -18,6 +18,14 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
     uv sync --locked --python /usr/local/bin/python --no-dev --no-cache
 
+ARG INSTALL_ONTOLOGY_SHACL=0
+COPY benchmarks/requirements-ontology-eval.txt /tmp/requirements-ontology-eval.txt
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    if [ "$INSTALL_ONTOLOGY_SHACL" = "1" ]; then \
+        uv pip install --python /opt/venv/bin/python --no-deps --no-cache \
+            -r /tmp/requirements-ontology-eval.txt; \
+    fi
+
 RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /home/appuser/.cache \
     && chown -R appuser:appuser /home/appuser/.cache

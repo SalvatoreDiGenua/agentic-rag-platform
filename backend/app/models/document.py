@@ -43,18 +43,32 @@ class DocumentSourceSpan(BaseModel):
             )
         return self
 
+    def matches_page(self, page: DocumentPage) -> bool:
+        return (
+            self.page_id == page.id
+            and self.page_number == page.page_number
+            and 0 <= self.start_offset < self.end_offset <= len(page.text)
+            and self.text == page.text[self.start_offset : self.end_offset]
+        )
+
 
 class DocumentChunk(BaseModel):
     id: UUID | None
     page_id: UUID
     chunk_index: int
     text: NonEmptyString
+    embedding_text: str | None = None
     embedding: list[float] | None
     parent_id: UUID | None = None
     source_spans: list[DocumentSourceSpan] = Field(default_factory=list)
 
 
 type DocumentChunks = list[DocumentChunk]
+
+
+def leaf_chunks(chunks: DocumentChunks) -> DocumentChunks:
+    parents = {chunk.parent_id for chunk in chunks if chunk.parent_id is not None}
+    return [chunk for chunk in chunks if chunk.id not in parents]
 
 
 class DocumentUploadResult(BaseModel):

@@ -265,11 +265,14 @@ di pianificare l'upgrade di un database in uso.
 
 | Impostazione | Percorso di prova |
 |---|---|
-| `RETRIEVAL_LEXICAL=true` | Aggiunge la graduatoria full-text alle ricerche conversazionali in modalità `hybrid`. |
-| `RETRIEVAL_RERANK_AFTER_FUSION=true` | Applica il cross-encoder al pool fuso nel percorso conversazionale `hybrid`. |
+| `RETRIEVAL_LEXICAL=true` | Aggiunge la graduatoria full-text al retrieval ibrido di API e agenti. |
+| `RETRIEVAL_RERANK_AFTER_FUSION=true` | Applica il cross-encoder al pool fuso nel retrieval ibrido di API e agenti. |
+| `GRAPH_HYBRID_ALLOW_PARTIAL=true` | Usa gli snapshot compatibili con l'ontologia attiva anche durante l'indicizzazione. `graph_status=partial_coverage` segnala che manca almeno uno snapshot. La modalità `graph` richiede la copertura completa. |
 | `GRAPH_VERIFY_PATHS=true` | Valida le fonti RDF per premessa e inoltra al grader soltanto cammini completi rispetto ai passaggi disponibili. |
 | `ONTOLOGY_DIVERSIFY_SAMPLES=true` | Seleziona un campione più vario per le nuove proposte di ontologia e richiede una citazione verificabile per ogni voce. |
 | `SINGLE_QUERY_PLAN=true` | Con `QUERY_UNDERSTANDING_ENABLED=true`, usa la domanda originale come base del planner e subordina la seconda ricerca all'esito della prima. |
+| `AGENT_TURN_METRICS=true` | Scrive una riga `conversation_phase_metrics` per turno con durate, contatori e identificatori. Include turni riusciti, falliti e interrotti. |
+| `AGENT_TOOL_REUSE=langchain`, `langgraph` o `both` | Riutilizza la stessa lettura di pagina e il giudizio completo equivalente all'interno di un turno. Il controllo usa `off`. |
 
 Le varianti partono disattivate. Il benchmark confronta le opzioni sperimentali con le
 impostazioni correnti prima di un'eventuale attivazione predefinita. Il campionamento
@@ -280,7 +283,8 @@ Per un confronto in-process, prepara una collezione di test con i documenti del
 dataset e applica le migrazioni. Esegui il benchmark da `backend/`.
 
 ```text
-python -m benchmarks.retrieval_variants --dataset benchmarks/synthetic_qualification.json --collection-id <UUID> --output retrieval-qualification.json
+python -m benchmarks.rag_quality --gold benchmarks/rag_quality_smoke.json --validate-only
+python -m benchmarks.retrieval_variants --dataset benchmarks/synthetic_qualification.json --collection-id <UUID> --output retrieval-qualification.json --compare-ann
 ```
 
 Il report confronta le quattro configurazioni con la profondità nativa e a pari
@@ -290,7 +294,57 @@ come incrociare `--answer-runtime` e `--answer-transport`. Usa un'istanza dedica
 per quel driver, perché modifica e ripristina le impostazioni globali. I casi
 con risposte e generazione richiedono un profilo modello per la valutazione.
 
-[Piano e soglie di valutazione](../docs/superpowers/plans/2026-11-21-backend-rag.md)
+L'override `docker-compose.rag-qualification.yml` pubblica l'API di prova su
+`127.0.0.1:58000`. Usalo con il progetto Compose `rag-quality-test` e con
+credenziali, volumi e gateway di valutazione dedicati. Esegui i tre parser
+come processi separati nel banco prova. Il container applicativo usa pypdf.
+
+[Procedura ed esiti della qualificazione](../docs/superpowers/specs/2026-12-04-rag-quality-results.md) ·
+[Piano e soglie di valutazione](../docs/superpowers/plans/2026-12-04-rag-quality.md)
+
+### Approvazione delle ontologie e risoluzione delle sigle
+
+L'ontologia esporta le etichette preferite e alternative con SKOS e mantiene
+`rdfs:label` per le ricerche esistenti. `ONTOLOGY_SHACL_VALIDATE=true` attiva un
+controllo del Turtle prima di approvare una bozza. Il controllo verifica tipi,
+dominio e codominio delle relazioni e la corrispondenza delle evidenze con la
+proposta. La verifica della citazione sulla pagina archiviata avviene prima del
+controllo SHACL. Ogni bozza conserva la propria politica sulle evidenze.
+
+Per il profilo locale con SHACL, installare le dipendenze in un ambiente già
+configurato per il backend con `uv pip install --no-deps -r benchmarks/requirements-ontology-eval.txt`.
+Per il profilo Docker, impostare `ONTOLOGY_SHACL_VALIDATE=true` in `backend/.env`
+ed eseguire dalla radice del progetto di prova:
+
+```text
+docker compose build --build-arg INSTALL_ONTOLOGY_SHACL=1 backend
+docker compose up -d --no-build --force-recreate backend worker
+```
+
+Per disattivare il controllo sulle approvazioni successive, impostare
+`ONTOLOGY_SHACL_VALIDATE=false` e ricreare l'API. Il build con
+`INSTALL_ONTOLOGY_SHACL=0` produce l'immagine di controllo. Se il flag è attivo
+e il validatore manca, l'approvazione restituisce `503`.
+
+Il worker supporta `GRAPH_RESOLVE_DOCUMENT_ALIASES=true` per collegare tra chunk
+una sigla dichiarata esplicitamente nello stesso PDF. Il collegamento richiede
+una sola espansione con evidenza verificata del tipo previsto e conserva le
+citazioni dei singoli fatti. Entrambi i flag sono disattivati per impostazione
+iniziale. Per applicare o ritirare il profilo su uno snapshot esistente,
+ricreare il worker con il flag desiderato, richiedere
+`POST /knowledge-graph/documents/{id}/reindex?collection_id={id_raccolta}` e
+attendere `ready` su `GET /knowledge-graph/documents/{id}?collection_id={id_raccolta}`.
+Il reindex per documento può riusare i checkpoint compatibili e rigenera il
+risultato dagli input disponibili in quel momento.
+
+Il benchmark delle ontologie registra `entity_review` per ogni campionamento.
+I contatori riportano le menzioni uniche considerate, quelle oltre il limite di
+500 e le coppie simili tra PDF distinti con lo stesso tipo. RapidFuzz seleziona
+fino a cinque candidati per menzione, con soglia 90 su 100 e prima della
+deduplicazione delle coppie. Il confronto dei campionamenti usa entrambi i bracci
+con la risoluzione documentale disattivata.
+
+[Piano del profilo ontologia e grafo](../docs/superpowers/plans/2026-12-04-ontology-knowledge-graph.md)
 
 ### Comprensione della domanda
 

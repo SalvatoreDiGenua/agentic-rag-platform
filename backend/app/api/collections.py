@@ -16,6 +16,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from ..dependencies.collection import get_collection_service
 from ..dependencies.document import get_document_service
+from ..knowledge_graph.ontology_validation import OntologyValidationUnavailable
 from ..models.collection import Collection, CollectionCreate, CollectionUpdate
 from ..models.document import DocumentBulkUploadResult, DocumentSummary
 from ..models.ontology import OntologyProposal, OntologySchema
@@ -134,7 +135,10 @@ def edit_ontology(
 def approve_ontology(
     collection_id: UUID, ontology_id: UUID, service: CollectionServiceDep
 ):
-    return invoke(service.approve, collection_id, ontology_id)
+    try:
+        return invoke(service.approve, collection_id, ontology_id)
+    except OntologyValidationUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post(

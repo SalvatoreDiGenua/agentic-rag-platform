@@ -1,6 +1,7 @@
 # Il modello delle impostazioni convalida la configurazione dei servizi esterni e i
 # limiti operativi del backend.
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -53,6 +54,12 @@ class Settings(BaseSettings):
     agent_history_window: int = Field(
         default=12, validation_alias="AGENT_HISTORY_WINDOW", ge=1
     )
+    agent_turn_metrics: bool = Field(
+        default=False, validation_alias="AGENT_TURN_METRICS"
+    )
+    agent_tool_reuse: Literal["off", "langchain", "langgraph", "both"] = Field(
+        default="off", validation_alias="AGENT_TOOL_REUSE"
+    )
     query_understanding_enabled: bool = Field(
         default=False, validation_alias="QUERY_UNDERSTANDING_ENABLED"
     )
@@ -89,6 +96,9 @@ class Settings(BaseSettings):
     ontology_diversify_samples: bool = Field(
         default=False, validation_alias="ONTOLOGY_DIVERSIFY_SAMPLES"
     )
+    ontology_shacl_validate: bool = Field(
+        default=False, validation_alias="ONTOLOGY_SHACL_VALIDATE"
+    )
     grounding_model: str | None = Field(
         default=None, validation_alias="GROUNDING_MODEL"
     )
@@ -97,6 +107,9 @@ class Settings(BaseSettings):
     )
     graph_retrieval_hops: int = Field(
         default=2, ge=1, le=2, validation_alias="GRAPH_RETRIEVAL_HOPS"
+    )
+    graph_hybrid_allow_partial: bool = Field(
+        default=False, validation_alias="GRAPH_HYBRID_ALLOW_PARTIAL"
     )
     graph_verify_paths: bool = Field(
         default=False, validation_alias="GRAPH_VERIFY_PATHS"
@@ -111,6 +124,9 @@ class Settings(BaseSettings):
     )
     graph_index_slice_seconds: int = Field(
         default=120, ge=10, le=600, validation_alias="GRAPH_INDEX_SLICE_SECONDS"
+    )
+    graph_resolve_document_aliases: bool = Field(
+        default=False, validation_alias="GRAPH_RESOLVE_DOCUMENT_ALIASES"
     )
 
     ingestion_max_active_jobs: int = Field(

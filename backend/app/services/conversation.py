@@ -1,9 +1,12 @@
 # Il servizio carica la cronologia necessaria all'agente e salva la risposta del turno
 # con fonti ed eventi degli strumenti.
 
-from collections.abc import Generator
+import json
+from collections.abc import Collection, Generator
 from contextlib import closing
 from datetime import UTC, datetime
+from time import perf_counter
+from typing import Literal
 from uuid import UUID
 
 from langchain_core.callbacks import UsageMetadataCallbackHandler
@@ -24,6 +27,19 @@ from ..models.conversation import (
 )
 from ..models.document import DocumentRetrievedChunk, DocumentRetrievedChunks
 from ..repositories.conversation.repository import ConversationRepository
+
+TurnOutcome = Literal["completed", "failed", "interrupted"]
+_SEARCH_STOP_REASONS = {
+    "ambiguous",
+    "corpus_limit",
+    "coverage_complete",
+    "duplicate",
+    "exhausted",
+    "graph_incompatible",
+    "graph_unavailable",
+    "grounding_started",
+    "not_indexed",
+}
 
 
 class ConversationService:
@@ -69,72 +85,98 @@ class ConversationService:
         conversation_id: UUID,
         content: str,
     ) -> tuple[ConversationMessage, ConversationMessage]:
-        user_message, messages = self._start_turn(conversation_id, content)
-        try:
-            result = self.agent.invoke({"messages": messages})
-        except Exception:
-            logger.exception(
-                "Agent invocation failed for conversation {}", conversation_id
-            )
-            raise
-        messages = result["messages"]
-        activity = result.get("tool_activity")
-        if activity is None:
-            steps: dict[str, AgentToolStep] = {}
-            for _ in collect_tool_updates(messages, steps):
-                pass
-            activity = list(steps.values())
-        return user_message, self._save_agent_response(
-            conversation_id, messages, activity
+        started = perf_counter()
+        usage = (
+            UsageMetadataCallbackHandler()
+            if self.agent.context.turn_metrics_enabled
+            else None
         )
+        user_message = None
+        activity: list[AgentToolStep] = []
+        outcome: TurnOutcome = "failed"
+        try:
+            user_message = self.add_message(conversation_id, "user", content)
+            messages = self._start_turn(user_message, content)
+            try:
+                result = self.agent.invoke(
+                    {"messages": messages},
+                    config={"callbacks": [usage]} if usage else None,
+                )
+            except Exception:
+                logger.exception(
+                    "Agent invocation failed for conversation {}", conversation_id
+                )
+                raise
+            messages = result["messages"]
+            activity = result.get("tool_activity")
+            if activity is None:
+                steps: dict[str, AgentToolStep] = {}
+                for _ in collect_tool_updates(messages, steps):
+                    pass
+                activity = list(steps.values())
+            assistant = self._save_agent_response(conversation_id, messages, activity)
+            outcome = "completed"
+            return user_message, assistant
+        finally:
+            self._log_turn_metrics(
+                conversation_id, user_message, started, outcome, activity, usage
+            )
 
     def stream_message_with_agent(
         self,
         conversation_id: UUID,
         content: str,
     ) -> Generator[AgentToolStep | tuple[ConversationMessage, ConversationMessage]]:
-        user_message, messages = self._start_turn(conversation_id, content)
+        started = perf_counter()
+        user_message = None
+        outcome: TurnOutcome = "failed"
         steps: dict[str, AgentToolStep] = {}
         # LangGraph emette eventi propri, mentre LangChain li rende disponibili nei
         # messaggi.
         native_activity = self.agent.agent_type == AgentType.LANGGRAPH
         stream_mode = ["values", "custom"] if native_activity else "values"
         usage = UsageMetadataCallbackHandler()
-        with closing(
-            self.agent.stream(
-                {"messages": messages},
-                config={"callbacks": [usage]},
-                stream_mode=stream_mode,
+        try:
+            user_message = self.add_message(conversation_id, "user", content)
+            messages = self._start_turn(user_message, content)
+            with closing(
+                self.agent.stream(
+                    {"messages": messages},
+                    config={"callbacks": [usage]},
+                    stream_mode=stream_mode,
+                )
+            ) as stream:
+                for update in stream:
+                    if not native_activity:
+                        messages = update["messages"]
+                        yield from collect_tool_updates(messages, steps)
+                        continue
+                    mode, data = update
+                    if mode == "values":
+                        messages = data["messages"]
+                    elif isinstance(data, AgentToolStep):
+                        steps[data.call_id] = data
+                        yield data
+            assistant = self._save_agent_response(
+                conversation_id, messages, list(steps.values())
             )
-        ) as stream:
-            for update in stream:
-                if not native_activity:
-                    messages = update["messages"]
-                    yield from collect_tool_updates(messages, steps)
-                    continue
-                mode, data = update
-                if mode == "values":
-                    messages = data["messages"]
-                elif isinstance(data, AgentToolStep):
-                    steps[data.call_id] = data
-                    yield data
-        self.stream_token_usage = usage.usage_metadata
-        assistant = self._save_agent_response(
-            conversation_id, messages, list(steps.values())
-        )
+            outcome = "completed"
+        except GeneratorExit:
+            outcome = "interrupted"
+            raise
+        finally:
+            self.stream_token_usage = usage.usage_metadata
+            self._log_turn_metrics(
+                conversation_id, user_message, started, outcome, steps.values(), usage
+            )
         yield user_message, assistant
 
     def _start_turn(
         self,
-        conversation_id: UUID,
+        user_message: ConversationMessage,
         content: str,
-    ) -> tuple[ConversationMessage, list[BaseMessage]]:
-        user_message = self.add_message(
-            conversation_id=conversation_id,
-            role="user",
-            content=content,
-        )
-
+    ) -> list[BaseMessage]:
+        conversation_id = user_message.conversation_id
         conversation_messages = self.repository.get_messages(
             conversation_id=conversation_id
         )
@@ -162,7 +204,68 @@ class ConversationService:
         context.conversation_id = conversation_id
         context.original_question = content
         context.prior_messages = messages[:-1][-4:]
-        return user_message, messages
+        return messages
+
+    def _log_turn_metrics(
+        self,
+        conversation_id: UUID,
+        user_message: ConversationMessage | None,
+        started: float,
+        outcome: TurnOutcome,
+        steps: Collection[AgentToolStep],
+        usage: UsageMetadataCallbackHandler | None,
+    ) -> None:
+        context = self.agent.context
+        if not context.turn_metrics_enabled:
+            return
+        tokens = usage.usage_metadata if usage else {}
+        reason = context.policy_stop_reason
+        if outcome != "completed":
+            reason = outcome
+        elif reason not in _SEARCH_STOP_REASONS:
+            reason = context.verification_status
+        metrics = {
+            "conversation_id": str(conversation_id),
+            "user_message_id": str(user_message.id)
+            if user_message and user_message.id
+            else None,
+            "runtime": self.agent.agent_type.value,
+            "retrieval_mode": context.retrieval_mode.value,
+            "outcome": outcome,
+            "stop_reason": reason,
+            "verification_status": context.verification_status,
+            "turn_ms": (perf_counter() - started) * 1000,
+            "tool_calls": len(steps),
+            "tool_calls_completed": sum(step.status != "running" for step in steps),
+            "tool_calls_failed": sum(step.status == "error" for step in steps),
+            "routing_calls": context.routing_calls,
+            "routing_ms": context.routing_duration_ms,
+            "planner_calls": context.planner_call_count,
+            "planner_ms": context.planner_duration_ms,
+            "grading_calls": context.grading_calls,
+            "grading_ms": context.grading_duration_ms,
+            "grounding_calls": context.grounding_checks,
+            "grounding_ms": context.grounding_ms,
+            "grounding_submissions": context.grounding_submissions,
+            "retrieval_attempts": context.search_count,
+            "page_reads": context.page_reads,
+            "page_read_ms": context.page_read_ms,
+            "langgraph_model_calls": context.langgraph_model_calls,
+            "langchain_model_calls": context.model_calls,
+            "page_reuse_hits": context.page_reuse_hits,
+            "grade_reuse_hits": context.grade_reuse_hits,
+            "page_reuse_eligible": context.page_reuse_eligible,
+            "grade_reuse_eligible": context.grade_reuse_eligible,
+            "input_tokens": sum(model["input_tokens"] for model in tokens.values())
+            if tokens
+            else None,
+            "output_tokens": sum(model["output_tokens"] for model in tokens.values())
+            if tokens
+            else None,
+        }
+        logger.info(
+            "conversation_phase_metrics {}", json.dumps(metrics, separators=(",", ":"))
+        )
 
     def _save_agent_response(
         self,
@@ -178,7 +281,11 @@ class ConversationService:
             conversation_id, messages
         )
         context = self.agent.context
-        if context.single_query_plan and context.query_understanding_enabled:
+        if (
+            not context.turn_metrics_enabled
+            and context.single_query_plan
+            and context.query_understanding_enabled
+        ):
             logger.bind(
                 conversation=str(conversation_id),
                 agent=context.agent_type,

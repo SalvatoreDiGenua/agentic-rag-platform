@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from rdflib import OWL, RDF, RDFS, Graph, Literal
+from rdflib import OWL, RDF, RDFS, SKOS, Graph, Literal
 
 from app.knowledge_graph.domain_ontology import DomainVocabulary, compile_ontology
 from app.knowledge_graph.extraction import KnowledgeExtractor
@@ -185,6 +185,25 @@ def test_compiler_revalidates_mutated_models_before_building_uris():
     vocab.schema.classes[0].id = "https://evil.invalid/class"
     with pytest.raises(ValidationError):
         compile_ontology(vocab.schema, vocab.collection_id)
+
+
+def test_compiler_distinguishes_preferred_labels_and_synonyms():
+    vocab = vocabulary()
+    vocab.schema.classes[0].synonyms.append("Machine")
+    vocab.schema.relations[0].synonyms = ["Equipment"]
+    graph = Graph().parse(
+        data=compile_ontology(vocab.schema, vocab.collection_id), format="turtle"
+    )
+    for node, preferred in (
+        (vocab.namespace.Machine, "Machine"),
+        (vocab.namespace.operates, "operates"),
+    ):
+        assert set(graph.objects(node, SKOS.prefLabel)) == {Literal(preferred)}
+        assert set(graph.objects(node, SKOS.altLabel)) == {Literal("Equipment")}
+        assert set(graph.objects(node, RDFS.label)) == {
+            Literal(preferred),
+            Literal("Equipment"),
+        }
 
 
 def test_compiler_preserves_definition_quote_without_asserted_instance_evidence():

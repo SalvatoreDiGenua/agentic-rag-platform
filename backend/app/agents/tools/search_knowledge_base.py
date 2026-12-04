@@ -243,7 +243,7 @@ def _retrieve_chunks(
                 matched_seeds = getattr(outcome, "matched_entity_ids", None)
                 if matched_seeds is None:
                     matched_seeds = context.retrieval_service.graph_seed_ids(
-                        query, variant.entity_ids
+                        query, variant.entity_ids, mode=mode
                     )
             trace = f"Retrieval: {mode.value} → {outcome.effective_mode.value}"
             if outcome.graph_status:
@@ -309,7 +309,7 @@ def _retrieve_chunks(
     if variant:
         labels = []
         if mode != RetrievalMode.VECTOR and matched_seeds:
-            candidates = context.retrieval_service.graph_candidates(query)
+            candidates = context.retrieval_service.graph_candidates(query, mode=mode)
             labels = [
                 c.labels[0] for c in candidates if c.uri in matched_seeds and c.labels
             ]

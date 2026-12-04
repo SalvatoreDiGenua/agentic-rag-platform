@@ -1,6 +1,7 @@
 # La lettura di pagina recupera il contesto oltre il singolo passaggio e conserva ciò
 # che il modello ha visto.
 
+from time import perf_counter
 from uuid import UUID
 
 from langchain.tools import ToolRuntime, tool
@@ -47,7 +48,20 @@ def _read_document_page(page_id: str, context: KnowledgeBaseContext) -> str:
     except ValueError:
         return f"id pagina non valido: {page_id!r}. Copialo dai risultati di ricerca."
 
-    page = context.retrieval_service.get_page(parsed_id)
+    previous = context.read_page_outputs.get(parsed_id)
+    if previous is not None:
+        if context.turn_metrics_enabled:
+            context.page_reuse_eligible += 1
+        if context.tool_reuse_enabled:
+            context.page_reuse_hits += 1
+            return previous
+
+    started = perf_counter()
+    context.page_reads += 1
+    try:
+        page = context.retrieval_service.get_page(parsed_id)
+    finally:
+        context.page_read_ms += (perf_counter() - started) * 1000
     if page is None:
         return f"Nessuna pagina trovata con id {page_id}."
 
@@ -62,7 +76,10 @@ def _read_document_page(page_id: str, context: KnowledgeBaseContext) -> str:
     footer = (
         f"\n[... pagina troncata a {MAX_PAGE_CHARS} caratteri ...]" if truncated else ""
     )
-    return (
+    output = (
         f"[Documento: {page.document_name} | pagina n. {page.page_number} | "
         f"id pagina: {page.page_id}]\n{text}{footer}"
     )
+    if context.tool_reuse_enabled or context.turn_metrics_enabled:
+        context.read_page_outputs[parsed_id] = output
+    return output

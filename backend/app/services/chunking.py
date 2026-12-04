@@ -10,14 +10,16 @@ from uuid import UUID
 
 from llama_index.core.node_parser import HierarchicalNodeParser, SentenceSplitter
 from llama_index.core.schema import Document as LlamaDocument
+from llama_index.core.utils import get_tokenizer
 from nltk.tokenize import PunktSentenceTokenizer
 from tokenizers import Tokenizer
 
 from ..constants import EMBED_BATCH_SIZE
 from ..errors import DocumentCapacityError
-from ..models.document import DocumentChunk, DocumentChunks, DocumentPages
-from .document_structure import document_sources, normalize_text
+from ..models.document import DocumentChunk, DocumentChunks, DocumentPages, leaf_chunks
+from .document_structure import document_sources, normalize_text, structured_sources
 from .embedding import EmbeddingService
+from .pdf_layout import PageBlock
 
 DEFAULT_CHILD_TOKENS = 192
 _PARENT_TOKENS = 480
@@ -32,14 +34,13 @@ def _token_budget(tokenizer: Tokenizer) -> tuple[Callable[[str], list[int]], int
             child_limit,
             truncation["max_length"] - tokenizer.num_special_tokens_to_add(False),
         )
-    # Measure full text, including parents longer than the embedding window,
-    # without mutating the shared chunking tokenizer.
+    # Count the complete embedding input without mutating the shared tokenizer.
     counter = Tokenizer.from_str(tokenizer.to_str())
     counter.no_truncation()
     counter.no_padding()
 
     def encode(text: str) -> list[int]:
-        return counter.encode(normalize_text(text), add_special_tokens=False).ids
+        return counter.encode(text, add_special_tokens=False).ids
 
     return encode, child_limit
 
@@ -55,8 +56,7 @@ class ChunkingService:
     def from_tokenizer(
         cls, tokenizer: Tokenizer, embedding_service=None
     ) -> "ChunkingService":
-        encode, child_limit = _token_budget(tokenizer)
-        return cls(embedding_service, tokenizer=encode, child_token_limit=child_limit)
+        return cls(embedding_service, tokenizer_factory=lambda: tokenizer)
 
     def __init__(
         self,
@@ -72,10 +72,22 @@ class ChunkingService:
         self._tokenizer_factory = tokenizer_factory
 
     @cached_property
-    def parser(self) -> HierarchicalNodeParser:
-        tokenizer, child_token_limit = self._tokenizer, self._child_token_limit
+    def token_budget(self) -> tuple[Callable[[str], Sequence[int | str]], int]:
         if self._tokenizer_factory is not None:
-            tokenizer, child_token_limit = _token_budget(self._tokenizer_factory())
+            return _token_budget(self._tokenizer_factory())
+        return self._tokenizer or get_tokenizer(), self._child_token_limit
+
+    @cached_property
+    def parser(self) -> HierarchicalNodeParser:
+        tokenizer, child_token_limit = self.token_budget
+
+        def split_tokens(text: str) -> Sequence[int | str]:
+            # Leaves expose normalized PDF text after splitting. The embedding
+            # budget separately measures the exact payload, including any prefix.
+            if self._tokenizer_factory is not None:
+                text = normalize_text(text)
+            return tokenizer(text)
+
         return HierarchicalNodeParser.from_defaults(
             node_parser_ids=["parent", "leaf"],
             node_parser_map={
@@ -83,7 +95,7 @@ class ChunkingService:
                     chunk_size=size,
                     chunk_overlap=0,
                     paragraph_separator="\n\n",
-                    tokenizer=tokenizer,
+                    tokenizer=split_tokens,
                     chunking_tokenizer_fn=_split_sentences,
                     include_metadata=False,
                     include_prev_next_rel=False,
@@ -99,13 +111,16 @@ class ChunkingService:
         self,
         document_pages: DocumentPages,
         *,
+        blocks: Sequence[PageBlock] = (),
         embed: bool = True,
         progress: Callable[[int, int], None] | None = None,
         max_chunks: int = 20_000,
     ) -> DocumentChunks:
         indices: Counter[UUID] = Counter()
         chunks: DocumentChunks = []
-        sources = list(document_sources(document_pages))
+        sources = structured_sources(document_pages, blocks) or list(
+            document_sources(document_pages)
+        )
         for source_index, source in enumerate(sources, start=1):
             document = LlamaDocument(text=source.text)
             nodes = self.parser.get_nodes_from_documents([document])
@@ -133,11 +148,18 @@ class ChunkingService:
                     parent_ids[node.node_id] = UUID(node.node_id)
                 spans = source.page_spans(offset + start, offset + start + len(text))
                 page_id = spans[0].page_id
+                embedding_text = None
+                if not children and source.embedding_prefix:
+                    contextual = source.embedding_prefix + normalized
+                    tokenizer, limit = self.token_budget
+                    if len(tokenizer(contextual)) <= limit:
+                        embedding_text = contextual
                 chunk = DocumentChunk(
                     id=UUID(node.node_id),
                     page_id=page_id,
                     chunk_index=indices[page_id],
                     text=normalized,
+                    embedding_text=embedding_text,
                     embedding=None,
                     parent_id=parent_ids.get(container_id),
                     source_spans=spans,
@@ -161,15 +183,14 @@ class ChunkingService:
     ) -> None:
         if not 1 <= batch_size <= 64:
             raise ValueError("Embedding batch size must be between 1 and 64.")
-        parents = {chunk.parent_id for chunk in chunks if chunk.parent_id is not None}
-        leaves = [chunk for chunk in chunks if chunk.id not in parents]
+        leaves = leaf_chunks(chunks)
         expected_size = getattr(self.embedding_service, "vector_size", None)
         if progress is not None:
             progress(0, len(leaves))
         for start in range(0, len(leaves), batch_size):
             batch = leaves[start : start + batch_size]
             embeddings = self.embedding_service.embed_many(
-                [leaf.text for leaf in batch]
+                [leaf.embedding_text or leaf.text for leaf in batch]
             )
             if len(embeddings) != len(batch):
                 raise ValueError(

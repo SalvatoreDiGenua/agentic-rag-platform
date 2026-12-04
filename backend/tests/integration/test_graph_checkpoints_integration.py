@@ -129,6 +129,65 @@ def test_no_partial_rdf_and_resume_persists_progress(graph_db):
         assert graph_index_status(document, session, collection).status == "ready"
 
 
+def test_alias_snapshot_can_restore_control_without_new_model_calls(graph_db):
+    from app.knowledge_graph.rdf import KG, Entity
+
+    engine, collection = graph_db
+    document = add_document(engine, collection, count=2)
+    name = "Autorità di Protezione Dati"
+    declaration, statement = f"{name} (APD)", "APD usa Registro."
+    with Session(engine) as session, session.begin():
+        rows = session.execute(
+            select(DocumentPageModel, DocumentChunkModel)
+            .join(DocumentChunkModel)
+            .where(DocumentPageModel.document_id == document)
+            .order_by(DocumentPageModel.page_number)
+        )
+        for (page, chunk), quote in zip(rows, (declaration, statement), strict=True):
+            page.text = chunk.text = quote
+
+    provider = Mock()
+    provider.invoke.side_effect = [
+        {
+            "entities": [
+                {"id": "long", "name": name, "kind": "Entity", "quote": name},
+                {"id": "short", "name": "APD", "kind": "Entity", "quote": declaration},
+            ],
+            "relations": [],
+        },
+        {
+            "entities": [
+                {"id": "short", "name": "APD", "kind": "Entity", "quote": "APD"},
+                {
+                    "id": "register",
+                    "name": "Registro",
+                    "kind": "Entity",
+                    "quote": "Registro",
+                },
+            ],
+            "relations": [
+                {
+                    "subject": "short",
+                    "predicate": "uses",
+                    "object": "register",
+                    "quote": statement,
+                }
+            ],
+        },
+    ]
+    extractor = KnowledgeExtractor(provider, resolve_document_acronyms=True)
+    canonical = Entity(name, scope=document, collection_id=collection).uri
+    short = Entity("APD", scope=document, collection_id=collection).uri
+    register = Entity("Registro", scope=document, collection_id=collection).uri
+    enriched = index_document(engine, extractor, document)
+    assert (canonical, KG.uses, register) in enriched
+    extractor.resolve_document_acronyms = False
+    control = index_document(engine, extractor, document)
+    assert provider.invoke.call_count == 2
+    assert (short, KG.uses, register) in control
+    assert (canonical, KG.uses, register) not in control
+
+
 def test_model_change_restarts_partial_work_and_keeps_ready_graphs(graph_db):
     from app.knowledge_graph.checkpoints import GraphContinuation
 

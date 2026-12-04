@@ -44,7 +44,9 @@ def prepare_search(
         )
         initial_query = question if context.single_query_plan else query
         candidates = (
-            context.retrieval_service.graph_candidates(initial_query)
+            context.retrieval_service.graph_candidates(
+                initial_query, mode=context.retrieval_mode
+            )
             if context.retrieval_mode != RetrievalMode.VECTOR
             else []
         )
@@ -64,7 +66,9 @@ def prepare_search(
                     candidate.uri: candidate
                     for candidate in (
                         *candidates[:32],
-                        *context.retrieval_service.graph_candidates(history),
+                        *context.retrieval_service.graph_candidates(
+                            history, mode=context.retrieval_mode
+                        ),
                         *candidates[32:],
                     )
                 }
@@ -107,7 +111,7 @@ def prepare_search(
         if context.single_query_plan:
             seeds = (
                 context.retrieval_service.graph_seed_ids(
-                    variant.query, variant.entity_ids
+                    variant.query, variant.entity_ids, mode=context.retrieval_mode
                 )
                 if context.retrieval_mode != RetrievalMode.VECTOR
                 else ()
@@ -117,7 +121,7 @@ def prepare_search(
             return SearchDecision(variant, depth)
         if context.retrieval_mode != RetrievalMode.VECTOR:
             seeds = context.retrieval_service.graph_seed_ids(
-                variant.query, variant.entity_ids
+                variant.query, variant.entity_ids, mode=context.retrieval_mode
             )
             same_seeds = set(seeds) == set(previous.entity_ids)
             same_intent = variant.intent == previous.intent

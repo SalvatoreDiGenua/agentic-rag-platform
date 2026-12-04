@@ -38,11 +38,13 @@ def _check_grounding(
             draft, chunks, timeout=timeout
         )
     finally:
+        elapsed = monotonic() - started
+        context.grounding_ms += elapsed * 1000
         logger.debug(
             "check_answer_grounding: phase={} check={} elapsed_s={:.3f} passages={}",
             phase,
             context.grounding_checks,
-            monotonic() - started,
+            elapsed,
             len(chunks),
         )
 

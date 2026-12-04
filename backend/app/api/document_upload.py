@@ -55,8 +55,6 @@ async def process_upload(
     file: UploadFile, service: DocumentService, *, collection_id: UUID | None = None
 ) -> DocumentUploadResult:
     document = await service.to_domain_document(file)
-    if document is None:
-        raise HTTPException(status_code=400, detail="file not valid")
     if collection_id is not None:
         document = document.model_copy(update={"collection_id": collection_id})
     return await run_in_threadpool(service.insert, document)

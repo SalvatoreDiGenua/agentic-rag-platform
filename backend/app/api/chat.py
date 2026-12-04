@@ -8,10 +8,10 @@ from fastapi.concurrency import run_in_threadpool
 from ..dependencies.chat import get_chat_service
 from ..dependencies.document import get_document_service
 from ..models.chat import ChatResponse
-from ..models.document import Document
 from ..models.types import NonEmptyString
 from ..services.chat import ChatService
 from ..services.document import DocumentService
+from .document_upload import process_upload
 
 router = APIRouter()
 
@@ -25,19 +25,8 @@ async def chat(
     chat_service: ChatService = Depends(get_chat_service),
     document_service: DocumentService = Depends(get_document_service),
 ) -> ChatResponse:
-
-    document = await document_service.to_domain_document(file)
-
-    if document is not None:
-        await run_in_threadpool(
-            document_service.insert,
-            Document(
-                name=document.name,
-                content=document.content,
-                uploaded_at=None,
-                collection_id=chat_service.retrieval_service.collection_id,
-            ),
-        )
+    if file is not None:
+        await process_upload(file, document_service)
 
     return await run_in_threadpool(
         chat_service.chat,

@@ -57,17 +57,26 @@ def get_retrieval_service(
     ),
     collection_id: UUID | None = Depends(get_collection_scope),
 ) -> RetrievalService:
-    return RetrievalService(
-        embedding_service=None,
-        document_repository=document_repository,
-        embedding_factory=embedding_factory,
-        reranker_factory=reranker_factory,
-        graph_retrieval=GraphRetrieval(
+    def graph_retrieval(*, allow_partial: bool = False) -> GraphRetrieval:
+        return GraphRetrieval(
             engine,
             max_bytes=settings.graph_retrieval_max_bytes,
             hops=settings.graph_retrieval_hops,
             collection_id=collection_id,
             scoped=True,
             verify_paths=getattr(settings, "graph_verify_paths", False),
+            allow_partial=allow_partial,
+        )
+
+    return RetrievalService(
+        embedding_service=None,
+        document_repository=document_repository,
+        embedding_factory=embedding_factory,
+        reranker_factory=reranker_factory,
+        graph_retrieval=graph_retrieval(),
+        partial_graph_retrieval=(
+            graph_retrieval(allow_partial=True)
+            if getattr(settings, "graph_hybrid_allow_partial", False)
+            else None
         ),
     )

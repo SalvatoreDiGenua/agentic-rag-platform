@@ -9,12 +9,17 @@ import os
 import platform
 from collections import Counter
 from importlib.metadata import version
-from math import ceil
 from statistics import median
 from time import perf_counter
+from uuid import UUID
 
-from pyshacl import validate
-from rdflib import RDF, RDFS, SH, Graph, Namespace, URIRef
+from rdflib import RDF, RDFS, SH, BNode, Graph, Literal, Namespace, URIRef
+from rdflib.collection import Collection
+
+from app.knowledge_graph.domain_ontology import DomainVocabulary, compile_ontology
+from app.knowledge_graph.rdf import Predicate
+from app.models.ontology import OntologySchema
+from benchmarks.reporting import nearest_rank
 
 EX = Namespace("urn:ontology-eval:")
 KG = Namespace("https://salvatoredigenua.github.io/agentic-rag-platform/kg/")
@@ -43,6 +48,72 @@ ex:AssignmentShape a sh:NodeShape ;
 
 CASES = ("base_types", "subclasses", "reversed_direction", "missing_provenance")
 Violation = tuple[URIRef, URIRef, URIRef]
+
+
+def build_candidate_shapes(schema: OntologySchema, collection_id: UUID) -> Graph:
+    vocabulary = DomainVocabulary(schema, collection_id)
+    graph = Graph().parse(data=compile_ontology(schema, collection_id), format="turtle")
+    root = BNode()
+    graph.add((root, RDF.type, SH.NodeShape))
+    graph.add((root, SH.targetClass, KG.Relation))
+    for path in (RDF.subject, RDF.predicate, RDF.object, KG.hasEvidence):
+        constraint = BNode()
+        graph.add((root, SH.property, constraint))
+        graph.add((constraint, SH.path, path))
+        graph.add((constraint, SH.minCount, Literal(1)))
+        if path == KG.hasEvidence:
+            graph.add((constraint, SH["class"], KG.Evidence))
+        else:
+            graph.add((constraint, SH.maxCount, Literal(1)))
+
+    definitions = [(item.id, item.domain, item.range) for item in schema.relations]
+    definitions.extend(
+        (
+            predicate.value,
+            "Entity",
+            "Concept" if predicate.value == "hasConcept" else "Entity",
+        )
+        for predicate in Predicate
+    )
+    graph.add((KG.Concept, RDFS.subClassOf, KG.Entity))
+    for item in schema.classes:
+        if item.parent_id is None:
+            graph.add((vocabulary.class_uri(item.id), RDFS.subClassOf, KG.Entity))
+    alternatives = []
+    for predicate, domain, range_ in definitions:
+        condition = BNode()
+        alternatives.append(condition)
+        for path, operator, value in (
+            (RDF.predicate, SH.hasValue, vocabulary.predicate_uri(predicate)),
+            (RDF.subject, SH["class"], vocabulary.class_uri(domain)),
+            (RDF.object, SH["class"], vocabulary.class_uri(range_)),
+        ):
+            property_shape = BNode()
+            graph.add((condition, SH.property, property_shape))
+            graph.add((property_shape, SH.path, path))
+            graph.add((property_shape, operator, value))
+    entries = BNode()
+    Collection(graph, entries, alternatives)
+    graph.add((root, SH["or"], entries))
+    return graph
+
+
+def validate_candidate_graph(
+    graph: Graph, shapes: Graph
+) -> tuple[bool, dict[str, int]]:
+    from pyshacl import validate
+
+    hierarchy = Graph()
+    for triple in shapes.triples((None, RDFS.subClassOf, None)):
+        hierarchy.add(triple)
+    conforms, report, _ = validate(
+        graph + hierarchy, shacl_graph=shapes, inference="none"
+    )
+    counts = Counter(
+        str(report.value(result, SH.sourceConstraintComponent)).rsplit("#", 1)[-1]
+        for result in report.subjects(RDF.type, SH.ValidationResult)
+    )
+    return bool(conforms), dict(counts)
 
 
 def build_fixture(
@@ -89,6 +160,8 @@ def build_fixture(
 
 
 def measure(count: int, repetitions: int) -> dict:
+    from pyshacl import validate
+
     data, case_counts, expected = build_fixture(count)
     shapes = Graph().parse(data=SHAPES, format="turtle")
     samples = []
@@ -112,7 +185,6 @@ def measure(count: int, repetitions: int) -> dict:
             raise RuntimeError(f"Unexpected SHACL validation report on run {run}")
         if run:
             samples.append(elapsed_ms)
-    samples.sort()
     return {
         "statements": count,
         "triples": len(data),
@@ -121,7 +193,7 @@ def measure(count: int, repetitions: int) -> dict:
         "rejected": len({focus for focus, _, _ in expected}),
         "verified_violations": len(expected),
         "validation_median_ms": round(median(samples), 3),
-        "validation_p95_ms": round(samples[ceil(0.95 * repetitions) - 1], 3),
+        "validation_p95_ms": round(nearest_rank(samples), 3),
     }
 
 

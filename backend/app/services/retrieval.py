@@ -49,6 +49,8 @@ class RetrievalOutcome:
     matched_entity_ids: tuple[str, ...] | None = None
     experimental_channels: dict[UUID, list[RankedChannel]] = field(default_factory=dict)
     graph_paths: tuple[GraphPath, ...] = ()
+    graph_result_count: int = 0
+    graph_query_status: str | None = None
 
     @property
     def evidence_mode(self) -> str:
@@ -104,12 +106,21 @@ class RetrievalService:
         *,
         embedding_factory: Callable[[], EmbeddingService] | None = None,
         reranker_factory: Callable[[], RerankerService | None] | None = None,
+        partial_graph_retrieval: GraphRetrieval | None = None,
     ):
         self.get_embedding = embedding_factory or (lambda: embedding_service)
         self.document_repository = document_repository
         self.get_reranker = reranker_factory or (lambda: reranker_service)
         self.graph_retrieval = graph_retrieval
+        self.partial_graph_retrieval = partial_graph_retrieval
         self.collection_id = getattr(document_repository, "collection_id", None)
+
+    def _graph_for_mode(self, mode: RetrievalMode) -> GraphRetrieval | None:
+        if mode == RetrievalMode.VECTOR:
+            return None
+        if mode == RetrievalMode.HYBRID and self.partial_graph_retrieval is not None:
+            return self.partial_graph_retrieval
+        return self.graph_retrieval
 
     def retrieve_mode(
         self,
@@ -149,10 +160,11 @@ class RetrievalService:
         )
         graph: DocumentRetrievedChunks = []
         status = None
+        graph_query_status = None
         matched: tuple[str, ...] | None = () if mode == RetrievalMode.VECTOR else None
         paths: tuple[GraphPath, ...] = ()
         if mode != RetrievalMode.VECTOR:
-            retrieval = self.graph_retrieval
+            retrieval = self._graph_for_mode(mode)
             if retrieval is None:
                 status = "graph_unavailable"
                 matched = ()
@@ -172,6 +184,7 @@ class RetrievalService:
                 graph, status = detailed.chunks, detailed.status
                 matched = getattr(detailed, "matched_entity_ids", None)
                 paths = getattr(detailed, "paths", ())
+                graph_query_status = getattr(detailed, "query_status", None)
             elif callable(getattr(retrieval, "retrieve", None)):
                 graph, status = retrieval.retrieve(query, collection_k)
             else:
@@ -200,10 +213,8 @@ class RetrievalService:
             ("graph", graph),
             ("lexical", lexical_chunks),
         ]
-        if graph and vector and not experimental:
-            status = None
-        elif is_hybrid and graph and not vector and not experimental:
-            status = "no_vector_evidence"
+        if is_hybrid and graph and not experimental and status != "partial_coverage":
+            status = None if vector else "no_vector_evidence"
 
         if lexical_chunks or (graph and vector):
             effective_mode = RetrievalMode.HYBRID
@@ -250,10 +261,20 @@ class RetrievalService:
                 for path in paths
                 if (restricted := path.restrict(selected_ids)) is not None
             ),
+            graph_result_count=len(graph),
+            graph_query_status=graph_query_status,
         )
 
-    def graph_candidates(self, query: str):
-        graph = self.graph_retrieval
+    def graph_coverage(
+        self, *, mode: RetrievalMode = RetrievalMode.GRAPH
+    ) -> dict[str, int | str] | None:
+        graph = self._graph_for_mode(mode)
+        return graph.coverage() if isinstance(graph, GraphRetrieval) else None
+
+    def graph_candidates(
+        self, query: str, *, mode: RetrievalMode = RetrievalMode.GRAPH
+    ):
+        graph = self._graph_for_mode(mode)
         if graph is None or not callable(
             getattr(type(graph), "candidate_entities", None)
         ):
@@ -261,9 +282,13 @@ class RetrievalService:
         return graph.candidate_entities(query)
 
     def graph_seed_ids(
-        self, query: str, entity_ids: Sequence[str] = ()
+        self,
+        query: str,
+        entity_ids: Sequence[str] = (),
+        *,
+        mode: RetrievalMode = RetrievalMode.GRAPH,
     ) -> tuple[str, ...]:
-        graph = self.graph_retrieval
+        graph = self._graph_for_mode(mode)
         if graph is None or not callable(
             getattr(type(graph), "resolve_seed_ids", None)
         ):

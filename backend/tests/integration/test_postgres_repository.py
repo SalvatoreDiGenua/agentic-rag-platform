@@ -405,11 +405,15 @@ def test_upload_indexes_pdf_and_exposes_graph_and_hybrid_retrieval(
     embedding = SimpleNamespace(
         embed=lambda _: _vector(0), embed_many=lambda texts: [_vector(0) for _ in texts]
     )
-    settings = SimpleNamespace(
-        graph_auto_index=True,
-        graph_retrieval_max_bytes=100_000,
-        graph_retrieval_hops=2,
-        embedding_model="jina-ai/jina-embeddings-v5-text-small",
+    settings = get_settings().model_copy(
+        update={
+            "graph_auto_index": True,
+            "graph_retrieval_max_bytes": 100_000,
+            "graph_retrieval_hops": 2,
+            "embedding_model": "jina-ai/jina-embeddings-v5-text-small",
+            "retrieval_lexical": False,
+            "retrieval_rerank_after_fusion": False,
+        }
     )
     for dependency, provider in {
         get_engine: lambda: engine,

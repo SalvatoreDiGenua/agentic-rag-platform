@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "profile": "smoke",
+  "documents": [
+    {
+      "sha256": "96bc5caa11cc13925165b6d36b78c55cc61a61e65a628c375511683a97442b51",
+      "family": "unix-time-sharing",
+      "source": "../data/unix.pdf"
+    }
+  ],
+  "questions": [
+    {
+      "id": "unix-title",
+      "query": "What is the title of the paper?",
+      "split": "test",
+      "language": "en",
+      "category": "lookup",
+      "document_families": ["unix-time-sharing"],
+      "answerable": true,
+      "reference_answer": "The UNIX Time-Sharing System",
+      "required_phrases": ["UNIX Time-Sharing System"],
+      "evidence": [
+        [
+          {
+            "document_sha256": "96bc5caa11cc13925165b6d36b78c55cc61a61e65a628c375511683a97442b51",
+            "page_number": 1,
+            "quote": "The UNIX Time-\nSharing System"
+          },
+          {
+            "document_sha256": "96bc5caa11cc13925165b6d36b78c55cc61a61e65a628c375511683a97442b51",
+            "page_number": 1,
+            "quote": "The UNIX Time-Sharing System"
+          }
+        ]
+      ]
+    }
+  ]
+}

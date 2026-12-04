@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from ..config import Settings, get_settings
 from ..repositories.collection import CollectionRepository
 from ..services.collection import CollectionService
 from .database import get_session
@@ -12,5 +13,8 @@ from .database import get_session
 # richiesta.
 def get_collection_service(
     session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> CollectionService:
-    return CollectionService(CollectionRepository(session))
+    return CollectionService(
+        CollectionRepository(session), validate_shacl=settings.ontology_shacl_validate
+    )

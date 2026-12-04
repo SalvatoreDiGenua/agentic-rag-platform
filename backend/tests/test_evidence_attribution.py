@@ -106,12 +106,15 @@ def test_relaxed_search_must_grade_all_pending_and_drop_transformer_chunks():
     ctx = make_context(
         FakeRetrievalService([unix, irrelevant]), _validation(grader, checker)
     )
+    ctx.tool_reuse_enabled = True
     rt = runtime_for(ctx)
 
     search_knowledge_base.func(
         query="Unix filesystem", depth_search="normal", runtime=rt
     )
     grade_retrieved_chunks.func(question="Filesystem Unix?", runtime=rt)
+    grade_retrieved_chunks.func(question="Filesystem Unix?", runtime=rt)
+    assert ctx.grade_reuse_hits == 1
     search_knowledge_base.func(query="Unix inode", depth_search="relaxed", runtime=rt)
     assert irrelevant.chunk_id in ctx.pending_grade_ids
 

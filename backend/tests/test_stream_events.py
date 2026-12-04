@@ -167,6 +167,7 @@ def test_langgraph_stream_persists_workflow_activity_without_the_routing_tool_ca
     repository = FakeConversationRepository()
     model = ScriptedChatModel(responses=[question_route_message(), AIMessage(answer)])
     context = make_context(FakeRetrievalService([make_chunk(answer)]))
+    context.turn_metrics_enabled = True
     service = Service(
         repository,
         AgentRuntime(

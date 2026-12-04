@@ -212,7 +212,9 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
             goto=END,
         )
 
-    def answer_directly(state: RagState, config: RunnableConfig):
+    def answer_directly(
+        state: RagState, runtime: Runtime[KnowledgeBaseContext], config: RunnableConfig
+    ):
         prompt = SystemMessage(
             content=(
                 "Sei un assistente per una knowledge base. Rispondi brevemente nella "
@@ -221,6 +223,7 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
                 "ai documenti della knowledge base."
             )
         )
+        runtime.context.langgraph_model_calls += 1
         return {"messages": [model.invoke([prompt, *state["messages"]], config)]}
 
     def search(
@@ -318,6 +321,7 @@ def build_langgraph_conversation_agent(model: BaseChatModel):
         evidence = state["evidence"]
         request += context.supplemental_context(evidence)
         request += "\n\nPassaggi:\n" + format_numbered_passages(evidence)
+        context.langgraph_model_calls += 1
         reply = model.invoke(
             [SystemMessage(content=_DRAFT_PROMPT), HumanMessage(content=request)],
             config,

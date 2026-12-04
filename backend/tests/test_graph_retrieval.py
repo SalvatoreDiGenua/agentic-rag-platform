@@ -20,7 +20,7 @@ from app.knowledge_graph.rdf import (
     build_document_graph,
 )
 from app.models.document import DocumentSourceSpan
-from tests.helpers import make_chunk
+from tests.helpers import graph_corpus, make_chunk
 
 
 def test_graph_query_follows_two_hops_and_keeps_documentary_premises():
@@ -142,7 +142,11 @@ def test_graph_recovers_documented_mentions_and_context_without_asserted_relatio
         ],
     )
     indexed = {chunk.chunk_id: chunk for chunk in (leaf, distractor)}
-    monkeypatch.setattr(GraphRepository, "load_corpus", lambda _, **kwargs: graph)
+    monkeypatch.setattr(
+        GraphRepository,
+        "load_corpus_with_coverage",
+        lambda _, **kwargs: graph_corpus(graph),
+    )
     monkeypatch.setattr(
         PostgresDocumentRepository,
         "get_retrieved_chunks",
@@ -201,9 +205,9 @@ def scoped_graph(monkeypatch):
 
     def load(repo, **kwargs):
         calls.append(repo.collection_id)
-        return foreign_graph if repo.collection_id == other else graph
+        return graph_corpus(foreign_graph if repo.collection_id == other else graph)
 
-    monkeypatch.setattr(GraphRepository, "load_corpus", load)
+    monkeypatch.setattr(GraphRepository, "load_corpus_with_coverage", load)
     monkeypatch.setattr(
         PostgresDocumentRepository,
         "get_retrieved_chunks",
@@ -265,7 +269,11 @@ def test_candidate_labels_remain_distinct_after_truncation(monkeypatch):
         ),
     )
     graph = build_document_graph(chunk.document_id, [], mentions=[(entity, evidence)])
-    monkeypatch.setattr(GraphRepository, "load_corpus", lambda _, **kwargs: graph)
+    monkeypatch.setattr(
+        GraphRepository,
+        "load_corpus_with_coverage",
+        lambda _, **kwargs: graph_corpus(graph),
+    )
     retrieval = GraphRetrieval(create_engine("sqlite://"), max_bytes=100_000, hops=1)
 
     candidate = retrieval.candidate_entities("IA")[0]
@@ -334,11 +342,121 @@ def test_snapshot_is_loaded_once_per_request_and_new_turn_refreshes(
         failed.append(1)
         raise GraphCorpusTooLarge()
 
-    monkeypatch.setattr(GraphRepository, "load_corpus", fail)
+    monkeypatch.setattr(GraphRepository, "load_corpus_with_coverage", fail)
     broken = make()
     assert broken.candidate_entities("IA") == []
     assert broken.retrieve("IA", 3) == ([], "corpus_limit")
     assert len(failed) == 1
+
+
+@pytest.mark.parametrize(
+    ("indexed", "evidence", "status"),
+    [
+        (0, 0, "not_indexed"),
+        (10, 0, "no_graph_evidence"),
+        (9, 1, "partial_coverage"),
+        (10, 1, "no_graph_evidence"),
+    ],
+)
+def test_partial_coverage_status_is_independent_of_query_match(
+    monkeypatch, indexed, evidence, status
+):
+    from rdflib import Graph
+
+    from app.knowledge_graph.repository import GraphCorpus, GraphRepository
+
+    graph = Graph()
+    graph.add((URIRef("urn:document"), RDFS.label, Literal("Document metadata")))
+    loads = []
+
+    def load(_, **kwargs):
+        loads.append(kwargs)
+        return GraphCorpus(graph, indexed, evidence, 10, "current")
+
+    monkeypatch.setattr(GraphRepository, "load_corpus_with_coverage", load)
+    retrieval = GraphRetrieval(
+        create_engine("sqlite://"), max_bytes=1024, hops=1, allow_partial=True
+    )
+
+    assert retrieval.retrieve("Unrelated question", 10) == ([], status)
+    assert retrieval.coverage() == {
+        "indexed_documents": indexed,
+        "evidence_documents": evidence,
+        "total_documents": 10,
+        "ontology_version": "current",
+    }
+    assert len(loads) == 1
+
+
+def test_partial_corpus_filters_live_snapshots_before_transferring_turtle(monkeypatch):
+    from sqlalchemy import text
+    from sqlalchemy.orm import Session
+
+    from app.database import initialize_db  # noqa: F401
+    from app.knowledge_graph.rdf import KG
+    from app.knowledge_graph.repository import (
+        GraphCorpusTooLarge,
+        GraphRepository,
+        GraphScopeUnavailable,
+    )
+
+    scope, current, stale, foreign_scope, foreign = [uuid4() for _ in range(5)]
+    source = KG[f"document/{current}"]
+    turtle = f"<urn:evidence> <{KG.sourceDocument}> <{source}> ."
+    monkeypatch.setattr(GraphRepository, "active_ontology", lambda _: ("current", None))
+    with Session(create_engine("sqlite://")) as session:
+        session.execute(text("CREATE TABLE documents (id TEXT, collection_id TEXT)"))
+        session.execute(
+            text(
+                "CREATE TABLE document_knowledge_graphs "
+                "(document_id TEXT, ontology_version TEXT, asserted_turtle TEXT)"
+            )
+        )
+        for document, collection, version, asserted in (
+            (current, scope, "current", turtle),
+            (stale, scope, "old", "should never be parsed"),
+            (foreign, foreign_scope, "current", "should never be parsed"),
+        ):
+            session.execute(
+                text("INSERT INTO documents VALUES (:id, :scope)"),
+                {"id": document.hex, "scope": collection.hex},
+            )
+            session.execute(
+                text(
+                    "INSERT INTO document_knowledge_graphs VALUES (:id, :version, :rdf)"
+                ),
+                {"id": document.hex, "version": version, "rdf": asserted},
+            )
+        repository = GraphRepository(session, collection_id=scope, scoped=True)
+        limit = len(turtle.encode())
+        with pytest.raises(GraphScopeUnavailable, match="graph_incompatible"):
+            repository.load_corpus_with_coverage(max_bytes=limit)
+        with pytest.raises(GraphCorpusTooLarge):
+            repository.load_corpus_with_coverage(
+                max_bytes=limit - 1, allow_partial=True
+            )
+        corpus = repository.load_corpus_with_coverage(
+            max_bytes=limit, allow_partial=True
+        )
+        assert (
+            corpus.indexed_documents,
+            corpus.evidence_documents,
+            corpus.total_documents,
+        ) == (1, 1, 2)
+        assert list(corpus.graph.objects(None, KG.sourceDocument)) == [source]
+
+        session.execute(
+            text("DELETE FROM documents WHERE id = :id"), {"id": current.hex}
+        )
+        corpus = repository.load_corpus_with_coverage(
+            max_bytes=limit, allow_partial=True
+        )
+        assert (
+            corpus.indexed_documents,
+            corpus.evidence_documents,
+            corpus.total_documents,
+        ) == (0, 0, 1)
+        assert not corpus.graph
 
 
 def _retrieval_for_graph(monkeypatch, graph, chunks, parents=()):
@@ -347,7 +465,11 @@ def _retrieval_for_graph(monkeypatch, graph, chunks, parents=()):
 
     indexed = {chunk.chunk_id: chunk for chunk in chunks}
     parent_index = {chunk.chunk_id: chunk for chunk in parents}
-    monkeypatch.setattr(GraphRepository, "load_corpus", lambda _, **kwargs: graph)
+    monkeypatch.setattr(
+        GraphRepository,
+        "load_corpus_with_coverage",
+        lambda _, **kwargs: graph_corpus(graph),
+    )
     monkeypatch.setattr(
         PostgresDocumentRepository,
         "get_retrieved_chunks",

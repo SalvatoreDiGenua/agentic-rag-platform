@@ -351,11 +351,13 @@ def test_real_log_scenario_page_read_is_visible_to_the_verifier():
         RunnableLambda(checker),
     )
     context = make_context(retrieval, validation)
+    context.tool_reuse_enabled = True
     draft = "La rete ha una struttura minima e i messaggi viaggiano best effort."
     result, _ = _run(
         [
             *GRADED_SEARCH,
             tool_call_message("read_page", {"page_id": str(page_id)}, "r1"),
+            tool_call_message("read_page", {"page_id": str(page_id).upper()}, "r2"),
             tool_call_message(
                 "check_answer_grounding",
                 {"draft_answer": draft, "chunk_ids": [str(truncated_chunk.chunk_id)]},
@@ -369,6 +371,10 @@ def test_real_log_scenario_page_read_is_visible_to_the_verifier():
     tool_outputs = [m.content for m in result["messages"] if isinstance(m, ToolMessage)]
     assert tool_outputs[-1].startswith("Bozza VERIFICATA")
     assert _guards(result) == []
+    assert (
+        context.page_reads == context.page_reuse_hits == context.grounding_checks == 1
+    )
+    assert context.page_reuse_eligible == 0
 
 
 def test_guard_does_not_retry_once_the_check_tool_is_out_of_calls():

@@ -719,6 +719,343 @@ def test_structured_abstention_ignores_response_wording(status, correct):
     assert result["answer_citation_recall"] is None
 
 
+@pytest.mark.parametrize(
+    "status, has_tools",
+    [("verified", True), ("partial_verified", True), ("insufficient_evidence", False)],
+)
+def test_benchmark_separates_first_tool_event_from_verified_content(
+    status, has_tools, monkeypatch
+):
+    ticks = iter([0.0, 1.0, *([1.1] if has_tools else []), 1.2, 1.3, 1.4])
+    monkeypatch.setattr(graph_rag, "perf_counter", lambda: next(ticks))
+
+    def dispatch(request):
+        if request.url.path == "/conversations":
+            return httpx.Response(200, json={"id": "chat"})
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        events = []
+        if has_tools:
+            events.append(
+                {
+                    "type": "tool_activity",
+                    "step": {
+                        "name": "read_page",
+                        "status": "running",
+                        "call_id": "read",
+                    },
+                }
+            )
+        events += [
+            {"type": "content", "delta": "Risposta"},
+            {
+                "type": "done",
+                "verification_status": status,
+                "user_message_id": "user-1",
+            },
+        ]
+        return httpx.Response(200, content="\n".join(map(json.dumps, events)))
+
+    with httpx.Client(
+        transport=httpx.MockTransport(dispatch), base_url="https://test.invalid"
+    ) as client:
+        result = graph_rag._answer(client, _definition_question(), (None, None))
+    assert result["answer_first_tool_ms"] == (pytest.approx(100) if has_tools else None)
+    assert result["answer_first_content_ms"] == pytest.approx(200)
+    assert result["answer_verified_content_ms"] == (
+        pytest.approx(200) if has_tools else None
+    )
+    assert result["answer_fallback_content_ms"] == (
+        None if has_tools else pytest.approx(200)
+    )
+    assert result["answer_done_ms"] == pytest.approx(300)
+    assert result["user_message_id"] == "user-1"
+
+
+@pytest.mark.parametrize(
+    "event, outcome, error",
+    [("error", "failed", "stream_error"), ("content", "interrupted", "missing_done")],
+)
+def test_benchmark_keeps_failed_case_before_next_success(event, outcome, error):
+    question = _definition_question()
+    dataset = Dataset(
+        corpus="real",
+        questions=[
+            question,
+            question.model_copy(update={"id": "next", "query": "Next question"}),
+        ],
+    )
+
+    def dispatch(request):
+        if request.url.path == "/agent-settings":
+            return httpx.Response(200, json={"retrieval_mode": "vector"})
+        if request.url.path == "/retrieval":
+            return httpx.Response(
+                200,
+                json={
+                    "retrieval_mode": "vector",
+                    "effective_mode": "vector",
+                    "graph_status": "not_requested",
+                    "chunks": [],
+                    "processing_time_ms": 1,
+                },
+            )
+        if request.url.path == "/conversations":
+            return httpx.Response(200, json={"id": "chat"})
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        if json.loads(request.content)["query"] == question.query:
+            return httpx.Response(
+                200,
+                content=json.dumps(
+                    {"type": event, "delta": "private", "message": "private"}
+                ),
+            )
+        return httpx.Response(
+            200, content='{"type":"done","verification_status":"not_required"}\n'
+        )
+
+    with httpx.Client(
+        transport=httpx.MockTransport(dispatch), base_url="https://test.invalid"
+    ) as client:
+        results = list(
+            graph_rag.run(
+                client, dataset, 10, True, regimes=["vector"], continue_on_error=True
+            )
+        )
+    assert [(row["question_id"], row["answer_outcome"]) for row in results] == [
+        (question.id, outcome),
+        ("next", "completed"),
+    ]
+    assert results[0]["answer_error"] == error
+    assert results[0]["conversation_id"] == "chat"
+    assert "private" not in str(results[0])
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+def test_native_answer_seeds_same_history_for_both_runtimes_and_scores_all_anchors(
+    foreign,
+):
+    from datetime import UTC, datetime
+
+    from app.models.agent_settings import AgentType
+    from app.models.conversation import Conversation
+    from benchmarks.rag_quality import GoldQuestion
+
+    collection_id, document_id = uuid4(), uuid4()
+    native = GoldQuestion.model_validate(
+        {
+            "id": "native",
+            "query": "What does this cover?",
+            "split": "test",
+            "language": "en",
+            "category": "lookup",
+            "document_families": ["family"],
+            "answerable": True,
+            "reference_answer": "Brake",
+            "required_phrases": ["Brake"],
+            "evidence": [
+                [
+                    {
+                        "document_sha256": "b" * 64,
+                        "page_number": 2,
+                        "quote": "First passage",
+                    },
+                    {
+                        "document_sha256": "a" * 64,
+                        "page_number": 4,
+                        "quote": "Alternate passage",
+                    },
+                ],
+                [
+                    {
+                        "document_sha256": "a" * 64,
+                        "page_number": 7,
+                        "quote": "Second passage",
+                    }
+                ],
+            ],
+            "prior_turns": [{"user": "First question", "assistant": "Fixed answer"}],
+        }
+    )
+    question = _definition_question().model_copy(
+        update={
+            "id": native.id,
+            "query": native.query,
+            "prior_user_turns": ["Prior model call"],
+        }
+    )
+    if foreign:
+        native = native.model_copy(
+            update={
+                "answerable": False,
+                "category": "abstention",
+                "evidence": (),
+                "required_phrases": (),
+                "reference_answer": "",
+            }
+        )
+        question = question.model_copy(
+            update={"expected_abstention": True, "evidence": []}
+        )
+    transcripts = {}
+
+    class Repository:
+        def get(self, identifier):
+            return Conversation(
+                id=identifier,
+                collection_id=collection_id,
+                created_at=datetime.now(UTC),
+                messages=transcripts[identifier],
+            )
+
+        def add_message(self, identifier, message):
+            transcripts[identifier].append(message)
+
+    for runtime in AgentType:
+
+        def dispatch(request, selected=runtime):
+            if request.url.path == "/conversations":
+                identifier = uuid4()
+                transcripts[identifier] = []
+                return httpx.Response(200, json={"id": str(identifier)})
+            if request.method == "DELETE":
+                return httpx.Response(204)
+            assert json.loads(request.content)["query"] == native.query
+            events = [
+                {"type": "content", "delta": "Brake"},
+                {
+                    "type": "citations",
+                    "references": [
+                        {
+                            "filename": "different-name.pdf",
+                            "page_number": page,
+                            "text_quote": quote,
+                            "document_id": str(document_id),
+                        }
+                        for page, quote in [
+                            (4, "Alternate passage"),
+                            (7, "Second passage"),
+                        ]
+                    ],
+                },
+                {
+                    "type": "done",
+                    "agent_type": selected.value,
+                    "verification_status": "insufficient_evidence"
+                    if foreign
+                    else "verified",
+                },
+            ]
+            return httpx.Response(200, content="\n".join(map(json.dumps, events)))
+
+        with httpx.Client(
+            transport=httpx.MockTransport(dispatch), base_url="https://test.invalid"
+        ) as client:
+            answer = graph_rag._answer(
+                client,
+                question,
+                (None, None),
+                collection_id=collection_id,
+                runtime=runtime,
+                gold=native,
+                document_hashes={uuid4() if foreign else document_id: "a" * 64},
+                seed_history=lambda identifier, turns: graph_rag._seed_fixed_history(
+                    Repository(), identifier, collection_id, turns
+                ),
+                continue_on_error=foreign,
+            )
+        if foreign:
+            assert answer["answer_outcome"] == "failed"
+            assert answer["answer_error"] == "unscoped_citation_identity"
+            assert answer["answer_abstention_correct"] is None
+            assert answer["answer_citations"] == []
+        else:
+            assert answer["answer_evidence_complete"] is True
+            assert answer["answer_citation_recall"] == answer["citation_accuracy"] == 1
+    sequences = [
+        [(message.role, message.content) for message in history]
+        for history in transcripts.values()
+    ]
+    assert (
+        sequences == [[("user", "First question"), ("assistant", "Fixed answer")]] * 2
+    )
+    assert all(
+        history[0].created_at < history[1].created_at
+        for history in transcripts.values()
+    )
+
+
+def test_offline_phase_join_uses_turn_identity_and_keeps_unmatched_cases(
+    tmp_path, monkeypatch
+):
+    cases = [
+        {
+            "answer_outcome": "completed",
+            "user_message_id": "user-1",
+            "conversation_id": "chat-1",
+        },
+        {"answer_outcome": "failed", "conversation_id": "chat-2"},
+        {"answer_outcome": "interrupted", "conversation_id": "chat-3"},
+    ]
+    report = {
+        "configuration": {"profile": "reuse", "repetition": 2},
+        "results": [
+            {
+                "question_id": f"q{idx}",
+                "regime": "vector",
+                "answer_evaluations": [
+                    {
+                        "answer_requested_agent_type": "langchain",
+                        "answer_transport": "stream",
+                        **case,
+                    }
+                ],
+            }
+            for idx, case in enumerate(cases, 1)
+        ],
+    }
+    records = [
+        {"user_message_id": "prior", "conversation_id": "chat-1", "turn_ms": 99},
+        {"user_message_id": "user-1", "conversation_id": "chat-1", "turn_ms": 10},
+        {"conversation_id": "chat-2", "turn_ms": 5},
+    ]
+    (tmp_path / "results.json").write_text(json.dumps(report), encoding="utf-8")
+    log_path = tmp_path / "backend.log"
+    log_path.write_text(
+        "\n".join(
+            [
+                "unrelated log",
+                "timestamp | INFO - another message containing conversation_phase_metrics junk",
+                *(
+                    f"timestamp | INFO - conversation_phase_metrics {json.dumps(record)}"
+                    for record in records
+                ),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        ["graph_rag", "--output", str(tmp_path), "--phase-metrics-log", str(log_path)],
+    )
+    graph_rag.main()
+    result = json.loads((tmp_path / "phase-metrics.json").read_text(encoding="utf-8"))
+    assert [row["phase_metrics"] for row in result["results"]] == [
+        records[1],
+        records[2],
+        None,
+    ]
+    assert result["repetition"] == 2
+    summary = result["summary"]["vector/langchain/stream"]
+    assert summary["matched"] == 2
+    assert summary["missing"] == 1
+    assert summary["turn_ms"] == {"mean": 7.5, "observed": 2, "p95": 10}
+    assert summary["outcome_rates"] == dict.fromkeys(
+        ("completed", "failed", "interrupted"), 1 / 3
+    )
+
+
 def test_runtime_transport_matrix_replays_history_and_restores_settings():
     question = _definition_question().model_copy(
         update={"prior_user_turns": ["Read the manual", "Focus on section two"]}

@@ -6,7 +6,7 @@
 import logging
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import chain, islice
 from threading import Lock
@@ -15,6 +15,7 @@ from uuid import UUID
 
 from rapidfuzz.fuzz import ratio as string_similarity
 from rdflib import RDF, RDFS, Graph, URIRef
+from rdflib.term import Node
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -28,7 +29,12 @@ from ..models.query_understanding import EntityCandidate
 from ..repositories.document.postgres import PostgresDocumentRepository
 from ..services.document_structure import normalize_text
 from .rdf import KG, infer, normalize_name
-from .repository import GraphCorpusTooLarge, GraphRepository, GraphScopeUnavailable
+from .repository import (
+    GraphCorpus,
+    GraphCorpusTooLarge,
+    GraphRepository,
+    GraphScopeUnavailable,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -66,16 +72,20 @@ _HINTS = {
 }
 
 
-def _linked_entities(graph: Graph, question: str):
-    matches = {}
+def _entity_labels(graph: Graph) -> Iterator[tuple[Node, str]]:
     for entity, label in graph.subject_objects(RDFS.label):
-        if not (
+        if (
             (entity, KG.hasEvidence, None) in graph
             or (None, RDF.subject, entity) in graph
             or (None, RDF.object, entity) in graph
         ):
-            continue
-        name = normalize_name(str(label))
+            yield entity, str(label)
+
+
+def _linked_entities(graph: Graph, question: str):
+    matches = {}
+    for entity, label in _entity_labels(graph):
+        name = normalize_name(label)
         if len(name) > 1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", question):
             matches[entity] = max(len(name), matches.get(entity, 0))
     return sorted(matches, key=lambda entity: (-matches[entity], str(entity)))[:8]
@@ -189,14 +199,8 @@ def _search_mentions(graph: Graph, query: str) -> list["GraphEvidence"]:
     exact = set(_linked_entities(graph, query))
     terms = set(_mention_terms(query))
     ranked = {}
-    for entity, label in graph.subject_objects(RDFS.label):
-        if not (
-            (entity, KG.hasEvidence, None) in graph
-            or (None, RDF.subject, entity) in graph
-            or (None, RDF.object, entity) in graph
-        ):
-            continue
-        overlap = terms.intersection(_mention_terms(str(label)))
+    for entity, label in _entity_labels(graph):
+        overlap = terms.intersection(_mention_terms(label))
         if entity in exact or overlap:
             rank = (entity not in exact, -len(overlap), str(entity))
             ranked[entity] = min(rank, ranked.get(entity, rank))
@@ -300,9 +304,7 @@ def _supported_evidence(
             if (
                 page is None
                 or page.document_id != hit.document_id
-                or page.page_number != span.page_number
-                or span.end_offset > len(page.text)
-                or page.text[span.start_offset : span.end_offset] != span.text
+                or not span.matches_page(page)
             ):
                 continue
         yield chunk, hit
@@ -392,6 +394,7 @@ class GraphRetrievalResult:
     status: str | None
     matched_entity_ids: tuple[str, ...] | None = None
     paths: tuple[GraphPath, ...] = ()
+    query_status: str | None = None
 
 
 class GraphRetrieval:
@@ -404,6 +407,7 @@ class GraphRetrieval:
         collection_id: UUID | None = None,
         scoped: bool = False,
         verify_paths: bool = False,
+        allow_partial: bool = False,
     ):
         self.engine = engine
         self.max_bytes = max_bytes
@@ -411,9 +415,11 @@ class GraphRetrieval:
         self.collection_id = collection_id
         self.scoped = scoped
         self.verify_paths = verify_paths
+        self.allow_partial = allow_partial
         self._snapshot_lock = Lock()
         self._snapshot_loaded = False
         self._graph: Graph | None = None
+        self._corpus: GraphCorpus | None = None
         self._snapshot_status: str | None = None
         self._labels: dict[str, list[str]] | None = None
 
@@ -422,15 +428,29 @@ class GraphRetrieval:
             if not self._snapshot_loaded:
                 try:
                     with Session(self.engine) as session:
-                        self._graph = GraphRepository(
+                        corpus = GraphRepository(
                             session,
                             collection_id=self.collection_id,
                             scoped=self.scoped,
-                        ).load_corpus(
-                            max_bytes=self.max_bytes, reuse_read_only_snapshot=True
+                        ).load_corpus_with_coverage(
+                            max_bytes=self.max_bytes,
+                            allow_partial=self.allow_partial,
+                            reuse_read_only_snapshot=True,
                         )
-                    if not self._graph:
+                    self._corpus = corpus
+                    if not corpus.indexed_documents or (
+                        not self.allow_partial and not corpus.graph
+                    ):
                         self._snapshot_status = "not_indexed"
+                    elif self.allow_partial and not corpus.evidence_documents:
+                        self._snapshot_status = "no_graph_evidence"
+                    else:
+                        self._graph = corpus.graph
+                        if (
+                            self.allow_partial
+                            and corpus.indexed_documents < corpus.total_documents
+                        ):
+                            self._snapshot_status = "partial_coverage"
                 except GraphCorpusTooLarge:
                     self._snapshot_status = "corpus_limit"
                 except GraphScopeUnavailable as exc:
@@ -443,18 +463,23 @@ class GraphRetrieval:
                 self._snapshot_loaded = True
             return self._graph, self._snapshot_status
 
+    def coverage(self) -> dict[str, int | str] | None:
+        self._snapshot()
+        if self._corpus is None:
+            return None
+        return {
+            "indexed_documents": self._corpus.indexed_documents,
+            "evidence_documents": self._corpus.evidence_documents,
+            "total_documents": self._corpus.total_documents,
+            "ontology_version": self._corpus.ontology_version,
+        }
+
     @staticmethod
     def _eligible_labels(graph: Graph) -> dict[str, list[str]]:
         labels: dict[str, list[str]] = {}
-        for entity, label in graph.subject_objects(RDFS.label):
-            if (
-                (entity, KG.hasEvidence, None) in graph
-                or (None, RDF.subject, entity) in graph
-                or (None, RDF.object, entity) in graph
-            ):
-                value = str(label).strip()
-                if value:
-                    labels.setdefault(str(entity), []).append(value)
+        for entity, label in _entity_labels(graph):
+            if value := label.strip():
+                labels.setdefault(str(entity), []).append(value)
         return labels
 
     def _snapshot_labels(self, graph: Graph) -> dict[str, list[str]]:
@@ -540,9 +565,9 @@ class GraphRetrieval:
         intent: Literal["search", "definition"] = "search",
         preserve_leaves: bool = False,
     ) -> GraphRetrievalResult:
-        graph, status = self._snapshot()
+        graph, coverage_status = self._snapshot()
         if not graph:
-            return GraphRetrievalResult([], status, ())
+            return GraphRetrievalResult([], coverage_status, ())
         seeds = self.resolve_seed_ids(query, entity_ids)
         preserve_leaves = preserve_leaves or self.verify_paths
         paths: list[GraphPath] = []
@@ -651,7 +676,8 @@ class GraphRetrieval:
                 chunk.model_copy(update={"score": 1.0 / rank})
                 for rank, chunk in enumerate(results[:top_k], start=1)
             ],
-            status,
+            coverage_status or status,
             seeds,
             tuple(paths),
+            query_status=status,
         )

@@ -24,8 +24,8 @@ from ..models.document import (
     DocumentSummary,
     DocumentUploadResult,
 )
-from ..repositories.document.repository import DocumentRepository
 from ..pdf_upload import MAX_BATCH_FILES
+from ..repositories.document.repository import DocumentRepository
 from ..services.document import DocumentService
 from .document_upload import (
     NDJSON,
@@ -36,12 +36,14 @@ from .document_upload import (
 
 router = APIRouter()
 bulk_router = APIRouter(route_class=BulkUploadRoute)
-DocumentReader = Annotated[DocumentRepository, Depends(get_scoped_document_repository)]
+ScopedDocumentRepository = Annotated[
+    DocumentRepository, Depends(get_scoped_document_repository)
+]
 
 
 @router.get("", tags=["documents"], response_model=list[DocumentSummary])
 async def list_documents(
-    document_repository: DocumentReader,
+    document_repository: ScopedDocumentRepository,
 ) -> list[DocumentSummary]:
     return await run_in_threadpool(document_repository.list_documents)
 
@@ -51,7 +53,7 @@ async def list_documents(
 )
 async def get_document(
     document_id: UUID,
-    document_repository: DocumentReader,
+    document_repository: ScopedDocumentRepository,
 ) -> DocumentGetResponse | None:
     document = await run_in_threadpool(document_repository.get, document_id)
 
@@ -72,7 +74,7 @@ async def get_document(
 @router.get("/{document_id}/file", tags=["documents"])
 async def get_file(
     document_id: UUID,
-    document_repository: DocumentReader,
+    document_repository: ScopedDocumentRepository,
 ) -> Response:
     document = await run_in_threadpool(document_repository.get, document_id)
 
@@ -123,6 +125,6 @@ router.include_router(bulk_router)
 @router.delete("/{document_id}", tags=["documents"], response_model=bool | None)
 async def delete_document(
     document_id: UUID,
-    document_service: DocumentService = Depends(get_document_service),
+    document_repository: ScopedDocumentRepository,
 ) -> bool | None:
-    return await run_in_threadpool(document_service.delete, document_id)
+    return await run_in_threadpool(document_repository.delete, document_id)

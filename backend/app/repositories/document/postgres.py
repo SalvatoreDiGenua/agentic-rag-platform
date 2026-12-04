@@ -1,7 +1,7 @@
 import re
 from uuid import UUID
 
-from sqlalchemy import func, literal, literal_column, select, text
+from sqlalchemy import Select, func, literal, literal_column, select, text
 from sqlalchemy.orm import Session
 
 from ...database.document import (
@@ -167,12 +167,7 @@ class PostgresDocumentRepository(DocumentRepository):
             raise ValueError("The chunk page must match its first source span.")
         for span in chunk.source_spans:
             page = pages.get(span.page_id)
-            if (
-                page is None
-                or span.page_number != page.page_number
-                or span.end_offset > len(page.text)
-                or span.text != page.text[span.start_offset : span.end_offset]
-            ):
+            if page is None or not span.matches_page(page):
                 raise ValueError(
                     "The chunk source must match the indexed page excerpt."
                 )
@@ -236,13 +231,27 @@ class PostgresDocumentRepository(DocumentRepository):
     def search(
         self, embedding: list[float], top_k: int, score_threshold: float
     ) -> DocumentRetrievedChunks:
-        distance = DocumentChunkModel.embedding.cosine_distance(embedding)
-        score = (1 - distance).label("score")
+        self.configure_vector_search()
+        hits = self.vector_candidates(embedding, top_k, score_threshold).subquery()
+        query = (
+            self._scope(self._retrieved_chunks_query(hits.c.score))
+            .join(hits, hits.c.chunk_id == DocumentChunkModel.id)
+            .order_by(hits.c.score.desc())
+        )
+        return self._read_retrieved_chunks(query)
+
+    def configure_vector_search(self) -> None:
         if self.scoped or self.embedding_model is not None:
             # Iterative HNSW scans replenish candidates rejected by the SQL scope.
             self.session.execute(text("SET LOCAL hnsw.iterative_scan = 'strict_order'"))
             self.session.execute(text("SET LOCAL hnsw.ef_search = 100"))
-        hits = (
+
+    def vector_candidates(
+        self, embedding: list[float], top_k: int, score_threshold: float
+    ) -> Select:
+        distance = DocumentChunkModel.embedding.cosine_distance(embedding)
+        score = (1 - distance).label("score")
+        return (
             self._vector_scope(
                 select(DocumentChunkModel.id.label("chunk_id"), score)
                 .join(
@@ -254,17 +263,7 @@ class PostgresDocumentRepository(DocumentRepository):
             .where(DocumentChunkModel.embedding.is_not(None), score >= score_threshold)
             .order_by(distance.asc())
             .limit(top_k)
-            .subquery()
         )
-        query = (
-            self._scope(self._retrieved_chunks_query(hits.c.score))
-            .join(hits, hits.c.chunk_id == DocumentChunkModel.id)
-            .order_by(hits.c.score.desc())
-        )
-        return [
-            DocumentRetrievedChunk(**row)
-            for row in self.session.execute(query).mappings()
-        ]
 
     def search_lexical(self, query: str, top_k: int) -> DocumentRetrievedChunks:
         if not query.strip():
@@ -294,39 +293,35 @@ class PostgresDocumentRepository(DocumentRepository):
             .order_by(score.desc(), DocumentChunkModel.id)
             .limit(top_k)
         )
-        return [
-            DocumentRetrievedChunk(**row)
-            for row in self.session.execute(statement).mappings()
-        ]
+        return self._read_retrieved_chunks(statement)
 
     def get_parent_chunks(
         self, parent_ids: list[UUID]
     ) -> dict[UUID, DocumentRetrievedChunk]:
-        if not parent_ids:
-            return {}
-        query = self._scope(
-            self._retrieved_chunks_query(literal(0.0).label("score"))
-        ).where(
-            DocumentChunkModel.id.in_(parent_ids),
-            DocumentChunkModel.embedding.is_(None),
-        )
-        return {
-            row["chunk_id"]: DocumentRetrievedChunk(**row)
-            for row in self.session.execute(query).mappings()
-        }
+        return self._lookup_retrieved_chunks(parent_ids, parents_only=True)
 
     def get_retrieved_chunks(
         self, chunk_ids: list[UUID]
+    ) -> dict[UUID, DocumentRetrievedChunk]:
+        return self._lookup_retrieved_chunks(chunk_ids)
+
+    def _lookup_retrieved_chunks(
+        self, chunk_ids: list[UUID], *, parents_only: bool = False
     ) -> dict[UUID, DocumentRetrievedChunk]:
         if not chunk_ids:
             return {}
         query = self._scope(
             self._retrieved_chunks_query(literal(0.0).label("score"))
         ).where(DocumentChunkModel.id.in_(chunk_ids))
-        return {
-            row["chunk_id"]: DocumentRetrievedChunk(**row)
+        if parents_only:
+            query = query.where(DocumentChunkModel.embedding.is_(None))
+        return {chunk.chunk_id: chunk for chunk in self._read_retrieved_chunks(query)}
+
+    def _read_retrieved_chunks(self, query: Select) -> DocumentRetrievedChunks:
+        return [
+            DocumentRetrievedChunk.model_validate(row)
             for row in self.session.execute(query).mappings()
-        }
+        ]
 
     @staticmethod
     def _retrieved_chunks_query(score):

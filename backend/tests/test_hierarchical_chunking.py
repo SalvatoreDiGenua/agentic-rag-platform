@@ -3,8 +3,14 @@
 
 from uuid import uuid4
 
+import pytest
+from tokenizers import Regex, Tokenizer
+from tokenizers.models import WordLevel
+from tokenizers.pre_tokenizers import Sequence, Split
+
 from app.models.document import DocumentPage
 from app.services.chunking import ChunkingService
+from app.services.pdf_layout import PageBlock
 
 
 class FakeEmbedder:
@@ -208,3 +214,107 @@ def test_embedding_callback_cancellation_prevents_next_batch():
     with pytest.raises(InterruptedError):
         service.embed_chunks(chunks, batch_size=1, progress=cancel)
     assert len(embedder.embedded) == 1
+
+
+def _table():
+    rows = ("Rotor assembly large\t7\t42", "Brake assembly small\t3\t18")
+    page = DocumentPage(document_id=uuid4(), page_number=1, text="\n".join(rows))
+    blocks = [
+        PageBlock(
+            kind="table_row",
+            page_number=1,
+            start_offset=page.text.index(row),
+            end_offset=page.text.index(row) + len(row),
+            heading_path=("Hardware catalog", "Spares"),
+            table_id="table-1",
+            row_index=index,
+            table_headers=("Item", "Quantity", "Price"),
+        )
+        for index, row in enumerate(rows)
+    ]
+    return page, blocks, rows
+
+
+def test_table_headers_contextualize_embedding_without_creating_a_citation():
+    page, blocks, rows = _table()
+    embedder = FakeEmbedder()
+    service = ChunkingService(embedder, tokenizer=str.split, child_token_limit=9)
+    chunks = service.chunk([page], blocks=blocks, embed=False)
+    service.embed_chunks(chunks)
+    leaves = [chunk for chunk in chunks if chunk.embedding is not None]
+    assert len(leaves) == 2
+    assert all(
+        chunk.embedding_text is None for chunk in chunks if chunk.embedding is None
+    )
+    for leaf, row in zip(leaves, rows, strict=True):
+        assert leaf.text == " ".join(row.split())
+        assert leaf.embedding_text == f"Spares\nItem\tQuantity\tPrice\n{leaf.text}"
+        (span,) = leaf.source_spans
+        assert span.text == page.text[span.start_offset : span.end_offset] == row
+    assert embedder.embedded == [leaf.embedding_text for leaf in leaves]
+
+
+def test_context_prefix_fits_embedding_token_budget():
+    page, blocks, _ = _table()
+    embedder = FakeEmbedder()
+    chunks = ChunkingService(embedder, tokenizer=str.split, child_token_limit=10).chunk(
+        [page], blocks=blocks
+    )
+    assert len(chunks) == 1
+    assert chunks[0].embedding_text is None
+    assert embedder.embedded == [chunks[0].text]
+    assert len(embedder.embedded[0].split()) == 10
+
+
+@pytest.mark.parametrize(
+    ("token_limit", "expected"), [(5, "Rotor 7"), (8, "Spares\nItem\tQty\nRotor 7")]
+)
+def test_context_budget_counts_tabs_and_newlines_in_embedding_payload(
+    token_limit, expected
+):
+    tokenizer = Tokenizer(WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = Sequence(
+        [Split(" ", "removed"), Split(Regex(r"[\t\n]"), "isolated")]
+    )
+    tokenizer.enable_truncation(max_length=token_limit)
+    page = DocumentPage(document_id=uuid4(), page_number=1, text="Rotor\t7")
+    block = PageBlock(
+        kind="table_row",
+        page_number=1,
+        start_offset=0,
+        end_offset=len(page.text),
+        heading_path=("Spares",),
+        table_id="table-1",
+        row_index=0,
+        table_headers=("Item", "Qty"),
+    )
+    embedder = FakeEmbedder()
+    ChunkingService.from_tokenizer(tokenizer, embedder).chunk([page], blocks=[block])
+
+    counter = Tokenizer.from_str(tokenizer.to_str())
+    counter.no_truncation()
+    assert tokenizer.truncation["max_length"] == token_limit
+    assert len(counter.encode("Spares\nItem\tQty\nRotor 7").ids) == 8
+    assert embedder.embedded == [expected]
+    assert len(counter.encode(embedder.embedded[0]).ids) <= token_limit
+
+
+def test_legacy_embedding_uses_original_text():
+    page, _, _ = _table()
+    embedder = FakeEmbedder()
+    chunks = ChunkingService(embedder, tokenizer=str.split, child_token_limit=12).chunk(
+        [page]
+    )
+    assert [chunk.embedding_text for chunk in chunks] == [None]
+    assert embedder.embedded == [chunks[0].text]
+
+
+def test_usable_blocks_must_cover_the_canonical_page_before_chunking():
+    page, blocks, _ = _table()
+    service = ChunkingService(FakeEmbedder(), tokenizer=str.split, child_token_limit=12)
+
+    chunks = service.chunk([page], blocks=blocks[1:], embed=False)
+
+    assert len(chunks) == 1
+    assert chunks[0].source_spans[0].text == page.text
+    assert chunks[0].embedding_text is None

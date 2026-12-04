@@ -40,12 +40,12 @@ from ..models.conversation_start import (
     StartConversationRequest,
     StartConversationResult,
 )
-from ..models.document import Document
 from ..models.types import NonEmptyString
 from ..repositories.conversation.repository import ConversationRepository
 from ..services.collection_routing import CollectionRoutingService
 from ..services.conversation import ConversationService
 from ..services.document import DocumentService
+from .document_upload import process_upload
 
 router = APIRouter()
 
@@ -259,20 +259,9 @@ async def add_message(
             detail="Conversation not found",
         )
 
-    document = await document_service.to_domain_document(file)
     # L'allegato entra nella raccolta del contesto prima che l'agente avvii la ricerca.
-    if document is not None:
-        await run_in_threadpool(
-            document_service.insert,
-            Document(
-                name=document.name,
-                content=document.content,
-                uploaded_at=None,
-                collection_id=getattr(
-                    conversation_service.agent.context, "collection_id", None
-                ),
-            ),
-        )
+    if file is not None:
+        await process_upload(file, document_service)
 
     user_message, assistant_message = await run_in_threadpool(
         conversation_service.add_message_with_agent,

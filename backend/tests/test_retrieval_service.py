@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from app.models.retrieval import RetrievalMode
 from app.services.retrieval import RetrievalService
-from tests.helpers import make_chunk
+from tests.helpers import graph_corpus, make_chunk
 
 
 def _make_service(with_reranker: bool = True):
@@ -140,9 +140,9 @@ def test_empty_or_incompatible_graph_never_initializes_vector_models(
     def load(*args, **kwargs):
         if failure:
             raise GraphScopeUnavailable(failure)
-        return Graph()
+        return graph_corpus(Graph())
 
-    monkeypatch.setattr(GraphRepository, "load_corpus", load)
+    monkeypatch.setattr(GraphRepository, "load_corpus_with_coverage", load)
     embedding, reranker = Mock(), Mock()
     graph = GraphRetrieval(create_engine("sqlite://"), max_bytes=1000, hops=1)
     service = RetrievalService(
@@ -178,6 +178,67 @@ def test_hybrid_fuses_duplicate_chunk_once_and_reports_vector_fallback():
     fallback = service.retrieve_mode("question", RetrievalMode.HYBRID)
     assert fallback.effective_mode == RetrievalMode.VECTOR
     assert fallback.graph_status == "not_indexed"
+
+
+@pytest.mark.parametrize("with_vector", [True, False])
+def test_hybrid_uses_nine_current_snapshots_while_graph_is_strict(
+    monkeypatch, with_vector
+):
+    from types import SimpleNamespace
+
+    from rdflib import Graph, Literal, URIRef
+    from sqlalchemy import create_engine
+
+    from app.knowledge_graph.graph_retrieval import GraphRetrieval
+    from app.knowledge_graph.rdf import KG
+    from app.knowledge_graph.repository import GraphRepository, GraphScopeUnavailable
+
+    graph_chunk = make_chunk("Bicycle graph evidence")
+    vector_chunk = make_chunk("Bicycle vector evidence")
+    rdf = Graph()
+    rdf.add((URIRef("urn:proof"), KG.sourceDocument, Literal("source")))
+
+    def load(_, *, allow_partial, **kwargs):
+        if not allow_partial:
+            raise GraphScopeUnavailable("graph_incompatible")
+        return SimpleNamespace(
+            graph=rdf,
+            indexed_documents=9,
+            evidence_documents=9,
+            total_documents=10,
+            ontology_version="current",
+        )
+
+    monkeypatch.setattr(
+        GraphRepository, "load_corpus_with_coverage", load, raising=False
+    )
+    monkeypatch.setattr(
+        "app.knowledge_graph.graph_retrieval.search_evidence",
+        lambda *args, **kwargs: [graph_chunk],
+    )
+    monkeypatch.setattr(
+        "app.knowledge_graph.graph_retrieval._supported_chunks",
+        lambda *args: {graph_chunk.chunk_id: (graph_chunk, [])},
+    )
+    engine = create_engine("sqlite://")
+    service, _, repository, _ = _make_service(with_reranker=False)
+    service = RetrievalService(
+        service.get_embedding(),
+        repository,
+        graph_retrieval=GraphRetrieval(engine, max_bytes=1024, hops=1),
+        partial_graph_retrieval=GraphRetrieval(
+            engine, max_bytes=1024, hops=1, allow_partial=True
+        ),
+    )
+    repository.search.return_value = [vector_chunk] if with_vector else []
+
+    hybrid = service.retrieve_mode("Bicycle", RetrievalMode.HYBRID)
+    strict = service.retrieve_mode("Bicycle", RetrievalMode.GRAPH)
+
+    assert hybrid.graph_status == "partial_coverage"
+    assert graph_chunk.chunk_id in hybrid.channels
+    assert strict.chunks == []
+    assert strict.graph_status == "graph_incompatible"
 
 
 def test_hybrid_reranks_one_bounded_pool_of_distinct_leaves():

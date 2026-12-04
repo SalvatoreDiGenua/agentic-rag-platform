@@ -8,119 +8,39 @@ import csv
 import hashlib
 import json
 import os
-import subprocess
-from collections import defaultdict
-from collections.abc import Iterable
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Mapping
+from contextlib import ExitStack, contextmanager
+from datetime import timedelta
 from io import BytesIO
 from itertools import product
 from pathlib import Path
 from statistics import mean
 from textwrap import wrap
 from time import monotonic, perf_counter, sleep
-from typing import Literal, Self
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel, Field, model_validator
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.knowledge_graph.rdf import ONTOLOGY_VERSION
 from app.models.agent_settings import AgentType
+from app.models.conversation import ConversationMessage
 from app.models.ontology import OntologySchema
 from app.models.retrieval import RetrievalMode
 from app.services.document_structure import normalize_text
+from benchmarks.dataset import Dataset, Question, Reference
+from benchmarks.reporting import git_revision, nearest_rank
 
-
-class Reference(BaseModel):
-    document: str
-    page: int = Field(ge=1)
-    quote: str | None = None
-
-
-class Question(BaseModel):
-    id: str
-    category: Literal[
-        "factual",
-        "multi_document",
-        "multi_hop",
-        "relation",
-        "condition_exception",
-        "insufficient_evidence",
-        "rare_term",
-        "synonym",
-        "acronym",
-        "definition",
-        "follow_up",
-    ]
-    query: str
-    reference_answer: str
-    required_phrases: list[str] = Field(default_factory=list)
-    evidence: list[Reference]
-    graph_path: list[str] = Field(default_factory=list)
-    family_id: str | None = None
-    split: Literal["dev", "test"] = "dev"
-    expected_abstention: bool = False
-    prior_user_turns: list[str] = Field(default_factory=list)
-    source_documents: list[str] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def validate_answer_gold(self) -> Self:
-        if not self.expected_abstention and not self.required_phrases:
-            raise ValueError("An answerable case must specify required phrases.")
-        return self
-
-    @property
-    def annotated_documents(self) -> set[str]:
-        return {
-            *self.source_documents,
-            *(reference.document for reference in self.evidence),
-        }
-
-    @property
-    def primary_group(self) -> str | None:
-        if self.category in {"rare_term", "acronym"}:
-            return "identifiers"
-        if self.category in {
-            "synonym",
-            "multi_hop",
-            "insufficient_evidence",
-            "follow_up",
-        }:
-            return self.category
-        return None
-
-
-class Dataset(BaseModel):
-    corpus: Literal["synthetic", "real"]
-    documents: dict[str, list[str]] = Field(default_factory=dict)
-    questions: list[Question] = Field(min_length=1)
-
-    @model_validator(mode="after")
-    def validate_splits(self) -> Self:
-        splits = {}
-        question_ids = set()
-        for question in self.questions:
-            if question.id in question_ids:
-                raise ValueError(f"Duplicate question ID {question.id!r}.")
-            question_ids.add(question.id)
-            family = question.family_id or question.id
-            groups = [("family", family)] + [
-                ("source document", document)
-                for document in question.annotated_documents
-            ]
-            for kind, identifier in groups:
-                if (
-                    splits.setdefault((kind, identifier), question.split)
-                    != question.split
-                ):
-                    raise ValueError(
-                        f"Question {kind} {identifier!r} spans dev and test."
-                    )
-        return self
+if TYPE_CHECKING:
+    from app.repositories.conversation.repository import ConversationRepository
+    from benchmarks.rag_quality import GoldHistoryTurn, GoldQuestion, GoldSet
 
 
 type AnswerTransport = Literal["sync", "stream"]
+type HistorySeeder = Callable[[UUID, tuple[GoldHistoryTurn, ...]], None]
 
 
 REGIMES = {
@@ -130,6 +50,11 @@ REGIMES = {
     "graph-domain": (RetrievalMode.GRAPH, "domain"),
     "hybrid-domain": (RetrievalMode.HYBRID, "domain"),
 }
+_QUALIFICATION_API = "http://127.0.0.1:58000"
+_QUALIFICATION_DSN = (
+    "postgresql+psycopg://usability_test:usability_local_test"
+    "@127.0.0.1:55434/usability_ingestion_test"
+)
 
 
 def _set_quality(candidate: set, reference: set) -> dict:
@@ -274,6 +199,7 @@ def _chunks_to_references(chunks: list[dict]) -> list[list[Reference]]:
                 document=chunk["document_name"],
                 page=span["page_number"],
                 quote=span["text"],
+                document_id=chunk.get("document_id"),
             )
             for span in chunk["source_spans"]
         ]
@@ -283,6 +209,7 @@ def _chunks_to_references(chunks: list[dict]) -> list[list[Reference]]:
                 document=chunk["document_name"],
                 page=chunk["page_number"],
                 quote=chunk["text"],
+                document_id=chunk.get("document_id"),
             )
         ]
         if chunk.get("page_number")
@@ -422,7 +349,22 @@ def _document_metrics(
     return metrics
 
 
-def _send_turn(client, path: str, query: str, scope: dict, transport: AnswerTransport):
+class _AnswerStreamError(RuntimeError):
+    def __init__(self, reason: str, observed: dict, steps: list[dict]):
+        super().__init__(reason)
+        self.reason = reason
+        self.observed = observed
+        self.steps = steps
+
+
+def _send_turn(
+    client,
+    path: str,
+    query: str,
+    scope: dict,
+    transport: AnswerTransport,
+    started: float,
+):
     if transport == "sync":
         response = (
             client.post(path, params=scope, data={"query": query})
@@ -442,11 +384,13 @@ def _send_turn(client, path: str, query: str, scope: dict, transport: AnswerTran
                 "verification_status": response.get("verification_status"),
                 "agent_type": assistant.get("agent_type"),
                 "token_usage": response.get("token_usage"),
+                "user_message_id": response.get("user_message", {}).get("id"),
             },
             assistant.get("tool_activity"),
         )
 
     content, citations, steps, done = [], [], [], None
+    observed = {}
     with client.stream(
         "POST", f"{path}/stream", params=scope, json={"query": query}
     ) as response:
@@ -454,25 +398,43 @@ def _send_turn(client, path: str, query: str, scope: dict, transport: AnswerTran
         for line in response.iter_lines():
             if not line.strip():
                 continue
-            event = json.loads(line)
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                raise _AnswerStreamError("invalid_event", observed, steps) from None
             match event["type"]:
                 case "content":
+                    if "answer_first_content_ms" not in observed:
+                        observed["answer_first_content_ms"] = (
+                            perf_counter() - started
+                        ) * 1000
                     content.append(event["delta"])
                 case "citations":
                     citations.extend(event["references"])
                 case "tool_activity":
+                    if "answer_first_tool_ms" not in observed:
+                        observed["answer_first_tool_ms"] = (
+                            perf_counter() - started
+                        ) * 1000
                     steps.append(event["step"])
                 case "done":
                     done = event
+                    observed["answer_done_ms"] = (perf_counter() - started) * 1000
+                    break
                 case "error":
-                    raise RuntimeError("The conversation stream returned an error.")
+                    raise _AnswerStreamError("stream_error", observed, steps)
     if done is None:
-        raise RuntimeError("The conversation stream ended without a result.")
+        raise _AnswerStreamError("missing_done", observed, steps)
     refs = [
-        Reference(document=c["filename"], page=c["page_number"], quote=c["text_quote"])
+        Reference(
+            document=c["filename"],
+            page=c["page_number"],
+            quote=c["text_quote"],
+            document_id=c.get("document_id"),
+        )
         for c in citations
     ]
-    return "".join(content), refs, done, steps
+    return "".join(content), refs, {**done, **observed}, steps
 
 
 def _answer(
@@ -483,35 +445,102 @@ def _answer(
     collection_id: UUID | None = None,
     transport: AnswerTransport = "stream",
     runtime: AgentType | None = None,
+    gold: "GoldQuestion | None" = None,
+    document_hashes: Mapping[UUID, str] | None = None,
+    seed_history: HistorySeeder | None = None,
+    continue_on_error: bool = False,
 ) -> dict:
     scope = _scope_params(collection_id)
-    created = client.post("/conversations", params=scope).raise_for_status().json()
-    path = f"/conversations/{created['id']}"
+    if gold is not None and document_hashes is None:
+        raise ValueError("Native gold scoring requires the scoped document inventory.")
+    conversation_id = None
+    answer, refs, done, steps = None, [], {}, None
+    error, outcome, cleanup_error = None, "completed", None
+    started = perf_counter()
     try:
-        for query in question.prior_user_turns:
-            _, _, prior, _ = _send_turn(
-                client, f"{path}/messages", query, scope, transport
-            )
-            if runtime is not None and prior.get("agent_type") != runtime:
-                raise RuntimeError("The conversation used an unexpected runtime.")
+        created = client.post("/conversations", params=scope).raise_for_status().json()
+        conversation_id = created["id"]
+        path = f"/conversations/{conversation_id}"
+        if seed_history is not None:
+            if gold is None:
+                raise ValueError("Fixed history requires the native gold question.")
+            seed_history(UUID(conversation_id), tuple(gold.prior_turns))
+        else:
+            for query in question.prior_user_turns:
+                _, _, prior, _ = _send_turn(
+                    client, f"{path}/messages", query, scope, transport, perf_counter()
+                )
+                if runtime is not None and prior.get("agent_type") != runtime:
+                    raise RuntimeError("The conversation used an unexpected runtime.")
         started = perf_counter()
         answer, refs, done, steps = _send_turn(
-            client, f"{path}/messages", question.query, scope, transport
+            client, f"{path}/messages", question.query, scope, transport, started
         )
-        latency = (perf_counter() - started) * 1000
         if runtime is not None and done.get("agent_type") != runtime:
             raise RuntimeError("The conversation used an unexpected runtime.")
+    except (_AnswerStreamError, httpx.HTTPError) as exc:
+        if not continue_on_error:
+            raise
+        if isinstance(exc, _AnswerStreamError):
+            error, done, steps = exc.reason, exc.observed, exc.steps
+            outcome = "interrupted" if error == "missing_done" else "failed"
+        else:
+            error, outcome = "http_error", "failed"
     finally:
-        client.delete(path, params=scope).raise_for_status()
+        latency = (perf_counter() - started) * 1000
+        if conversation_id is not None:
+            try:
+                client.delete(path, params=scope).raise_for_status()
+            except httpx.HTTPError:
+                if not continue_on_error:
+                    raise
+                cleanup_error = "http_error"
 
-    refs = [
-        Reference(document=document, page=page, quote=quote)
-        for document, page, quote in dict.fromkeys(
-            (ref.document, ref.page, ref.quote) for ref in refs
-        )
-    ]
+    refs = list(
+        {
+            (ref.document_id, ref.document, ref.page, ref.quote): ref for ref in refs
+        }.values()
+    )
+    hashes = document_hashes or {}
+    if gold is not None and any(ref.document_id not in hashes for ref in refs):
+        if not continue_on_error:
+            raise RuntimeError(
+                "The answer cited a document outside the scoped inventory."
+            )
+        outcome, error = "failed", "unscoped_citation_identity"
+        answer, refs = None, []
     expected = [] if question.expected_abstention else question.evidence
-    recall, complete = answer_reference_metrics(refs, expected)
+    citation_accuracy = None
+    if outcome != "completed":
+        recall, complete = None, None
+    elif gold is not None:
+        from benchmarks.rag_quality import GoldEvidence, score_evidence
+
+        anchors = [
+            [
+                GoldEvidence(
+                    document_sha256=hashes[ref.document_id],
+                    page_number=ref.page,
+                    quote=ref.quote,
+                )
+            ]
+            if ref.quote and ref.quote.strip()
+            else []
+            for ref in refs
+        ]
+        score = score_evidence(gold.evidence, anchors, k=max(1, len(anchors)))
+        recall, complete = score.recall, score.all_evidence_found
+        if anchors and gold.evidence:
+            citation_accuracy = sum(
+                bool(score_evidence(gold.evidence, [candidate], k=1).recall)
+                for candidate in anchors
+            ) / len(anchors)
+    else:
+        recall, complete = answer_reference_metrics(refs, expected)
+        if refs and expected:
+            citation_accuracy = sum(
+                any(_matches(cite, ref) for ref in expected) for cite in refs
+            ) / len(refs)
     completed_searches = {
         step["call_id"]: step
         for step in steps or []
@@ -540,29 +569,51 @@ def _answer(
         else (None, None)
     )
     status = done.get("verification_status")
-    abstained = status == "insufficient_evidence" if status is not None else None
+    first_content = done.get("answer_first_content_ms")
+    verified_content = outcome == "completed" and status in {
+        "verified",
+        "partial_verified",
+    }
+    abstained = (
+        status == "insufficient_evidence"
+        if outcome == "completed" and status is not None
+        else None
+    )
     return {
         "answer": answer,
         "answer_transport": transport,
         "answer_requested_agent_type": runtime,
         "answer_latency_ms": latency,
-        "citation_accuracy": sum(
-            any(_matches(cite, ref) for ref in expected) for cite in refs
-        )
-        / len(refs)
-        if refs and expected
+        "answer_first_tool_ms": done.get("answer_first_tool_ms"),
+        "answer_first_content_ms": first_content,
+        "answer_done_ms": done.get("answer_done_ms"),
+        "answer_verified_content_ms": first_content if verified_content else None,
+        "answer_fallback_content_ms": first_content
+        if outcome == "completed" and not verified_content
         else None,
+        "answer_outcome": outcome,
+        "answer_error": error,
+        "answer_cleanup_error": cleanup_error,
+        "conversation_id": conversation_id,
+        "user_message_id": done.get("user_message_id"),
+        "citation_accuracy": citation_accuracy,
         "answer_citation_recall": recall,
         "answer_evidence_complete": complete,
-        "answer_citations": [reference.model_dump() for reference in refs],
+        "answer_citations": [
+            reference.model_dump(mode="json", exclude_none=True) for reference in refs
+        ],
         "answer_phrase_match": (
             all(
                 _normalized(phrase) in _normalized(answer)
-                for phrase in question.required_phrases
+                for phrase in (
+                    gold.required_phrases
+                    if gold is not None
+                    else question.required_phrases
+                )
             )
-            and bool(refs) == bool(expected)
+            and bool(refs) == bool(gold.evidence if gold is not None else expected)
         )
-        if not question.expected_abstention
+        if answer is not None and not question.expected_abstention
         else None,
         "verification_status": status,
         "answer_abstained": abstained,
@@ -598,6 +649,12 @@ def run(
     split: Literal["dev", "test"] | None = None,
     answer_runtimes: list[AgentType] | None = None,
     answer_transports: list[AnswerTransport] | None = None,
+    agent_gold: "Mapping[str, GoldQuestion] | None" = None,
+    document_hashes: Mapping[UUID, str] | None = None,
+    seed_history: HistorySeeder | None = None,
+    continue_on_error: bool = False,
+    profile: str | None = None,
+    repetition: int = 1,
 ) -> Iterable[dict]:
     actual_regime, active_id = _collection_configuration(
         client, collection_id, ontology_regime, expected_ontology_id
@@ -684,6 +741,7 @@ def run(
                 expected = [] if question.expected_abstention else question.evidence
                 precision, recall = retrieval_metrics(hit_references, expected, k)
                 evaluations = []
+                gold = agent_gold[question.id] if agent_gold is not None else None
                 for runtime, transport in variants:
                     if runtime is not None:
                         update_settings(active_agent=runtime)
@@ -695,6 +753,10 @@ def run(
                             collection_id=collection_id,
                             runtime=runtime,
                             transport=transport,
+                            gold=gold,
+                            document_hashes=document_hashes,
+                            seed_history=seed_history,
+                            continue_on_error=continue_on_error,
                         )
                     )
                 if collection_id and _collection_configuration(
@@ -705,12 +767,16 @@ def run(
                     )
                 yield {
                     "question_id": question.id,
+                    "profile": profile,
+                    "repetition": repetition,
                     "family_id": question.family_id or question.id,
                     "split": question.split,
                     "category": question.category,
                     "primary_group": question.primary_group,
                     "source_documents": sorted(question.annotated_documents),
-                    "prior_user_turn_count": len(question.prior_user_turns),
+                    "prior_user_turn_count": len(gold.prior_turns)
+                    if seed_history is not None and gold is not None
+                    else len(question.prior_user_turns),
                     "expected_abstention": question.expected_abstention,
                     "mode": mode,
                     "requested_mode": mode,
@@ -750,10 +816,53 @@ _ANSWER_METRICS = {
     "phrase_match": "answer_phrase_match",
     "abstention_correct": "answer_abstention_correct",
     "latency_ms": "answer_latency_ms",
+    "first_tool_ms": "answer_first_tool_ms",
+    "first_content_ms": "answer_first_content_ms",
+    "verified_content_ms": "answer_verified_content_ms",
+    "fallback_content_ms": "answer_fallback_content_ms",
+    "done_ms": "answer_done_ms",
     "search_tool_count": "answer_search_tool_count",
     "input_tokens": "answer_input_tokens",
     "output_tokens": "answer_output_tokens",
 }
+_PHASE_METRICS = (
+    "turn_ms",
+    "routing_ms",
+    "planner_ms",
+    "grading_ms",
+    "grounding_ms",
+    "page_read_ms",
+    "tool_calls",
+    "tool_calls_completed",
+    "tool_calls_failed",
+    "routing_calls",
+    "planner_calls",
+    "grading_calls",
+    "grounding_calls",
+    "grounding_submissions",
+    "retrieval_attempts",
+    "page_reads",
+    "langgraph_model_calls",
+    "langchain_model_calls",
+    "page_reuse_hits",
+    "grade_reuse_hits",
+    "page_reuse_eligible",
+    "grade_reuse_eligible",
+    "input_tokens",
+    "output_tokens",
+)
+
+
+def _outcome_rates(rows: list[dict]) -> dict[str, float]:
+    return (
+        {
+            outcome: sum(row.get("answer_outcome") == outcome for row in rows)
+            / len(rows)
+            for outcome in ("completed", "failed", "interrupted")
+        }
+        if rows
+        else {}
+    )
 
 
 def _metric_summary(rows: list[dict], fields: dict[str, str]) -> dict:
@@ -763,7 +872,10 @@ def _metric_summary(rows: list[dict], fields: dict[str, str]) -> dict:
         result[metric] = {
             "mean": mean(values) if values else None,
             "observed": len(values),
+            **({"p95": nearest_rank(values)} if metric.endswith("_ms") else {}),
         }
+    if fields is _ANSWER_METRICS:
+        result["outcome_rates"] = _outcome_rates(rows)
     return result
 
 
@@ -820,18 +932,72 @@ def summarize(rows: list[dict]) -> dict:
     return result
 
 
-def _commit() -> str | None:
-    try:
-        result = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=Path(__file__).resolve().parents[2],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return result.stdout.strip()
+def _join_phase_metrics(report: dict, lines: Iterable[str]) -> dict:
+    by_user_message, by_conversation = {}, {}
+    prefix = "conversation_phase_metrics "
+    for line in lines:
+        body = line if line.startswith(prefix) else line.partition(" - ")[2]
+        if not body.startswith(prefix):
+            continue
+        metric = json.loads(body.removeprefix(prefix))
+        if identifier := metric.get("user_message_id"):
+            by_user_message[identifier] = metric
+        if identifier := metric.get("conversation_id"):
+            by_conversation[identifier] = metric
+
+    configuration = report["configuration"]
+    profile = configuration.get("profile") or configuration["label"]
+    repetition = configuration.get("repetition", 1)
+    joined = []
+    groups = defaultdict(list)
+    for row in report["results"]:
+        regime = row["regime"]
+        for answer in row["answer_evaluations"]:
+            runtime = (
+                answer.get("answer_requested_agent_type")
+                or answer.get("answer_agent_type")
+                or "configured"
+            )
+            outcome = answer["answer_outcome"]
+            user_message_id = answer.get("user_message_id")
+            conversation_id = answer.get("conversation_id")
+            transport = answer.get("answer_transport")
+            phase = (
+                by_user_message.get(user_message_id)
+                if outcome == "completed"
+                else by_conversation.get(conversation_id)
+            )
+            entry = {
+                "question_id": row["question_id"],
+                "profile": profile,
+                "repetition": repetition,
+                "runtime": runtime,
+                "regime": regime,
+                "answer_transport": transport,
+                "answer_outcome": outcome,
+                "user_message_id": user_message_id,
+                "conversation_id": conversation_id,
+                "phase_metrics": phase,
+            }
+            joined.append(entry)
+            groups[f"{regime}/{runtime}/{transport or 'configured'}"].append(entry)
+
+    fields = {field: field for field in _PHASE_METRICS}
+    summary = {}
+    for group, rows in groups.items():
+        matched = sum(row["phase_metrics"] is not None for row in rows)
+        summary[group] = {
+            **_metric_summary([row["phase_metrics"] or {} for row in rows], fields),
+            "matched": matched,
+            "missing": len(rows) - matched,
+            "outcome_rates": _outcome_rates(rows),
+        }
+    return {
+        "profile": profile,
+        "repetition": repetition,
+        "results": joined,
+        "summary": summary,
+    }
 
 
 def _named_model(value: str) -> tuple[str, str]:
@@ -852,6 +1018,96 @@ def _named_model(value: str) -> tuple[str, str]:
     return role, label.strip()
 
 
+def _seed_fixed_history(
+    repository: "ConversationRepository",
+    conversation_id: UUID,
+    collection_id: UUID,
+    turns: "tuple[GoldHistoryTurn, ...]",
+) -> None:
+    conversation = repository.get(conversation_id)
+    if (
+        conversation is None
+        or conversation.collection_id != collection_id
+        or conversation.messages
+    ):
+        raise RuntimeError(
+            "Fixed history requires a fresh conversation in the qualification collection."
+        )
+    for index, turn in enumerate(turns):
+        for offset, (role, content) in enumerate(
+            (("user", turn.user), ("assistant", turn.assistant))
+        ):
+            timestamp = conversation.created_at - timedelta(
+                microseconds=2 * (len(turns) - index) - offset
+            )
+            repository.add_message(
+                conversation_id,
+                ConversationMessage(
+                    id=None,
+                    conversation_id=conversation_id,
+                    role=role,
+                    content=content,
+                    created_at=timestamp,
+                ),
+            )
+
+
+@contextmanager
+def _qualification_answers(client, collection_id: UUID, gold: "GoldSet", split):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.database import initialize_db  # noqa: F401 - register all ORM models.
+    from app.database.collection import CollectionModel
+    from app.repositories.conversation.postgres import PostgresConversationRepository
+    from benchmarks.rag_quality import collection_inventory
+
+    dsn = os.getenv("TEST_DATABASE_URL")
+    if (
+        dsn != _QUALIFICATION_DSN
+        or str(client.base_url).rstrip("/") != _QUALIFICATION_API
+    ):
+        raise ValueError(
+            "Native agent evaluation requires the dedicated qualification API and test database."
+        )
+    engine = create_engine(dsn)
+    try:
+        with Session(engine) as session:
+            collection = session.get(CollectionModel, collection_id)
+            inventory = collection_inventory(session, collection_id)
+            api_collection = _get(client, f"/collections/{collection_id}")
+            api_documents = _get(client, f"/collections/{collection_id}/documents")
+            if (
+                collection is None
+                or api_collection["id"] != str(collection_id)
+                or api_collection["name"] != collection.name
+                or {UUID(doc["id"]): doc["name"] for doc in api_documents}
+                != {identifier: doc.name for identifier, doc in inventory.items()}
+            ):
+                raise ValueError(
+                    "The API and test database do not share the selected collection."
+                )
+            if Counter(doc.sha256 for doc in inventory.values()) != Counter(
+                doc.sha256 for doc in gold.selected_documents(split)
+            ):
+                raise ValueError(
+                    "The selected collection differs from the native gold corpus."
+                )
+
+        def seed(conversation_id, turns):
+            with Session(engine) as session:
+                _seed_fixed_history(
+                    PostgresConversationRepository(session),
+                    conversation_id,
+                    collection_id,
+                    turns,
+                )
+
+        yield {identifier: doc.sha256 for identifier, doc in inventory.items()}, seed
+    finally:
+        engine.dispose()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
@@ -862,13 +1118,38 @@ def main() -> None:
     parser.add_argument(
         "--top-k", type=int, choices=range(1, 51), default=10, metavar="1..50"
     )
+    parser.add_argument("--label", help="Identify the model and corpus configuration.")
     parser.add_argument(
-        "--label", required=True, help="Identify the model and corpus configuration."
+        "--phase-metrics-log",
+        type=Path,
+        help="Join a captured backend log to an existing results.json in --output.",
     )
     parser.add_argument(
         "--answers",
         action="store_true",
         help="Run the configured agent in fresh conversations.",
+    )
+    parser.add_argument(
+        "--agent-gold", type=Path, help="Native document-anchored gold manifest."
+    )
+    parser.add_argument(
+        "--seed-fixed-history",
+        action="store_true",
+        help="Seed annotated turns into the dedicated test database.",
+    )
+    parser.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help="Keep failed answer turns in the report and run the remaining cases.",
+    )
+    parser.add_argument(
+        "--profile", help="Profile key for paired repetitions. Defaults to --label."
+    )
+    parser.add_argument(
+        "--repetition",
+        type=int,
+        default=1,
+        help="One-based repetition within a profile.",
     )
     parser.add_argument(
         "--answer-runtime",
@@ -940,8 +1221,32 @@ def main() -> None:
         "--answer-output-rate", type=float, help="Cost per million output tokens."
     )
     args = parser.parse_args()
+    if args.phase_metrics_log:
+        report = json.loads((args.output / "results.json").read_text(encoding="utf-8"))
+        with args.phase_metrics_log.open(encoding="utf-8") as lines:
+            joined = _join_phase_metrics(report, lines)
+        (args.output / "phase-metrics.json").write_text(
+            json.dumps(joined, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        return
+    if not args.label:
+        parser.error("--label is required for a benchmark run.")
     if (args.answer_runtime or args.answer_transport) and not args.answers:
         parser.error("--answer-runtime and --answer-transport require --answers.")
+    if args.repetition < 1:
+        parser.error("--repetition must be positive.")
+    if args.seed_fixed_history and args.agent_gold is None:
+        parser.error("--seed-fixed-history requires --agent-gold.")
+    if args.agent_gold and (
+        not args.answers
+        or args.collection_id is None
+        or args.upload_synthetic
+        or args.base_url.rstrip("/") != _QUALIFICATION_API
+        or os.getenv("TEST_DATABASE_URL") != _QUALIFICATION_DSN
+    ):
+        parser.error(
+            "--agent-gold requires --answers, a scoped preloaded collection, and the dedicated qualification API and test database."
+        )
     if args.collection_id is None and (
         args.ontology_regime or args.expected_ontology_id or args.ontology_reference
     ):
@@ -958,6 +1263,31 @@ def main() -> None:
         question.split == args.split for question in dataset.questions
     ):
         parser.error("The dataset has no questions in the selected split.")
+    gold_manifest = None
+    gold_questions = None
+    if args.agent_gold:
+        from benchmarks.rag_quality import load_gold
+
+        gold_manifest = load_gold(args.agent_gold)
+        gold_questions = {
+            q.id: q
+            for q in gold_manifest.questions
+            if not args.split or q.split == args.split
+        }
+        selected = {
+            q.id: q
+            for q in dataset.questions
+            if not args.split or q.split == args.split
+        }
+        if selected.keys() != gold_questions.keys() or any(
+            q.query != gold_questions[q.id].query
+            or q.split != gold_questions[q.id].split
+            or q.expected_abstention == gold_questions[q.id].answerable
+            for q in selected.values()
+        ):
+            parser.error(
+                "Selected dataset questions differ from the native gold manifest."
+            )
     reference_source = (
         args.ontology_reference.read_bytes() if args.ontology_reference else None
     )
@@ -968,7 +1298,12 @@ def main() -> None:
     )
     quality = None
     upload_timings = {}
-    with httpx.Client(base_url=args.base_url, timeout=180) as client:
+    with ExitStack() as stack:
+        client = stack.enter_context(
+            httpx.Client(
+                base_url=args.base_url, timeout=180, trust_env=not args.agent_gold
+            )
+        )
         if password := os.getenv("GRAPH_BENCH_PASSWORD"):
             client.post(
                 "/auth/login",
@@ -977,6 +1312,15 @@ def main() -> None:
                     "password": password,
                 },
             ).raise_for_status()
+        document_hashes, seed_history = None, None
+        if gold_manifest is not None:
+            document_hashes, seeder = stack.enter_context(
+                _qualification_answers(
+                    client, args.collection_id, gold_manifest, args.split
+                )
+            )
+            if args.seed_fixed_history:
+                seed_history = seeder
         actual_regime, active_id = _collection_configuration(
             client, args.collection_id, args.ontology_regime, args.expected_ontology_id
         )
@@ -1056,6 +1400,12 @@ def main() -> None:
                 split=args.split,
                 answer_runtimes=args.answer_runtime,
                 answer_transports=args.answer_transport,
+                agent_gold=gold_questions,
+                document_hashes=document_hashes,
+                seed_history=seed_history,
+                continue_on_error=args.continue_on_error,
+                profile=args.profile or args.label,
+                repetition=args.repetition,
             )
         )
         if _get(client, "/agent-settings") != agent:
@@ -1069,6 +1419,8 @@ def main() -> None:
                 key: row[key]
                 for key in (
                     "question_id",
+                    "profile",
+                    "repetition",
                     "family_id",
                     "split",
                     "category",
@@ -1086,7 +1438,9 @@ def main() -> None:
     report = {
         "configuration": {
             "label": args.label,
-            "commit": args.commit or _commit(),
+            "profile": args.profile or args.label,
+            "repetition": args.repetition,
+            "commit": args.commit or git_revision(),
             "corpus": dataset.corpus,
             "collection_id": str(args.collection_id) if args.collection_id else None,
             "ontology_regime": actual_regime,
@@ -1099,6 +1453,13 @@ def main() -> None:
             "top_k": args.top_k,
             "split": args.split,
             "dataset_sha256": hashlib.sha256(source).hexdigest(),
+            "agent_gold_sha256": hashlib.sha256(
+                args.agent_gold.read_bytes()
+            ).hexdigest()
+            if args.agent_gold
+            else None,
+            "seed_fixed_history": args.seed_fixed_history,
+            "continue_on_error": args.continue_on_error,
             "models": dict(args.model or []),
             "local_seeds": {},  # Synthetic PDFs and benchmark metrics are deterministic.
             "answer_runtimes": list(

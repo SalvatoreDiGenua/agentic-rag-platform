@@ -1,12 +1,16 @@
 # I casi di concorrenza fissano il punto in cui si legge la cronologia. I casi di
 # grounding verificano quali fonti vengono salvate con il messaggio finale.
 
+import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from loguru import logger
 
 from app.models.agent_runtime import AgentRuntime
+from app.models.agent_settings import AgentType
 from app.models.conversation import ConversationMessage
 from app.models.query_understanding import QueryInterpretation, QueryVariant
 from app.services.conversation import ConversationService
@@ -27,6 +31,152 @@ class FakeAgent:
     def invoke(self, input, config=None, **kwargs):
         self.received = input["messages"]
         return {"messages": self.messages}
+
+
+@pytest.fixture
+def phase_metrics():
+    records = []
+    prefix = "conversation_phase_metrics "
+
+    def collect(message):
+        body = message.record["message"]
+        if body.startswith(prefix):
+            records.append(json.loads(body.removeprefix(prefix)))
+
+    handler = logger.add(collect)
+    try:
+        yield records
+    finally:
+        logger.remove(handler)
+
+
+@pytest.mark.parametrize("agent_type", list(AgentType))
+@pytest.mark.parametrize("streaming", [True, False])
+def test_phase_metrics_are_emitted_once_for_both_agent_runtimes(
+    agent_type, streaming, phase_metrics
+):
+    class Agent(FakeAgent):
+        def stream(self, input, **kwargs):
+            result = self.invoke(input, **kwargs)
+            yield ("values", result) if agent_type == AgentType.LANGGRAPH else result
+
+    repository = FakeConversationRepository()
+    context = make_context()
+    context.turn_metrics_enabled = True
+    service = ConversationService(
+        repository,
+        AgentRuntime(Agent([AIMessage("Bozza privata")]), context, agent_type),
+    )
+    conversation_id = uuid4()
+    if streaming:
+        ((message, _),) = service.stream_message_with_agent(
+            conversation_id, "Prompt privato"
+        )
+    else:
+        message, _ = service.add_message_with_agent(conversation_id, "Prompt privato")
+
+    (metrics,) = phase_metrics
+    assert metrics["conversation_id"] == str(conversation_id)
+    assert metrics["user_message_id"] == str(message.id)
+    assert metrics["runtime"] == agent_type.value
+    assert metrics["outcome"] == "completed"
+    assert metrics["planner_calls"] == metrics["page_reads"] == 0
+    assert metrics["tool_calls"] == 0
+    assert metrics["input_tokens"] is None
+    assert metrics["verification_status"] == "not_required"
+    assert "Prompt privato" not in str(metrics)
+    assert "Bozza privata" not in str(metrics)
+
+
+@pytest.mark.parametrize("fails", [True, False])
+def test_phase_metrics_on_close_do_not_claim_success(fails, phase_metrics):
+    from app.agents.langchaing_rag import build_langchain_conversation_agent
+
+    class BrokenAgent:
+        def stream(self, *args, **kwargs):
+            yield {"messages": [tool_call_message("list_documents", {}, "private")]}
+            raise RuntimeError("private failure")
+
+    context = make_context()
+    context.turn_metrics_enabled = True
+    model = ScriptedChatModel(
+        responses=[
+            tool_call_message("list_documents", {}, "private"),
+            AIMessage("Risposta"),
+        ]
+    )
+    agent = BrokenAgent() if fails else build_langchain_conversation_agent(model)
+    repository = FakeConversationRepository()
+    conversation_id = uuid4()
+    service = ConversationService(repository, AgentRuntime(agent, context))
+    stream = service.stream_message_with_agent(conversation_id, "Domanda")
+    assert next(stream).status == "running"
+    if fails:
+        with pytest.raises(RuntimeError, match="private failure"):
+            next(stream)
+    else:
+        stream.close()
+
+    (metrics,) = phase_metrics
+    assert metrics["outcome"] == ("failed" if fails else "interrupted")
+    assert metrics["user_message_id"] == str(repository.messages[0].id)
+    assert metrics["tool_calls"] == 1
+    assert "private" not in str(metrics)
+    assert [message.role for message in repository.messages] == ["user"]
+
+
+def test_phase_metrics_preserve_observed_zero_tokens(phase_metrics):
+    from app.agents.langchaing_rag import build_langchain_conversation_agent
+
+    model = ScriptedChatModel(
+        responses=[
+            AIMessage(
+                "Risposta.",
+                response_metadata={"model_name": "private-model"},
+                usage_metadata={
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "total_tokens": 0,
+                },
+            )
+        ]
+    )
+    context = make_context()
+    context.turn_metrics_enabled = True
+    service = ConversationService(
+        FakeConversationRepository(),
+        AgentRuntime(build_langchain_conversation_agent(model), context),
+    )
+    list(service.stream_message_with_agent(uuid4(), "Domanda"))
+    (metrics,) = phase_metrics
+    assert metrics["input_tokens"] == metrics["output_tokens"] == 0
+    assert metrics["langchain_model_calls"] == 1
+    assert "private-model" not in str(metrics)
+
+
+def test_phase_metrics_count_tool_requests_without_logging_their_contents(
+    phase_metrics,
+):
+    context = make_context()
+    context.turn_metrics_enabled = True
+    agent = FakeAgent(
+        [
+            tool_call_message(
+                "search_knowledge_base", {"query": "Argomento privato"}, "query-1"
+            ),
+            ToolMessage(content="Estratto privato", tool_call_id="query-1"),
+            AIMessage("Risposta."),
+        ]
+    )
+    service = ConversationService(
+        FakeConversationRepository(), AgentRuntime(agent, context)
+    )
+    service.add_message_with_agent(uuid4(), "Domanda")
+    (metrics,) = phase_metrics
+    assert metrics["tool_calls"] == metrics["tool_calls_completed"] == 1
+    assert metrics["retrieval_attempts"] == 0
+    assert "Argomento privato" not in str(metrics)
+    assert "Estratto privato" not in str(metrics)
 
 
 def _message(role, content, conversation_id):

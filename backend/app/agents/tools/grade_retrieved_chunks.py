@@ -8,7 +8,12 @@ from loguru import logger
 from pydantic import BaseModel, Field
 
 from ...models.types import NonEmptyString
-from ..context import KnowledgeBaseContext, ignored_ids_note
+from ..context import (
+    GradeCacheEntry,
+    GradeInputs,
+    KnowledgeBaseContext,
+    ignored_ids_note,
+)
 
 
 class GradeRetrievedChunksRequest(BaseModel):
@@ -92,9 +97,8 @@ def _grade_retrieval(
     chunks, invalid_ids = context.resolve(chunk_ids)
     # The model may give only a subset of IDs; always include ALL pending
     # results so it cannot skip grading unrelated relaxed-search matches.
-    for chunk_id in context.pending_grade_ids:
-        chunk = context.retrieved[chunk_id]
-        if chunk not in chunks:
+    for chunk_id, chunk in context.retrieved.items():
+        if chunk_id in context.pending_grade_ids and chunk not in chunks:
             chunks.append(chunk)
 
     if not chunks:
@@ -113,11 +117,39 @@ def _grade_retrieval(
         )
     )
     graph_options = {"graph_passages": graph_passages} if graph_passages else {}
+    effective_question = context.evidence_question(question)
+    inputs = None
+    if chunk_ids is None and (
+        context.turn_metrics_enabled or context.tool_reuse_enabled
+    ):
+        inputs = GradeInputs(
+            effective_question,
+            tuple(numbers),
+            graph_passages,
+            context.search_count,
+            context.max_searches,
+            context.policy_stop_reason,
+        )
+        previous = context.last_grade
+        if (
+            previous is not None
+            and not context.has_pending_grading
+            and previous.inputs == inputs
+            and previous.state_after == context.grade_state()
+        ):
+            if context.turn_metrics_enabled:
+                context.grade_reuse_eligible += 1
+            if context.tool_reuse_enabled:
+                context.grade_reuse_hits += 1
+                return previous.message
+
+    # Failures and explicit selections cannot provide a reusable verdict.
+    context.last_grade = None
     started = perf_counter()
     context.grading_calls += 1
     try:
         grade = context.validation_service.grade_relevance(
-            context.evidence_question(question), chunks, **graph_options
+            effective_question, chunks, **graph_options
         )
     except Exception:  # noqa: BLE001 - grading failures must leave evidence quarantined.
         logger.exception("grade_retrieved_chunks: valutazione fallita")
@@ -168,4 +200,6 @@ def _grade_retrieval(
             )
     if invalid_ids:
         message += "\n" + ignored_ids_note(invalid_ids)
+    if inputs is not None:
+        context.last_grade = GradeCacheEntry(inputs, context.grade_state(), message)
     return message

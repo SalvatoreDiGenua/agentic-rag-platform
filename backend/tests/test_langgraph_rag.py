@@ -785,6 +785,7 @@ def test_service_messages_keep_a_qualified_direct_route(question, reason, answer
         context=context,
     )
     assert not retrieval.calls
+    assert context.routing_calls == context.langgraph_model_calls == 1
     assert context.verification_status == "not_required"
     assert result["messages"][-1].text == answer
 
@@ -806,6 +807,7 @@ def test_truncated_relevant_chunks_on_the_same_page_trigger_one_read():
         grade=RelevanceGrade(relevant_chunk_numbers=[1, 2], covers_question=True)
     )
     context = make_context(retrieval, validation)
+    context.tool_reuse_enabled = context.turn_metrics_enabled = True
     model = ScriptedChatModel(
         responses=[
             question_route_message(),
@@ -822,6 +824,10 @@ def test_truncated_relevant_chunks_on_the_same_page_trigger_one_read():
     assert len(reads) == 1 and str(page_id) in reads[0].arguments
     assert page_text in model.seen_calls[-1][-1].text
     assert context.verification_status == "verified"
+    assert context.routing_calls == context.langgraph_model_calls == 1
+    assert context.page_reads == context.grading_calls == context.grounding_checks == 1
+    assert context.page_reuse_hits == context.page_reuse_eligible == 0
+    assert context.grade_reuse_hits == context.grade_reuse_eligible == 0
 
 
 def test_graph_grades_parent_context_and_keeps_its_page_spans():

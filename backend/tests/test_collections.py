@@ -3,8 +3,10 @@
 
 """Deterministic collection/version/lease tests; no gateway or running DB."""
 
+import sys
 from collections import Counter
 from datetime import UTC, datetime, timedelta
+from types import ModuleType
 from uuid import UUID, uuid4
 
 import pytest
@@ -18,6 +20,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.api.collections import router
+from app.config import Settings, get_settings
 from app.database import initialize_db  # noqa: F401
 from app.database.collection import (
     CollectionJobModel,
@@ -26,11 +29,12 @@ from app.database.collection import (
 )
 from app.database.document import DocumentModel, DocumentPageModel
 from app.dependencies.collection import get_collection_service
+from app.dependencies.database import get_session
 from app.dependencies.document import get_document_service
 from app.models.collection import CollectionCreate, CollectionMetadata, CollectionUpdate
 from app.models.document import Document, DocumentUploadResult
 from app.models.ontology import OntologySchema
-from app.repositories.collection import CollectionRepository
+from app.repositories.collection import DIVERSE_SAMPLE_POLICY, CollectionRepository
 from app.repositories.document.postgres import PostgresDocumentRepository
 from app.services import collection_jobs
 from app.services.collection import CollectionService
@@ -239,6 +243,114 @@ def test_approval_versioning_rejection_immutability_and_scope(service):
     service.reject(collection.id, third.id)
     assert service.get(collection.id).active_ontology_id == second_id
     assert service.ontologies(collection.id)[0].status == "rejected"
+
+
+def approval_client(session, monkeypatch, *, shacl_enabled):
+    monkeypatch.setenv("ONTOLOGY_SHACL_VALIDATE", str(shacl_enabled))
+    settings = Settings(
+        _env_file=None,
+        OMNIROUTE_URL="http://localhost/v1/chat/completions",
+        OMNIROUTE_API_KEY="test",
+        OMNIROUTE_MODEL="chat",
+        OPEN_AI_URL="http://localhost/v1",
+        POSTGRES_HOST="localhost",
+        POSTGRES_PORT=5432,
+        POSTGRES_DB="test",
+        POSTGRES_USER="test",
+        POSTGRES_PASSWORD="test",
+    )
+    app = FastAPI()
+    app.include_router(router, prefix="/collections")
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_session] = lambda: session
+    return TestClient(app)
+
+
+@pytest.mark.parametrize(
+    ("shacl_enabled", "validator_state", "expected_status"),
+    [
+        (False, "missing", 200),
+        (True, "accepts", 200),
+        (True, "rejects", 422),
+        (True, "malformed", 422),
+        (True, "missing", 503),
+    ],
+)
+def test_approval_applies_optional_shacl_before_persisting(
+    service, monkeypatch, shacl_enabled, validator_state, expected_status
+):
+    collection = service.create(CollectionCreate())
+    active = service.store_proposal(collection.id, schema())
+    service.session.commit()
+    service.approve(collection.id, active.id)
+    draft = service.store_proposal(collection.id, schema(domain_name="Legacy draft"))
+    draft.generation_metadata = {}
+    draft.turtle = "# Previously saved Turtle\n"
+    service.session.commit()
+    stored_turtle = draft.turtle
+    reindex_revision = service.repository.locked_job(collection.id, "reindex").revision
+    validator = None
+    if validator_state != "missing":
+        validator = ModuleType("pyshacl")
+
+        def validate(graph, *, shacl_graph, inference, do_owl_imports):
+            assert validator_state != "malformed"
+            assert inference == "none"
+            assert do_owl_imports is False
+            assert len(graph) > 0
+            assert len(shacl_graph) > 0
+            return validator_state == "accepts", None, "compiler/validator details"
+
+        validator.validate = validate
+    monkeypatch.setitem(sys.modules, "pyshacl", validator)
+    if validator_state == "malformed":
+        monkeypatch.setattr(
+            "app.services.collection.compile_ontology",
+            lambda *_: "<invalid <urn:predicate> <urn:object> .",
+        )
+
+    with approval_client(
+        service.session, monkeypatch, shacl_enabled=shacl_enabled
+    ) as client:
+        response = client.post(
+            f"/collections/{collection.id}/ontologies/{draft.id}/approve"
+        )
+
+    assert response.status_code == expected_status
+    if expected_status == 200:
+        assert service.get(collection.id).active_ontology_id == draft.id
+        assert draft.turtle != stored_turtle
+    else:
+        assert "compiler/validator details" not in response.json()["detail"]
+        assert not service.session.dirty
+        assert not service.session.new
+        assert service.get(collection.id).active_ontology_id == active.id
+        assert active.status == "approved"
+        assert draft.status == "draft"
+        assert draft.turtle == stored_turtle
+        assert (
+            service.repository.locked_job(collection.id, "reindex").revision
+            == reindex_revision
+        )
+
+
+def test_approval_checks_diverse_draft_evidence_before_shacl(service, monkeypatch):
+    collection = service.create(CollectionCreate())
+    draft = service.store_proposal(collection.id, schema())
+    draft.generation_metadata = {"sample_policy": DIVERSE_SAMPLE_POLICY}
+    service.session.commit()
+    monkeypatch.setitem(sys.modules, "pyshacl", None)
+
+    with approval_client(service.session, monkeypatch, shacl_enabled=True) as client:
+        response = client.post(
+            f"/collections/{collection.id}/ontologies/{draft.id}/approve"
+        )
+
+    assert response.status_code == 422
+    assert "evidence quote" in response.json()["detail"]
+    assert service.get(collection.id).active_ontology_id is None
+    assert draft.status == "draft"
+    assert service.repository.locked_job(collection.id, "reindex") is None
 
 
 def test_evidence_requires_same_collection_document_and_verbatim_quote(service):

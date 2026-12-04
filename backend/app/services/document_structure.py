@@ -2,11 +2,12 @@
 # passaggio attraversa un cambio di pagina.
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import groupby
 
 from ..models.document import DocumentPage, DocumentPages, DocumentSourceSpan
+from .pdf_layout import PageBlock, block_offsets_valid
 
 _PARAGRAPH = re.compile(r"^[ \t]*\S[^\n]*(?:\n[ \t]*\S[^\n]*)*", re.MULTILINE)
 _ASIDE = re.compile(
@@ -26,6 +27,7 @@ def normalize_text(text: str) -> str:
 class SourceText:
     text: str
     spans: list[tuple[int, DocumentSourceSpan]]
+    embedding_prefix: str = ""
 
     # Riporta le posizioni del testo riunito negli intervalli delle pagine originali.
     def page_spans(self, start: int, end: int) -> list[DocumentSourceSpan]:
@@ -123,3 +125,77 @@ def document_sources(pages: DocumentPages) -> Iterator[SourceText]:
         yield _join(blocks)
     for span in asides:
         yield SourceText(span.text, [(0, span)])
+
+
+def structured_sources(
+    pages: DocumentPages, blocks: Sequence[PageBlock]
+) -> list[SourceText]:
+    if not block_offsets_valid(pages, blocks):
+        return []
+    by_page = {page.page_number: page for page in pages}
+    if len(by_page) != len(pages) or len({page.document_id for page in pages}) != 1:
+        return []
+
+    sources: list[SourceText] = []
+    group: list[tuple[str, DocumentSourceSpan]] = []
+    previous: PageBlock | None = None
+
+    def finish_group(block: PageBlock) -> None:
+        source = _join(group)
+        prefix = []
+        if block.heading_path:
+            prefix.append(block.heading_path[-1])
+        if block.table_headers:
+            prefix.append("\t".join(block.table_headers))
+        if prefix:
+            source.embedding_prefix = "\n".join(prefix) + "\n"
+        sources.append(source)
+        group.clear()
+
+    for block in blocks:
+        page = by_page[block.page_number]
+        if block.kind == "table_row" and (
+            not block.table_id or block.row_index is None or block.row_index < 0
+        ):
+            return []
+        text = page.text[block.start_offset : block.end_offset]
+        same_group = (
+            previous is not None
+            and previous.heading_path == block.heading_path
+            and previous.table_id == block.table_id
+            and previous.table_headers == block.table_headers
+            and (
+                previous.page_number == block.page_number
+                and not page.text[previous.end_offset : block.start_offset].strip()
+                or previous.page_number + 1 == block.page_number
+                and not by_page[previous.page_number]
+                .text[previous.end_offset :]
+                .strip()
+                and not page.text[: block.start_offset].strip()
+            )
+            and (
+                block.kind != "table_row"
+                or previous.row_index is not None
+                and previous.row_index + 1 == block.row_index
+            )
+        )
+        if previous is not None and not same_group:
+            finish_group(previous)
+        group.append(
+            (
+                "\n\n" if group else "",
+                DocumentSourceSpan(
+                    page_id=page.id,
+                    page_number=block.page_number,
+                    start_offset=block.start_offset,
+                    end_offset=block.end_offset,
+                    text=text,
+                ),
+            )
+        )
+        previous = block
+    if previous is not None:
+        finish_group(previous)
+    if not any(normalize_text(source.text) for source in sources):
+        return []
+    return sources

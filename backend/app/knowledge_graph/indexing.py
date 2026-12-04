@@ -329,41 +329,41 @@ def _extract_document(
     engine: Engine, extractor: KnowledgeExtractor, document_id: UUID
 ) -> Graph:
     with Session(engine) as session:
-        if (
-            session.scalar(
-                select(DocumentModel.id).where(DocumentModel.id == document_id)
-            )
-            is None
-        ):
-            raise LookupError("Document not found.")
-        pages = [
-            DocumentPage.model_validate(page, from_attributes=True)
-            for page in session.scalars(
-                select(DocumentPageModel)
-                .where(DocumentPageModel.document_id == document_id)
-                .order_by(DocumentPageModel.page_number)
-            )
-        ]
-        chunk = DocumentChunkModel
-        rows = session.execute(
-            select(
-                chunk.id,
-                chunk.page_id,
-                chunk.chunk_index,
-                chunk.text,
-                chunk.source_spans,
-            )
-            .join(DocumentPageModel)
-            .where(
-                DocumentPageModel.document_id == document_id,
-                chunk.embedding.is_not(None),
-            )
-            .order_by(DocumentPageModel.page_number, chunk.chunk_index)
-        )
-        chunks = [DocumentChunk(**row._mapping, embedding=None) for row in rows]
+        pages, chunks = load_graph_source(session, document_id)
 
-    # LLM calls run without a database connection or transaction held open.
+    # La chiamata al modello avviene dopo il rilascio della connessione.
     return extractor.extract(document_id, pages, chunks)
+
+
+def load_graph_source(
+    session: Session, document_id: UUID
+) -> tuple[list[DocumentPage], list[DocumentChunk]]:
+    if (
+        session.scalar(select(DocumentModel.id).where(DocumentModel.id == document_id))
+        is None
+    ):
+        raise LookupError("Document not found.")
+    pages = [
+        DocumentPage.model_validate(page, from_attributes=True)
+        for page in session.scalars(
+            select(DocumentPageModel)
+            .where(DocumentPageModel.document_id == document_id)
+            .order_by(DocumentPageModel.page_number)
+        )
+    ]
+    chunk = DocumentChunkModel
+    rows = session.execute(
+        select(
+            chunk.id, chunk.page_id, chunk.chunk_index, chunk.text, chunk.source_spans
+        )
+        .join(DocumentPageModel)
+        .where(
+            DocumentPageModel.document_id == document_id,
+            chunk.embedding.is_not(None),
+        )
+        .order_by(DocumentPageModel.page_number, chunk.chunk_index)
+    )
+    return pages, [DocumentChunk(**row._mapping, embedding=None) for row in rows]
 
 
 def _make_extractor() -> KnowledgeExtractor:
@@ -378,7 +378,9 @@ def _make_extractor() -> KnowledgeExtractor:
         max_retries=1,
     )
     extractor = KnowledgeExtractor.from_model(
-        model, max_concurrency=settings.graph_index_max_concurrency
+        model,
+        max_concurrency=settings.graph_index_max_concurrency,
+        resolve_document_acronyms=settings.graph_resolve_document_aliases,
     )
     extractor.slice_seconds = settings.graph_index_slice_seconds
     return extractor

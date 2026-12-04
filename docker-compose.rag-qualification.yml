@@ -1,0 +1,16 @@
+x-rag-qualification-environment: &rag-qualification-environment
+  PDF_EXTRACTOR_PROFILE: ${PDF_EXTRACTOR_PROFILE:-pypdf}
+  RETRIEVAL_LEXICAL: ${RETRIEVAL_LEXICAL:-false}
+  RETRIEVAL_RERANK_AFTER_FUSION: ${RETRIEVAL_RERANK_AFTER_FUSION:-false}
+  GRAPH_HYBRID_ALLOW_PARTIAL: ${GRAPH_HYBRID_ALLOW_PARTIAL:-false}
+  ONTOLOGY_DIVERSIFY_SAMPLES: ${ONTOLOGY_DIVERSIFY_SAMPLES:-false}
+  AGENT_TOOL_REUSE: ${AGENT_TOOL_REUSE:-off}
+  AGENT_TURN_METRICS: ${AGENT_TURN_METRICS:-false}
+
+services:
+  backend:
+    environment: *rag-qualification-environment
+    ports: !override
+      - "127.0.0.1:58000:8000"
+  worker:
+    environment: *rag-qualification-environment

@@ -6,7 +6,7 @@
 import json
 from uuid import UUID
 
-from rdflib import OWL, RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef
+from rdflib import OWL, RDF, RDFS, SKOS, BNode, Graph, Literal, Namespace, URIRef
 
 from ..models.ontology import OntologySchema
 from .rdf import KG, Predicate
@@ -111,6 +111,7 @@ def compile_ontology(schema: OntologySchema, collection_id: UUID) -> str:
     graph = Graph()
     graph.bind("kg", KG)
     graph.bind("domain", vocabulary.namespace)
+    graph.bind("skos", SKOS)
     ontology = vocabulary.namespace["ontology"]
     graph.add((ontology, RDF.type, OWL.Ontology))
     graph.add((ontology, OWL.imports, KG.ontology))
@@ -134,10 +135,15 @@ def compile_ontology(schema: OntologySchema, collection_id: UUID) -> str:
 
 
 def _add_metadata(graph: Graph, node: URIRef, item) -> None:
-    graph.add((node, RDFS.label, Literal(item.label)))
+    preferred = Literal(item.label)
+    graph.add((node, RDFS.label, preferred))
+    graph.add((node, SKOS.prefLabel, preferred))
     graph.add((node, RDFS.comment, Literal(item.description)))
     for synonym in item.synonyms:
-        graph.add((node, RDFS.label, Literal(synonym)))
+        alternate = Literal(synonym)
+        graph.add((node, RDFS.label, alternate))
+        if alternate != preferred:
+            graph.add((node, SKOS.altLabel, alternate))
     # Proposal evidence is kept distinct from asserted instance evidence.
     for evidence in item.evidence:
         source = BNode()

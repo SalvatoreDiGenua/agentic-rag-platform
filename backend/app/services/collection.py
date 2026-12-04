@@ -7,6 +7,7 @@ from sqlalchemy import func, select, update
 
 from ..database.collection import CollectionModel, CollectionOntologyModel
 from ..knowledge_graph.domain_ontology import compile_ontology
+from ..knowledge_graph.ontology_validation import validate_ontology
 from ..models.collection import CollectionCreate, CollectionUpdate
 from ..models.ontology import OntologyProposal, OntologySchema
 from ..repositories.collection import (
@@ -17,9 +18,12 @@ from ..repositories.collection import (
 
 
 class CollectionService:
-    def __init__(self, repository: CollectionRepository):
+    def __init__(
+        self, repository: CollectionRepository, *, validate_shacl: bool = False
+    ):
         self.repository = repository
         self.session = repository.session
+        self.validate_shacl = validate_shacl
 
     def list(self):
         return self.repository.list()
@@ -118,13 +122,18 @@ class CollectionService:
         if row.status != "draft":
             raise ValueError("Only draft ontologies can be approved.")
         schema = OntologySchema.model_validate(row.schema_json)
-        self.repository.validate_evidence(
-            collection_id,
-            schema,
-            required=row.generation_metadata.get("sample_policy")
-            == DIVERSE_SAMPLE_POLICY,
+        require_evidence = (
+            row.generation_metadata.get("sample_policy") == DIVERSE_SAMPLE_POLICY
         )
-        row.turtle = compile_ontology(schema, collection_id)
+        self.repository.validate_evidence(
+            collection_id, schema, required=require_evidence
+        )
+        turtle = compile_ontology(schema, collection_id)
+        if self.validate_shacl:
+            validate_ontology(
+                turtle, schema, collection_id, require_evidence=require_evidence
+            )
+        row.turtle = turtle
         self.session.execute(
             update(CollectionOntologyModel)
             .where(

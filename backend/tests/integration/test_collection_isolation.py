@@ -652,6 +652,130 @@ def test_graph_statistics_and_loading_apply_combined_ontology_byte_budget(corpus
         )
 
 
+def test_partial_snapshots_preserve_scope_version_and_live_evidence(corpus):
+    from rdflib import Graph
+
+    engine, session, collection, _, documents = corpus
+    active = documents[0][0]
+    stale = DocumentModel(
+        id=uuid4(), collection_id=collection.id, name="Stale", content=b"%PDF"
+    )
+    session.add(stale)
+    session.flush()
+    session.add(
+        DocumentKnowledgeGraphModel(
+            document_id=stale.id,
+            ontology_version="superseded",
+            asserted_turtle="x" * 100_001,
+        )
+    )
+    for index in range(8):
+        metadata = DocumentModel(
+            id=uuid4(),
+            collection_id=collection.id,
+            name=f"Metadata {index}",
+            content=b"%PDF",
+        )
+        session.add(metadata)
+        session.flush()
+        rdf = Graph()
+        rdf.add((URIRef(f"urn:metadata:{index}"), RDFS.label, URIRef("urn:label")))
+        GraphRepository(session).replace(metadata.id, rdf)
+    session.commit()
+
+    def reader(allow_partial=True, max_bytes=100_000):
+        return GraphRetrieval(
+            engine,
+            max_bytes=max_bytes,
+            hops=2,
+            collection_id=collection.id,
+            scoped=True,
+            allow_partial=allow_partial,
+        )
+
+    partial = reader()
+    chunks, status = partial.retrieve("Risk provider", 10)
+    assert status == "partial_coverage"
+    assert {chunk.document_id for chunk in chunks} == {active.id}
+    assert partial.coverage() == {
+        "indexed_documents": 9,
+        "evidence_documents": 1,
+        "total_documents": 10,
+        "ontology_version": "1",
+    }
+    assert reader(allow_partial=False).retrieve("Risk provider", 10) == (
+        [],
+        "graph_incompatible",
+    )
+    assert reader(max_bytes=5).retrieve("Risk provider", 10) == ([], "corpus_limit")
+
+    session.delete(session.get(DocumentModel, active.id))
+    session.commit()
+    updated = reader()
+    assert updated.retrieve("Risk provider", 10) == ([], "no_graph_evidence")
+    assert updated.coverage() == {
+        "indexed_documents": 8,
+        "evidence_documents": 0,
+        "total_documents": 9,
+        "ontology_version": "1",
+    }
+    # A reader holding the old corpus still verifies every premise against live chunks.
+    assert partial.retrieve("Risk provider", 10) == ([], "partial_coverage")
+
+    service = CollectionService(CollectionRepository(session))
+    proposal = service.store_proposal(collection.id, schema())
+    session.commit()
+    service.approve(collection.id, proposal.id)
+    changed = reader()
+    assert changed.retrieve("Risk provider", 10) == ([], "not_indexed")
+    assert changed.coverage() == {
+        "indexed_documents": 0,
+        "evidence_documents": 0,
+        "total_documents": 9,
+        "ontology_version": str(proposal.id),
+    }
+
+
+def test_ann_uses_same_scope_model_and_threshold_as_exact_control(corpus):
+    from benchmarks.graph_rag import Dataset, Question, Reference
+    from benchmarks.retrieval_variants import compare_ann
+
+    engine, session, collection, _, documents = corpus
+    for document, _, _ in documents:
+        session.get(DocumentModel, document.id).embedding_model = "fixture"
+    session.commit()
+    _, page, chunk = documents[0]
+    evidence = [Reference(document="ALPHA.pdf", page=1, quote=page.text)]
+    dataset = Dataset(
+        corpus="synthetic",
+        questions=[
+            Question(
+                id=identifier,
+                query=identifier,
+                category="rare_term",
+                evidence=evidence,
+                reference_answer=page.text,
+                required_phrases=["Risk provider"],
+            )
+            for identifier in ("matching", "below-threshold")
+        ],
+    )
+    report = compare_ann(
+        dataset,
+        engine,
+        collection.id,
+        "fixture",
+        lambda query: [1.0 if query == "matching" else -1.0] + [0.0] * 767,
+        top_k=10,
+        passes=1,
+    )
+
+    matched, below_threshold = report["rows"]
+    assert matched["ann_ids"] == matched["exact_ids"] == [str(chunk.id)]
+    assert matched["selectivity"] == 0.5
+    assert below_threshold["ann_ids"] == below_threshold["exact_ids"] == []
+
+
 def test_scoped_graph_reads_completeness_and_payload_from_one_snapshot(corpus):
     engine, session, collection, _, documents = corpus
     with Session(engine) as writer:

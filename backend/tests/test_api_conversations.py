@@ -54,6 +54,78 @@ def test_retrieval_mode_is_only_configurable_in_agent_settings():
         assert ("retrieval_mode" in properties) == configurable
 
 
+@pytest.mark.parametrize("rerank", [False, True])
+def test_retrieval_api_hybrid_uses_configured_variant(monkeypatch, rerank):
+    from app.api import retrieval as module
+    from app.config import get_settings
+    from app.dependencies.database import get_session
+    from app.dependencies.retrieval import get_retrieval_service
+    from app.knowledge_graph.graph_retrieval import GraphRetrievalResult
+    from app.models.retrieval import RetrievalMode
+    from app.services.retrieval import RetrievalService
+    from tests.helpers import make_chunk
+
+    match, foreign = (
+        make_chunk("ART-6.2 establishes the limit."),
+        make_chunk("ART-6.2 is a different provision."),
+    )
+    collection = uuid4()
+    reranked = []
+
+    class ScopedDocuments:
+        collection_id = collection
+
+        def search(self, **kwargs):
+            return []
+
+        def search_lexical(self, query, top_k):
+            documents = [(collection, match), (uuid4(), foreign)]
+            return [
+                chunk
+                for scope, chunk in documents
+                if scope == self.collection_id and query in chunk.text
+            ][:top_k]
+
+    def rank(query, chunks, top_n):
+        reranked.append(query)
+        return chunks[:top_n]
+
+    class PartialGraph:
+        def retrieve_detailed(self, query, top_k, *, entity_ids, intent):
+            return GraphRetrievalResult([], "partial_coverage", ())
+
+    service = RetrievalService(
+        SimpleNamespace(embed=lambda _: [1.0]),
+        ScopedDocuments(),
+        reranker_service=SimpleNamespace(rerank=rank),
+        partial_graph_retrieval=PartialGraph(),
+    )
+    settings = SimpleNamespace(
+        retrieval_lexical=True, retrieval_rerank_after_fusion=True
+    )
+    monkeypatch.setattr(
+        module,
+        "get_agent_settings",
+        lambda _: SimpleNamespace(retrieval_mode=RetrievalMode.HYBRID),
+    )
+    app = FastAPI()
+    app.include_router(module.router, prefix="/retrieval")
+    app.dependency_overrides[get_session] = lambda: None
+    app.dependency_overrides[get_retrieval_service] = lambda: service
+    app.dependency_overrides[get_settings] = lambda: settings
+
+    response = TestClient(app).post(
+        "/retrieval", json={"query": "ART-6.2", "rerank": rerank}
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert {chunk["chunk_id"] for chunk in payload["chunks"]} == {str(match.chunk_id)}
+    assert payload["channels"] == {}
+    assert payload["graph_status"] == "partial_coverage"
+    assert reranked == (["ART-6.2"] if rerank else [])
+
+
 class RecordingConversationService:
     def __init__(self, exists=True):
         self.exists_value = exists

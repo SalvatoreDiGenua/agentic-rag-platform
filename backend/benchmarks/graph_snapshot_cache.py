@@ -11,7 +11,6 @@ import argparse
 import json
 import os
 import platform
-from math import ceil
 from statistics import median
 from time import perf_counter
 from unittest.mock import patch
@@ -38,6 +37,7 @@ from app.knowledge_graph.rdf import (
     build_document_graph,
 )
 from app.knowledge_graph.repository import (
+    GraphCorpus,
     GraphCorpusTooLarge,
     GraphRepository,
     GraphScopeUnavailable,
@@ -49,6 +49,7 @@ from app.models.document import (
     DocumentSourceSpan,
 )
 from app.repositories.document.postgres import PostgresDocumentRepository
+from benchmarks.reporting import nearest_rank
 
 QUESTION = "Which parts does Headlamp have?"
 MAX_BYTES = 8 * 1024 * 1024
@@ -151,13 +152,14 @@ def read_baseline(repo, max_bytes):
             DocumentModel.collection_id == repo.collection_id,
         )
     )
-    return repo.session.scalars(statement).all(), ontology
+    return repo.session.scalars(statement).all(), ontology, version
 
 
 def measure(engine, collection_id, mode):
     sample = {}
     graphs, evidence = [], []
-    orig_load = GraphRepository.load_corpus
+    orig_load = GraphRepository.load_corpus_with_coverage
+    orig_read = GraphRepository._read_corpus
     orig_ontology = GraphRepository.active_ontology
     orig_search = retrieval_module.search_evidence
 
@@ -170,7 +172,7 @@ def measure(engine, collection_id, mode):
     def load(repo, *, max_bytes, **kwargs):
         started = perf_counter()
         if mode == "baseline":
-            sources, ontology = time_read(read_baseline, repo, max_bytes)
+            sources, ontology, version = time_read(read_baseline, repo, max_bytes)
             graph = Graph(store="Oxigraph")
             for turtle in sources:
                 if turtle is None:
@@ -178,8 +180,9 @@ def measure(engine, collection_id, mode):
                 graph.parse(data=turtle, format="turtle")
             if graph and ontology:
                 graph.parse(data=ontology, format="turtle")
+            # The historical control did not compute evidence coverage.
+            corpus = GraphCorpus(graph, len(sources), 0, len(sources), version)
         else:
-            original_read = GraphRepository._read_scoped_corpus
             with (
                 patch.object(
                     GraphRepository,
@@ -188,14 +191,14 @@ def measure(engine, collection_id, mode):
                 ),
                 patch.object(
                     GraphRepository,
-                    "_read_scoped_corpus",
-                    lambda *args: time_read(original_read, *args),
+                    "_read_corpus",
+                    lambda *args, **kwargs: time_read(orig_read, *args, **kwargs),
                 ),
             ):
-                graph = orig_load(repo, max_bytes=max_bytes, **kwargs)
+                corpus = orig_load(repo, max_bytes=max_bytes, **kwargs)
         sample["snapshot"] = perf_counter() - started - sample["sql"]
-        graphs.append(graph)
-        return graph
+        graphs.append(corpus.graph)
+        return corpus
 
     def search(*args, **kwargs):
         started = perf_counter()
@@ -207,7 +210,7 @@ def measure(engine, collection_id, mode):
     if mode == "cold":
         graph_repository._SCOPED_CORPUS_CACHE = graph_repository._ScopedCorpusCache()
     with (
-        patch.object(GraphRepository, "load_corpus", load),
+        patch.object(GraphRepository, "load_corpus_with_coverage", load),
         patch.object(retrieval_module, "search_evidence", search),
     ):
         started = perf_counter()
@@ -261,10 +264,10 @@ def measure(engine, collection_id, mode):
 def summarize(samples):
     timings = {}
     for metric in samples[0]:
-        values = sorted(sample[metric] for sample in samples)
+        values = [sample[metric] for sample in samples]
         timings[metric] = {
             "median_ms": round(median(values) * 1000, 3),
-            "p95_ms": round(values[ceil(0.95 * len(values)) - 1] * 1000, 3),
+            "p95_ms": round(nearest_rank(values) * 1000, 3),
         }
     return timings
 

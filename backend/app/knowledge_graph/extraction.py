@@ -24,6 +24,12 @@ from ..models.document import DocumentChunk, DocumentPage, DocumentSourceSpan
 from ..services.document_structure import normalize_text
 from .checkpoints import GraphContinuation, check_stop
 from .domain_ontology import DomainVocabulary
+from .entity_aliases import (
+    acronym_initials,
+    is_acronym,
+    mentions_name,
+    resolve_document_aliases,
+)
 from .rdf import Entity, Evidence, Fact, Predicate, build_document_graph, normalize_name
 
 EXTRACTION_PROMPT = """Extract entities and affirmative relations from the supplied PDF excerpts.
@@ -46,10 +52,6 @@ type Quote = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
 ]
 type ChunkSource = tuple[UUID, list[DocumentSourceSpan]]
-
-_ACRONYM_CONNECTORS = frozenset(
-    {"a", "an", "and", "of", "the", "di", "del", "della", "dei", "degli", "delle", "e"}
-)
 
 
 @dataclass
@@ -123,8 +125,7 @@ def _verified_spans(
         span
         for span in chunk.source_spans
         if (page := pages.get(span.page_id)) is not None
-        and page.page_number == span.page_number
-        and page.text[span.start_offset : span.end_offset] == span.text
+        and span.matches_page(page)
         and normalize_text(span.text) in chunk_text
     ]
 
@@ -154,14 +155,6 @@ def _evidence(
     return matches
 
 
-def _mentions(quote: str, name: str) -> bool:
-    label = re.escape(normalize_name(normalize_text(name)))
-    return (
-        re.search(rf"(?<!\w){label}(?!\w)", normalize_name(normalize_text(quote)))
-        is not None
-    )
-
-
 def _resolve_acronyms(
     entities: dict[str, Entity],
     evidence: dict[str, list[Evidence]],
@@ -170,27 +163,18 @@ def _resolve_acronyms(
 ) -> dict[str, Entity]:
     resolved = entities.copy()
     for local_id, short in entities.items():
-        if not re.fullmatch(r"[A-Z][A-Z0-9]{1,9}", short.name):
+        if not is_acronym(short.name):
             continue
         candidates = {}
         for long in entities.values():
-            words = re.findall(r"\w+", long.name)
-            if long.kind != short.kind or len(words) < 2:
-                continue
-            all_initials = "".join(word[0] for word in words).upper()
-            main_initials = all_initials
-            if expand_connectors:
-                main_initials = "".join(
-                    word[0]
-                    for word in words
-                    if word.casefold() not in _ACRONYM_CONNECTORS
-                ).upper()
-            if short.name not in (all_initials, main_initials):
+            if long.kind != short.kind or short.name not in acronym_initials(
+                long.name, expand_connectors=expand_connectors
+            ):
                 continue
             declaration = f"{long.name} ({short.name})"
             if any(
                 (
-                    _mentions(source.span.text, declaration)
+                    mentions_name(source.span.text, declaration)
                     if expand_connectors
                     else normalize_name(declaration) in normalize_name(source.span.text)
                 )
@@ -219,6 +203,7 @@ class KnowledgeExtractor:
         check_current: Callable[[], None] | None = None,
         reuse_identical_inputs: bool = False,
         expand_acronym_connectors: bool = False,
+        resolve_document_acronyms: bool = False,
     ):
         self.extractor = extractor
         self.max_concurrency = max_concurrency
@@ -233,6 +218,7 @@ class KnowledgeExtractor:
         self.check_current = check_current
         self.reuse_identical_inputs = reuse_identical_inputs
         self.expand_acronym_connectors = expand_acronym_connectors
+        self.resolve_document_acronyms = resolve_document_acronyms
         self.schema = _extraction_schema(vocabulary)
         self.model: BaseChatModel | None = None
         self.token_usage: tuple[int, int] | None = None
@@ -245,6 +231,7 @@ class KnowledgeExtractor:
         *,
         max_concurrency: int = 1,
         reuse_identical_inputs: bool = False,
+        resolve_document_acronyms: bool = False,
     ) -> "KnowledgeExtractor":
         instance = cls(
             model.with_structured_output(
@@ -252,6 +239,7 @@ class KnowledgeExtractor:
             ),
             max_concurrency=max_concurrency,
             reuse_identical_inputs=reuse_identical_inputs,
+            resolve_document_acronyms=resolve_document_acronyms,
         )
         instance.model = model
         return instance
@@ -270,6 +258,7 @@ class KnowledgeExtractor:
             slice_seconds=self.slice_seconds,
             reuse_identical_inputs=self.reuse_identical_inputs,
             expand_acronym_connectors=self.expand_acronym_connectors,
+            resolve_document_acronyms=self.resolve_document_acronyms,
         )
         if self.model is not None:
             # Dynamic Pydantic classes must share identity across parsing and validation.
@@ -391,6 +380,9 @@ class KnowledgeExtractor:
         }
         mentions: list[tuple[Entity, Evidence]] = []
         statements: list[tuple[Fact, Evidence]] = []
+        witnesses: list[tuple[Entity, Evidence]] | None = (
+            [] if self.resolve_document_acronyms and self.collection_id else None
+        )
         self.token_usage = None
         self.counts = ExtractionCounts()
         for chunk_id, spans, result in self._responses(chunks, page_by_id):
@@ -400,7 +392,7 @@ class KnowledgeExtractor:
             entity_sources: dict[str, list[Evidence]] = {}
             id_counts = Counter(item.id for item in extracted.entities)
             for item in extracted.entities:
-                if id_counts[item.id] != 1 or not _mentions(item.quote, item.name):
+                if id_counts[item.id] != 1 or not mentions_name(item.quote, item.name):
                     continue
                 sources = _evidence(document_id, chunk_id, spans, item.quote)
                 if sources:
@@ -413,7 +405,7 @@ class KnowledgeExtractor:
                     # matching definition, otherwise homonyms stay document-local.
                     identifying = (
                         description is not None
-                        and _mentions(description, item.name)
+                        and mentions_name(description, item.name)
                         and len(normalize_name(description).split())
                         >= len(normalize_name(item.name).split()) + 3
                     )
@@ -443,6 +435,12 @@ class KnowledgeExtractor:
                     )
                     entities[item.id] = entity
                     entity_sources[item.id] = sources
+            if witnesses is not None:
+                witnesses.extend(
+                    (entity, source)
+                    for local_id, entity in entities.items()
+                    for source in entity_sources[local_id]
+                )
             entities = _resolve_acronyms(
                 entities,
                 entity_sources,
@@ -475,7 +473,7 @@ class KnowledgeExtractor:
                         continue
                 if not all(
                     any(
-                        _mentions(relation.quote, name)
+                        mentions_name(relation.quote, name)
                         for name in (entity.name, *entity.aliases)
                     )
                     for entity in (subject, object_)
@@ -488,6 +486,10 @@ class KnowledgeExtractor:
                     continue
                 fact = Fact(subject, relation.predicate, object_)
                 statements.extend((fact, source) for source in sources)
+        if witnesses is not None:
+            mentions, statements = resolve_document_aliases(
+                document_id, mentions, statements, witnesses
+            )
         return build_document_graph(
             document_id, statements, mentions=mentions, vocabulary=self.vocabulary
         )

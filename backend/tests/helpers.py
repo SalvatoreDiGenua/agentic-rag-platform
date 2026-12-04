@@ -11,11 +11,13 @@ from langchain_core.runnables import RunnableLambda
 from pydantic import Field
 
 from app.agents.context import KnowledgeBaseContext
+from app.knowledge_graph.repository import GraphCorpus
 from app.models.document import (
     DocumentPageDetails,
     DocumentRetrievedChunk,
     DocumentSummary,
 )
+from app.models.retrieval import RetrievalMode
 from app.models.validation import GroundingVerdict, RelevanceGrade
 from app.services.validation import ValidationService
 
@@ -178,15 +180,13 @@ class QueryAwareRetrievalService(FakeRetrievalService):
         self.seeds = seeds or {}
         self.candidates = candidates or []
 
-    def graph_candidates(self, query):
+    def graph_candidates(self, query, *, mode=RetrievalMode.GRAPH):
         return self.candidates
 
-    def graph_seed_ids(self, query, entity_ids=()):
+    def graph_seed_ids(self, query, entity_ids=(), *, mode=RetrievalMode.GRAPH):
         return tuple(self.seeds.get(query, entity_ids))
 
     def retrieve(self, query, top_k=10, score_threshold=0.5, rerank=False):
-        from app.models.retrieval import RetrievalMode
-
         self.calls.append((RetrievalMode.VECTOR, query, ()))
         return self.results.get((RetrievalMode.VECTOR, query), [])
 
@@ -196,3 +196,8 @@ class QueryAwareRetrievalService(FakeRetrievalService):
         self.calls.append((mode, query, tuple(entity_ids)))
         status = self.statuses.get((mode, query))
         return RetrievalOutcome(self.results.get((mode, query), []), mode, status)
+
+
+def graph_corpus(graph):
+    count = int(bool(graph))
+    return GraphCorpus(graph, count, count, count, "1")

@@ -67,6 +67,8 @@ def get_conversation_agent_runtime(
         retrieval_rerank_after_fusion=settings.retrieval_rerank_after_fusion,
         planner=planner,
         agent_type=agent_type.value,
+        turn_metrics_enabled=settings.agent_turn_metrics,
+        tool_reuse_enabled=settings.agent_tool_reuse in ("both", agent_type.value),
     )
     return AgentRuntime(agent=agent, context=context, agent_type=agent_type)
 

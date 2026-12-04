@@ -32,6 +32,31 @@ def _parse_uuid(raw: object) -> UUID | None:
         return None
 
 
+@dataclass(frozen=True)
+class GradeInputs:
+    question: str
+    chunk_ids: tuple[UUID, ...]
+    graph_passages: tuple[tuple[int, ...], ...]
+    search_count: int
+    max_searches: int
+    policy_stop_reason: str | None
+
+
+@dataclass(frozen=True)
+class GradeState:
+    covers_question: bool | None
+    missing_aspects: tuple[str, ...]
+    rejected_ids: frozenset[UUID]
+    graph_paths: tuple[GraphPath, ...]
+
+
+@dataclass(frozen=True)
+class GradeCacheEntry:
+    inputs: GradeInputs
+    state_after: GradeState
+    message: str
+
+
 @dataclass
 class KnowledgeBaseContext:
     """Contesto di UNA richiesta, passato ai tool dal runtime dell'agent.
@@ -102,6 +127,26 @@ class KnowledgeBaseContext:
     conversation_id: UUID | None = None
     agent_type: str = "unknown"
     policy_stop_reason: str | None = None
+    turn_metrics_enabled: bool = False
+    tool_reuse_enabled: bool = False
+    read_page_outputs: dict[UUID, str] = field(default_factory=dict)
+    last_grade: GradeCacheEntry | None = None
+    page_reads: int = 0
+    page_read_ms: float = 0.0
+    grounding_ms: float = 0.0
+    langgraph_model_calls: int = 0
+    page_reuse_hits: int = 0
+    grade_reuse_hits: int = 0
+    page_reuse_eligible: int = 0
+    grade_reuse_eligible: int = 0
+
+    def grade_state(self) -> GradeState:
+        return GradeState(
+            self.covers_question,
+            tuple(self.missing_aspects),
+            frozenset(self.rejected_chunk_ids),
+            tuple(self.graph_paths),
+        )
 
     # Il giudice riceve anche la domanda originale per preservare i vincoli del turno.
     def evidence_question(self, supplied_question: str = "") -> str:

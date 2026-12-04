@@ -27,6 +27,7 @@ from app.services.retrieval import RetrievalOutcome, RetrievalService
 from app.services.validation import ValidationService
 from tests.helpers import (
     FakeRetrievalService,
+    graph_corpus,
     make_chunk,
     make_context,
     make_validation_service,
@@ -98,7 +99,11 @@ def test_search_reuses_resolved_graph_seeds(
         entity = URIRef("urn:bicycle")
         rdf_graph.add((entity, RDFS.label, Literal("Bicycle")))
         rdf_graph.add((URIRef("urn:fact"), RDF.subject, entity))
-    monkeypatch.setattr(GraphRepository, "load_corpus", lambda _, **kwargs: rdf_graph)
+    monkeypatch.setattr(
+        GraphRepository,
+        "load_corpus_with_coverage",
+        lambda _, **kwargs: graph_corpus(rdf_graph),
+    )
     graph = GraphRetrieval(create_engine("sqlite://"), max_bytes=1000, hops=1)
     resolve = Mock(wraps=graph.resolve_seed_ids)
     monkeypatch.setattr(graph, "resolve_seed_ids", resolve)
@@ -142,6 +147,54 @@ def test_search_resolves_graph_seeds_when_adapter_omits_them(detailed):
     )
 
     assert context.search_attempts[0].entity_ids == ("urn:resolved",)
+
+
+def test_hybrid_tool_plans_and_resolves_against_partial_graph():
+    from types import SimpleNamespace
+
+    from app.models.query_understanding import EntityCandidate
+
+    candidate = EntityCandidate(uri="urn:bicycle", labels=["Bicycle"])
+    chunk = make_chunk("Bicycle graph evidence")
+
+    class PartialGraph:
+        def candidate_entities(self, query):
+            return [candidate]
+
+        def resolve_seed_ids(self, query, entity_ids):
+            return tuple(value for value in entity_ids if value == candidate.uri)
+
+        def retrieve_detailed(self, query, top_k, *, entity_ids, intent):
+            assert entity_ids == [candidate.uri]
+            return GraphRetrievalResult([chunk], "partial_coverage")
+
+    repository = Mock()
+    repository.search.return_value = []
+    service = RetrievalService(
+        SimpleNamespace(embed=lambda _: [1.0]),
+        repository,
+        partial_graph_retrieval=PartialGraph(),
+    )
+    context = make_context(service)
+    context.query_understanding_enabled = True
+    context.retrieval_mode = RetrievalMode.HYBRID
+
+    def interpret(question, history, query, candidates, *, config):
+        assert candidates == [candidate]
+        return QueryInterpretation(
+            standalone_question=question,
+            primary=QueryVariant(query=query, entity_ids=[candidates[0].uri]),
+        )
+
+    context.planner = SimpleNamespace(interpret=interpret)
+    content, _ = search_knowledge_base.func(
+        query="Bicycle", depth_search="normal", runtime=runtime_for(context)
+    )
+
+    assert "partial_coverage" in content
+    assert "Entità: Bicycle" in content
+    assert context.search_attempts[0].entity_ids == (candidate.uri,)
+    assert context.search_attempts[0].chunk_ids == (chunk.chunk_id,)
 
 
 def test_search_config_rejects_unknown_mode():
@@ -814,3 +867,151 @@ def test_grounding_resolves_page_id_from_search_results_without_read_page():
     assert "VERIFICATA" in result
     assert "ignorati" not in result
     assert "root directory" in seen[0]
+
+
+@pytest.mark.parametrize("reuse", [True, False])
+def test_repeat_page_uses_one_read_and_preserves_exact_evidence(reuse):
+    page_id = uuid4()
+    text = "A" * (MAX_PAGE_CHARS + 5)
+    retrieval = FakeRetrievalService(pages={page_id: page_details(page_id, text)})
+    context = make_context(retrieval)
+    context.tool_reuse_enabled = reuse
+    context.turn_metrics_enabled = True
+
+    first = read_page.func(page_id=str(page_id), runtime=runtime_for(context))
+    second = read_page.func(
+        page_id=f" {{{str(page_id).upper()}}} ", runtime=runtime_for(context)
+    )
+    assert first == second
+    assert context.pages_read[page_id].text == text[:MAX_PAGE_CHARS]
+    assert context.page_reads == (1 if reuse else 2)
+    assert context.page_reuse_eligible == 1
+    assert context.page_reuse_hits == int(reuse)
+
+    context.grounding_checks = 1
+    assert "già iniziata" in read_page.func(
+        page_id=str(page_id), runtime=runtime_for(context)
+    )
+    assert context.page_reads == (1 if reuse else 2)
+
+    next_turn = make_context(retrieval)
+    next_turn.tool_reuse_enabled = reuse
+    assert read_page.func(page_id=str(page_id), runtime=runtime_for(next_turn)) == first
+    assert next_turn.page_reads == 1
+    assert next_turn.page_reuse_hits == 0
+
+
+@pytest.mark.parametrize("reuse", [True, False])
+def test_grade_reuses_only_identical_successful_full_evidence(reuse):
+    results = [
+        RelevanceGrade(relevant_chunk_numbers=[1], covers_question=True),
+        RelevanceGrade(relevant_chunk_numbers=[1, 2], covers_question=True),
+    ]
+
+    def judge(messages):
+        if "Fail here" in messages[-1][1]:
+            raise RuntimeError("unavailable")
+        return results[1] if "nuovo" in messages[-1][1] else results[0]
+
+    context = make_context(
+        validation=ValidationService(
+            RunnableLambda(judge), RunnableLambda(lambda _: None)
+        )
+    )
+    context.tool_reuse_enabled = reuse
+    context.turn_metrics_enabled = True
+    first = make_chunk("utile", 0.9)
+    context.register([first])
+    context.require_grading([first])
+    runtime = runtime_for(context)
+
+    def evaluate(question="Domanda", chunk_ids=None):
+        return grade_retrieved_chunks.func(
+            question=question, chunk_ids=chunk_ids, runtime=runtime
+        )
+
+    first_message = evaluate()
+    assert first_message == evaluate()
+    assert context.grading_calls == (1 if reuse else 2)
+    assert context.grade_reuse_hits == int(reuse)
+    assert context.grade_reuse_eligible == 1
+
+    calls = context.grading_calls
+    evaluate("Domanda diversa")
+    evaluate("Domanda diversa", [str(first.chunk_id)])
+    evaluate("Fail here")
+    evaluate("Fail here")
+    new = make_chunk("nuovo", 0.8)
+    context.register([new])
+    context.require_grading([new])
+    evaluate()
+    assert context.grading_calls == calls + 5
+    assert not context.has_pending_grading
+    assert [chunk.chunk_id for chunk in context.resolve_evidence(None)[0]] == [
+        first.chunk_id,
+        new.chunk_id,
+    ]
+
+
+def test_grade_cache_observes_changed_paths_even_with_same_passage_numbers():
+    from app.knowledge_graph.graph_retrieval import (
+        GraphEvidence,
+        GraphPath,
+        GraphPremise,
+    )
+    from app.models.document import DocumentSourceSpan
+
+    chunk = make_chunk("La regola si applica.")
+    context = _context_with_chunks(make_validation_service(), chunk)
+    context.tool_reuse_enabled = True
+    support = GraphEvidence(
+        chunk.document_id,
+        chunk.chunk_id,
+        DocumentSourceSpan(
+            page_id=chunk.page_id,
+            page_number=1,
+            start_offset=0,
+            end_offset=len(chunk.text),
+            text=chunk.text,
+        ),
+    )
+    runtime = runtime_for(context)
+    context.graph_paths = [GraphPath((GraphPremise("original", (support,)),))]
+    grade_retrieved_chunks.func(question="Domanda", runtime=runtime)
+    context.graph_paths = [GraphPath((GraphPremise("new", (support,)),))]
+    grade_retrieved_chunks.func(question="Domanda", runtime=runtime)
+    assert context.grading_calls == 2
+    assert context.grade_reuse_hits == 0
+
+
+def test_page_reuse_does_not_cross_collection_scope():
+    from unittest.mock import MagicMock
+
+    from app.repositories.document.postgres import PostgresDocumentRepository
+
+    page_id = uuid4()
+    page = page_details(page_id, "Pagina riservata")
+    owner_session = MagicMock()
+    owner_session.execute.return_value.mappings.return_value.one_or_none.return_value = page.model_dump()
+    owner_repository = PostgresDocumentRepository(
+        owner_session, collection_id=uuid4(), scoped=True
+    )
+    owner = make_context(RetrievalService(None, owner_repository))
+    owner.tool_reuse_enabled = True
+    assert "Pagina riservata" in read_page.func(
+        page_id=str(page_id), runtime=runtime_for(owner)
+    )
+
+    other_session = MagicMock()
+    other_session.execute.return_value.mappings.return_value.one_or_none.return_value = None
+    other_repository = PostgresDocumentRepository(
+        other_session, collection_id=uuid4(), scoped=True
+    )
+    outsider = make_context(RetrievalService(None, other_repository))
+    outsider.tool_reuse_enabled = True
+    assert "Nessuna pagina" in read_page.func(
+        page_id=str(page_id), runtime=runtime_for(outsider)
+    )
+    assert outsider.read_page_outputs == outsider.pages_read == {}
+    assert outsider.page_reads == 1
+    assert "documents.collection_id" in str(other_session.execute.call_args.args[0])

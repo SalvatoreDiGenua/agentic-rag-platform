@@ -4,7 +4,7 @@
 """Persist asserted RDF by document using the application's SQLAlchemy session."""
 
 from collections import OrderedDict
-from collections.abc import Iterable
+from dataclasses import dataclass
 from threading import Lock
 from uuid import UUID
 
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..database.collection import CollectionModel, CollectionOntologyModel
 from ..database.document import DocumentModel
 from ..database.knowledge_graph import DocumentKnowledgeGraphModel
-from .rdf import ONTOLOGY_VERSION
+from .rdf import KG, ONTOLOGY_VERSION
 
 
 class GraphCorpusTooLarge(ValueError):
@@ -26,6 +26,15 @@ class GraphCorpusTooLarge(ValueError):
 
 class GraphScopeUnavailable(ValueError):
     pass
+
+
+@dataclass(frozen=True, slots=True)
+class GraphCorpus:
+    graph: Graph
+    indexed_documents: int
+    evidence_documents: int
+    total_documents: int
+    ontology_version: str
 
 
 def select_approved_ontology(
@@ -43,23 +52,26 @@ _SnapshotKey = tuple[str, str | None, _SnapshotSources]
 _MAX_CACHED_SOURCE_BYTES = 4 * 1024 * 1024
 
 
-def _build_graph(sources: Iterable[str | None], ontology: str | None) -> Graph:
+def _build_graph(sources: _SnapshotSources, ontology: str | None) -> tuple[Graph, int]:
     graph = Graph(store="Oxigraph")
-    for turtle in sources:
-        if turtle is None:
-            raise GraphCorpusTooLarge
+    for _, turtle in sources:
         graph.parse(data=turtle, format="turtle")
+    evidence_documents = len(
+        {KG[f"document/{document_id}"] for document_id, _ in sources}.intersection(
+            graph.objects(None, KG.sourceDocument)
+        )
+    )
     if graph and ontology:
         graph.parse(data=ontology, format="turtle")
-    return graph
+    return graph, evidence_documents
 
 
 class _ScopedCorpusCache:
     def __init__(self) -> None:
         self._lock = Lock()
-        self._entries: OrderedDict[tuple[Engine, UUID], tuple[_SnapshotKey, Graph]] = (
-            OrderedDict()
-        )
+        self._entries: OrderedDict[
+            tuple[Engine, UUID], tuple[_SnapshotKey, tuple[Graph, int]]
+        ] = OrderedDict()
 
     def load(
         self,
@@ -68,11 +80,11 @@ class _ScopedCorpusCache:
         version: str,
         ontology: str | None,
         sources: _SnapshotSources,
-    ) -> Graph:
+    ) -> tuple[Graph, int]:
         byte_count = len(ontology.encode("utf-8")) if ontology else 0
         byte_count += sum(len(turtle.encode("utf-8")) for _, turtle in sources)
         if not sources or byte_count > _MAX_CACHED_SOURCE_BYTES:
-            return _build_graph((turtle for _, turtle in sources), ontology)
+            return _build_graph(sources, ontology)
         scope = (engine, collection_id)
         key = (version, ontology, sources)
         with self._lock:
@@ -82,15 +94,15 @@ class _ScopedCorpusCache:
                 return entry[1]
             # Publish only a fully parsed graph. Readers keep their references
             # when a later load replaces or evicts the entry.
-            graph = _build_graph((turtle for _, turtle in sources), ontology)
+            graph, evidence_documents = _build_graph(sources, ontology)
             # RDFLib initializes namespace bindings lazily. Do this before
             # concurrent queries can read them.
             _ = graph.namespace_manager
-            self._entries[scope] = (key, graph)
+            self._entries[scope] = (key, (graph, evidence_documents))
             self._entries.move_to_end(scope)
             if len(self._entries) > 2:
                 self._entries.popitem(last=False)
-            return graph
+            return graph, evidence_documents
 
 
 _SCOPED_CORPUS_CACHE = _ScopedCorpusCache()
@@ -150,40 +162,60 @@ class GraphRepository:
         self, *, max_bytes: int, reuse_read_only_snapshot: bool = False
     ) -> Graph:
         """Load a fresh graph unless the read-only retrieval path opts into reuse."""
+        return self.load_corpus_with_coverage(
+            max_bytes=max_bytes, reuse_read_only_snapshot=reuse_read_only_snapshot
+        ).graph
+
+    def load_corpus_with_coverage(
+        self,
+        *,
+        max_bytes: int,
+        allow_partial: bool = False,
+        reuse_read_only_snapshot: bool = False,
+    ) -> GraphCorpus:
         if self.scoped and self.collection_id is None:
-            return Graph()
+            return GraphCorpus(Graph(), 0, 0, 0, ONTOLOGY_VERSION)
         version, ontology = self.active_ontology()
         ontology_bytes = len(ontology.encode("utf-8")) if ontology else 0
         if ontology_bytes > max_bytes:
             raise GraphCorpusTooLarge
-        if self.scoped and self.collection_id is not None:
-            sources = self._read_scoped_corpus(version, max_bytes - ontology_bytes)
-            if reuse_read_only_snapshot and isinstance(
-                bind := self.session.get_bind(), Engine
-            ):
-                return _SCOPED_CORPUS_CACHE.load(
-                    bind, self.collection_id, version, ontology, sources
-                )
-            return _build_graph((turtle for _, turtle in sources), ontology)
+        sources, total = self._read_corpus(
+            version, max_bytes - ontology_bytes, allow_partial=allow_partial
+        )
+        if (
+            self.scoped
+            and self.collection_id is not None
+            and reuse_read_only_snapshot
+            and isinstance(bind := self.session.get_bind(), Engine)
+        ):
+            graph, evidence = _SCOPED_CORPUS_CACHE.load(
+                bind, self.collection_id, version, ontology, sources
+            )
+        else:
+            graph, evidence = _build_graph(sources, ontology)
+        return GraphCorpus(graph, len(sources), evidence, total, version)
 
+    def _read_corpus(
+        self, version: str, max_bytes: int, *, allow_partial: bool
+    ) -> tuple[_SnapshotSources, int]:
         model = DocumentKnowledgeGraphModel
-        corpus_size = func.sum(func.octet_length(model.asserted_turtle)).over()
-        snapshots = select(
-            case((corpus_size <= max_bytes - ontology_bytes, model.asserted_turtle))
-        ).where(model.ontology_version == version)
-        return _build_graph(self.session.scalars(snapshots), ontology)
-
-    def _read_scoped_corpus(self, version: str, max_bytes: int) -> _SnapshotSources:
-        model = DocumentKnowledgeGraphModel
-        complete = func.count(model.document_id).over() == func.count().over()
+        indexed = func.count(model.document_id).over()
+        total = func.count().over()
         size = func.sum(func.octet_length(model.asserted_turtle)).over()
+        strict = self.scoped and not allow_partial
+        within_budget = size <= max_bytes
+        load_payload = (
+            and_(indexed == total, within_budget) if strict else within_budget
+        )
         # A single statement gives these window checks and the Turtle payload
         # the same PostgreSQL snapshot, even during concurrent writes.
         statement = (
             select(
                 DocumentModel.id,
-                complete,
-                case((and_(complete, size <= max_bytes), model.asserted_turtle)),
+                model.document_id.is_not(None),
+                indexed,
+                total,
+                case((load_payload, model.asserted_turtle)),
             )
             .outerjoin(
                 model,
@@ -192,17 +224,29 @@ class GraphRepository:
                     model.ontology_version == version,
                 ),
             )
-            .where(DocumentModel.collection_id == self.collection_id)
             .order_by(DocumentModel.id)
         )
+        if self.scoped:
+            statement = statement.where(
+                DocumentModel.collection_id == self.collection_id
+            )
         sources = []
-        for document_id, is_complete, turtle in self.session.execute(statement):
-            if not is_complete:
+        total_documents = 0
+        for (
+            document_id,
+            is_indexed,
+            count,
+            total_documents,
+            turtle,
+        ) in self.session.execute(statement):
+            if strict and count != total_documents:
                 raise GraphScopeUnavailable("graph_incompatible")
+            if not is_indexed:
+                continue
             if turtle is None:
                 raise GraphCorpusTooLarge
             sources.append((document_id, turtle))
-        return tuple(sources)
+        return tuple(sources), total_documents
 
     def active_ontology(self) -> tuple[str, str | None]:
         """Return the snapshot version and Turtle for this repository's scope."""

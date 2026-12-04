@@ -65,3 +65,42 @@ def test_same_questions_and_candidate_depth_in_controlled_ablation():
         if row["regime"].endswith(("/B", "/C")):
             assert row["evidence_mode"] == "lexical"
             assert row["experimental_channels"] == {str(leaf.chunk_id): ["lexical"]}
+
+
+def test_ann_report_uses_same_scope_and_threshold():
+    from benchmarks.retrieval_variants import summarize_ann
+
+    exact = [str(index) for index in range(10)]
+    rows = [
+        {
+            "ann_ids": exact[:-1] if index < 2 else exact,
+            "exact_ids": exact,
+            "comparison": "ann/exact",
+            "selectivity_band": "1%-10%",
+            "ann_latency_ms": index,
+            "exact_latency_ms": 10 + index,
+            "exact_boundary_tie": False,
+        }
+        for index in range(8)
+    ]
+    rows.append(
+        {
+            "ann_ids": [],
+            "exact_ids": [],
+            "comparison": "exact/exact",
+            "selectivity_band": "<1%",
+            "ann_latency_ms": 100,
+            "exact_latency_ms": 200,
+            "exact_boundary_tie": True,
+        }
+    )
+
+    report = summarize_ann(rows, top_k=10)
+
+    assert report["overall"]["underfill_rate"] == 2 / 8
+    assert report["overall"]["underfill_eligible_queries"] == 8
+    assert report["overall"]["ann_recall"] == 0.975
+    assert report["overall"]["ann_p95_ms"] == 100
+    assert report["overall"]["exact_p95_ms"] == 200
+    assert report["overall"]["exact_boundary_ties"] == 1
+    assert report["by_selectivity"]["<1%"]["underfill_rate"] is None
