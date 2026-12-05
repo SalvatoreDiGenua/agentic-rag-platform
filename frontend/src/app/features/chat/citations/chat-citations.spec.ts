@@ -4,6 +4,8 @@ import { vi } from 'vitest';
 import { ChatCitations } from './chat-citations';
 import { ChatCitationsDetail } from './chat-citations-detail';
 import { ChatMessage } from '../messages/chat-message';
+import { TranslocoTestingModule } from '@jsverse/transloco';
+import { italianTestTranslations } from '../../../testing/transloco-test';
 
 describe('ChatCitations context entry', () => {
   const open = vi.fn();
@@ -11,6 +13,13 @@ describe('ChatCitations context entry', () => {
   beforeEach(() => {
     open.mockReset();
     TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { it: italianTestTranslations },
+          translocoConfig: { defaultLang: 'it', availableLangs: ['it'] },
+          preloadLangs: true,
+        }),
+      ],
       providers: [{ provide: MatDialog, useValue: { open } }],
     });
     TestBed.overrideComponent(ChatCitations, {

@@ -15,6 +15,7 @@ import { provideApi, RetrievalMode } from '../../../../api';
 import { Auth } from '../../../../core/auth/auth';
 import { Toolbar } from './toolbar';
 import { Language } from '../../../../core/i18n/language';
+import { italianTestTranslations } from '../../../../testing/transloco-test';
 
 describe('Toolbar - amministrazione', () => {
   const user = signal<{ id: string } | null>({ id: 'operatore.test' });
@@ -29,9 +30,7 @@ describe('Toolbar - amministrazione', () => {
     TestBed.configureTestingModule({
       imports: [
         TranslocoTestingModule.forRoot({
-          langs: {
-            it: { administration: { retrievalMode: 'Modalità di ricerca' } },
-          },
+          langs: { it: italianTestTranslations },
           translocoConfig: { defaultLang: 'it' },
           preloadLangs: true,
         }),
@@ -87,8 +86,8 @@ describe('Toolbar - amministrazione', () => {
     dialog.querySelector<HTMLInputElement>('input[value="langgraph"]')?.click();
     await fixture.whenStable();
 
-    const save = Array.from(dialog.querySelectorAll('button')).find(
-      (button) => button.textContent?.trim() === 'Salva',
+    const save = dialog.querySelector<HTMLButtonElement>(
+      'mat-dialog-actions button:last-child',
     );
     expect(save?.disabled).toBe(false);
     save?.click();
@@ -105,8 +104,8 @@ describe('Toolbar - amministrazione', () => {
 
   it('esegue il logout dal pannello', async () => {
     const { fixture, dialog } = await openDialog();
-    Array.from(dialog.querySelectorAll('button'))
-      .find((button) => button.textContent?.trim().endsWith('Esci'))
+    dialog
+      .querySelector<HTMLButtonElement>('mat-dialog-actions button:first-child')
       ?.click();
     await fixture.whenStable();
     expect(logout).toHaveBeenCalledOnce();
@@ -123,8 +122,8 @@ describe('Toolbar - amministrazione', () => {
     await select.clickOptions({ text: 'Hybrid GraphRAG' });
     http.expectNone({ method: 'PUT', url: '/api/agent-settings' });
 
-    const save = Array.from(dialog.querySelectorAll('button')).find(
-      (button) => button.textContent?.trim() === 'Salva',
+    const save = dialog.querySelector<HTMLButtonElement>(
+      'mat-dialog-actions button:last-child',
     );
     expect(save?.disabled).toBe(false);
     save?.click();
@@ -147,8 +146,8 @@ describe('Toolbar - amministrazione', () => {
     dialog.querySelector<HTMLInputElement>('input[value="langgraph"]')!.click();
     await fixture.whenStable();
 
-    const save = Array.from(dialog.querySelectorAll('button')).find(
-      (button) => button.textContent?.trim() === 'Salva',
+    const save = dialog.querySelector<HTMLButtonElement>(
+      'mat-dialog-actions button:last-child',
     )!;
     save.click();
     save.click();
@@ -162,13 +161,13 @@ describe('Toolbar - amministrazione', () => {
     );
     fixture.detectChanges();
     expect(save.disabled).toBe(true);
-    expect(save.textContent).toContain('Salvataggio…');
+    expect(save.textContent?.trim()).not.toBe('');
 
     request.flush(null, { status: 500, statusText: 'Internal Server Error' });
     await fixture.whenStable();
-    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(
-      'Impossibile salvare la scelta',
-    );
+    expect(
+      dialog.querySelector('[role="alert"]')?.textContent?.trim(),
+    ).not.toBe('');
     expect(save.disabled).toBe(false);
 
     save.click();

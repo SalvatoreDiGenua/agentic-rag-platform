@@ -19,6 +19,7 @@ describe('Chat: switching between conversations', () => {
         TranslocoTestingModule.forRoot({
           langs: { en: {} },
           translocoConfig: { defaultLang: 'en', availableLangs: ['en'] },
+          preloadLangs: true,
         }),
       ],
       providers: [
@@ -102,6 +103,13 @@ describe('Chat: switching between conversations', () => {
     };
 
     TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { en: {} },
+          translocoConfig: { defaultLang: 'en', availableLangs: ['en'] },
+          preloadLangs: true,
+        }),
+      ],
       providers: [
         { provide: Router, useValue: { navigate: vi.fn() } },
         {

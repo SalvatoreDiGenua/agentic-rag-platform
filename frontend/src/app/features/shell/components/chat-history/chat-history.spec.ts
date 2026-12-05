@@ -12,6 +12,8 @@ import { provideApi } from '../../../../api';
 import { ChatHistoryStore } from '../../../../shared/services/chat-history-store';
 import { SnackbarService } from '../../../../shared/services/snackbar';
 import { ChatHistory } from './chat-history';
+import { TranslocoTestingModule } from '@jsverse/transloco';
+import { italianTestTranslations } from '../../../../testing/transloco-test';
 
 describe('ChatHistory: eliminazione delle conversazioni', () => {
   const refresh = vi.fn();
@@ -39,6 +41,13 @@ describe('ChatHistory: eliminazione delle conversazioni', () => {
     navigate.mockResolvedValue(true);
 
     TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { it: italianTestTranslations },
+          translocoConfig: { defaultLang: 'it', availableLangs: ['it'] },
+          preloadLangs: true,
+        }),
+      ],
       providers: [
         { provide: ActivatedRoute, useValue: {} },
         { provide: Router, useValue: router },

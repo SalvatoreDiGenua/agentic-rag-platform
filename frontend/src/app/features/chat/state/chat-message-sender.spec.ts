@@ -13,6 +13,8 @@ import { ChatMessageSender } from './chat-message-sender';
 import { ChatHistoryStore } from '../../../shared/services/chat-history-store';
 import { SnackbarService } from '../../../shared/services/snackbar';
 import { ChatStreamEvent } from '../../../core/models/chat';
+import { TranslocoTestingModule } from '@jsverse/transloco';
+import { italianTestTranslations } from '../../../testing/transloco-test';
 
 describe('ChatMessageSender: independent conversations', () => {
   const history = { refresh: vi.fn() };
@@ -65,6 +67,13 @@ describe('ChatMessageSender: independent conversations', () => {
     });
 
     TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { it: italianTestTranslations },
+          translocoConfig: { defaultLang: 'it', availableLangs: ['it'] },
+          preloadLangs: true,
+        }),
+      ],
       providers: [
         ChatMessageSender,
         { provide: ChatStreamService, useValue: { streamChat } },

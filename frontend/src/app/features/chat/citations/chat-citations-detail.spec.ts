@@ -9,6 +9,7 @@ import { By } from '@angular/platform-browser';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { requestLockInterceptor } from 'ngx-request-lock';
 import { vi } from 'vitest';
+import { TranslocoTestingModule } from '@jsverse/transloco';
 
 import { provideApi } from '../../../api';
 import { ChatCitation } from '../../../core/models/chat';
@@ -21,6 +22,7 @@ import {
   PdfViewerHighlight,
 } from '../../../shared/components/pdf-viewer/pdf-viewer';
 import { CitationSearchResult } from '../../../shared/components/pdf-viewer/citation-search';
+import { italianTestTranslations } from '../../../testing/transloco-test';
 
 @Component({ selector: 'app-pdf-viewer', template: '' })
 class PdfViewerStub {
@@ -73,6 +75,13 @@ describe('ChatCitationsDetail', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { it: italianTestTranslations },
+          translocoConfig: { defaultLang: 'it', availableLangs: ['it'] },
+          preloadLangs: true,
+        }),
+      ],
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: { citations: sources } },
         { provide: MatDialogRef, useValue: { id: 'citation-dialog', close } },
@@ -157,6 +166,13 @@ describe('ChatCitationsDetail', () => {
 describe('ChatCitationsDetail: collection context', () => {
   function render(data: ChatCitationsDetailData) {
     TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { it: italianTestTranslations },
+          translocoConfig: { defaultLang: 'it', availableLangs: ['it'] },
+          preloadLangs: true,
+        }),
+      ],
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: data },
         {

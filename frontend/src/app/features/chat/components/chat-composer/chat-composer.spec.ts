@@ -1,8 +1,22 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { ChatComposer } from './chat-composer';
+import { TranslocoTestingModule } from '@jsverse/transloco';
+import { italianTestTranslations } from '../../../../testing/transloco-test';
 
 describe('ChatComposer', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [
+        TranslocoTestingModule.forRoot({
+          langs: { it: italianTestTranslations },
+          translocoConfig: { defaultLang: 'it', availableLangs: ['it'] },
+          preloadLangs: true,
+        }),
+      ],
+    });
+  });
+
   it('keeps the textarea and send button available while processing a response', async () => {
     const fixture = TestBed.createComponent(ChatComposer);
     fixture.componentRef.setInput('processing', true);
