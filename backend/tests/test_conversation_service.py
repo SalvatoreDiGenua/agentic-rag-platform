@@ -286,7 +286,20 @@ def test_tool_activity_is_yielded_before_completion_and_saved_with_the_answer():
     assert repository.messages[-1].tool_activity == [finished]
 
 
-def test_grounding_activity_keeps_the_verdict_and_excludes_the_draft():
+@pytest.mark.parametrize(
+    ("report", "public_result"),
+    [
+        ("", "Bozza non verificata."),
+        (
+            "Affermazioni non supportate dai chunk:\n- La penale è del 10%.\n",
+            "Bozza non verificata.\n\n"
+            "Affermazioni non supportate dalle fonti:\n- La penale è del 10%.",
+        ),
+    ],
+)
+def test_grounding_activity_keeps_the_verdict_and_excludes_the_draft(
+    report, public_result
+):
     conversation_id = uuid4()
     draft = "Bozza privata con affermazioni non verificate"
     agent = FakeAgent(
@@ -295,7 +308,8 @@ def test_grounding_activity_keeps_the_verdict_and_excludes_the_draft():
                 "check_answer_grounding", {"draft_answer": draft}, "grounding"
             ),
             ToolMessage(
-                content=f"Bozza NON verificata.\n{draft}", tool_call_id="grounding"
+                content=f"Bozza NON verificata.\n{report}{draft}",
+                tool_call_id="grounding",
             ),
             AIMessage(content="Risposta finale"),
         ]
@@ -306,7 +320,7 @@ def test_grounding_activity_keeps_the_verdict_and_excludes_the_draft():
     )
 
     _, assistant = service.add_message_with_agent(conversation_id, "domanda")
-    assert assistant.tool_activity[0].result == "Bozza non verificata."
+    assert assistant.tool_activity[0].result == public_result
     assert draft not in assistant.model_dump_json()
 
 

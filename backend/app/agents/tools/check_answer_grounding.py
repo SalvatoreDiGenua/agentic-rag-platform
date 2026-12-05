@@ -11,6 +11,14 @@ from ...models.document import DocumentRetrievedChunks
 from ...models.types import NonEmptyString
 from ...models.validation import GroundingVerdict
 from ..context import KnowledgeBaseContext, ignored_ids_note
+from ..tool_activity import GROUNDING_UNSUPPORTED_HEADER
+
+
+def _unsupported_claims_report(claims: list[str]) -> str:
+    # Keep one entry per line so the public tool activity can extract just the list.
+    normalized = dict.fromkeys(" ".join(claim.split()) for claim in claims)
+    items = "\n".join(f"- {claim}" for claim in normalized if claim)
+    return f"\n{GROUNDING_UNSUPPORTED_HEADER}\n{items or '- (non specificate)'}\n"
 
 
 def _check_grounding(
@@ -152,7 +160,8 @@ def _verify_draft(
             "Rispondi con questa versione, senza aggiungere affermazioni nuove."
         )
     else:
-        context.last_unsupported_claims = list(verdict.unsupported_claims)
+        reported_claims = list(verdict.unsupported_claims)
+        context.last_unsupported_claims = reported_claims.copy()
         context.mark_verification_failed("grounding_failed")
 
         # Reserve at most one judge-only recovery call, including after the
@@ -179,23 +188,22 @@ def _verify_draft(
                         "sono state eliminate. Rispondi ESATTAMENTE con la bozza "
                         "verificata; non aggiungere dettagli."
                     )
+                    if reported_claims:
+                        message += _unsupported_claims_report(reported_claims)
                     if invalid_ids:
                         message += "\n" + ignored_ids_note(invalid_ids)
                     return message
                 context.last_unsupported_claims = list(second.unsupported_claims)
+                reported_claims.extend(second.unsupported_claims)
                 context.mark_verification_failed("grounding_failed")
 
-        claims = (
-            "\n".join(f"- {claim}" for claim in context.last_unsupported_claims)
-            or "- (non specificate)"
-        )
         remaining = min(
             context.max_grounding_submissions - context.grounding_submissions,
             context.max_grounding_checks - context.grounding_checks,
         )
         message = (
-            "Bozza NON verificata. Affermazioni non supportate dai chunk:\n"
-            f"{claims}\n"
+            "Bozza NON verificata."
+            f"{_unsupported_claims_report(reported_claims)}"
             "Non ricercare nuovi documenti. Elimina le affermazioni contestate "
             "e mantieni SOLO quelle esplicitamente supportate."
         )

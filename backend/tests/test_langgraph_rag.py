@@ -929,3 +929,14 @@ def test_rejected_draft_is_revised_within_the_grounding_budget():
     assert context.verification_status == "grounding_failed"
     assert context.verified_draft is None
     assert result["messages"][-1].text != "Bozza proposta dal giudice."
+    grounding = [
+        step
+        for step in result["tool_activity"]
+        if step.name == "check_answer_grounding"
+    ]
+    assert len(grounding) == 2
+    for step in grounding:
+        assert step.result == (
+            "Bozza non verificata.\n\n"
+            "Affermazioni non supportate dalle fonti:\n- La penale si applica sempre."
+        )

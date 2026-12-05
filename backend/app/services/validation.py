@@ -31,6 +31,8 @@ Fai particolare attenzione a:
 Se la bozza contiene sia fatti supportati sia affermazioni non supportate,
 restituisci grounded=false e indica SOLO le affermazioni non supportate;
 non rigettare indiscriminatamente tutta la risposta.
+In unsupported_claims cita le frasi o le porzioni minime della bozza che
+contengono le affermazioni non supportate, mantenendo le parole originali.
 Quando grounded=false e rimangono almeno alcune informazioni attendibili,
 DEVI proporre supported_answer: una versione ridotta, autonoma e fedele alla richiesta,
 senza le affermazioni non supportate, basata ESCLUSIVAMENTE sui passaggi.

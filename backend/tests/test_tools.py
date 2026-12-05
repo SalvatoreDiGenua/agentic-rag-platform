@@ -10,6 +10,7 @@ from langchain_core.runnables import RunnableLambda
 from rdflib import RDF, RDFS, Graph, Literal, URIRef
 from sqlalchemy import create_engine
 
+from app.agents.tool_activity import finish_tool_step, start_tool_step
 from app.agents.tools.check_answer_grounding import check_answer_grounding
 from app.agents.tools.grade_retrieved_chunks import grade_retrieved_chunks
 from app.agents.tools.list_documents import list_documents
@@ -448,6 +449,11 @@ def test_grounding_not_verified_lists_claims():
 
     assert "NON verificata" in message
     assert "Penale del 10%" in message
+    step = start_tool_step("check_answer_grounding", "check-1", {})
+    assert finish_tool_step(step, message).result == (
+        "Bozza non verificata.\n\n"
+        "Affermazioni non supportate dalle fonti:\n- Penale del 10%"
+    )
 
 
 def test_grounding_ignores_rejected_chunks_by_default():
@@ -747,6 +753,11 @@ def test_rejected_draft_may_be_salvaged_only_after_second_positive_check():
     assert context.verification_status == "partial_verified"
     assert context.verified_draft == reduced
     assert context.grounding_checks == 2
+    step = start_tool_step("check_answer_grounding", "check-2", {})
+    assert finish_tool_step(step, message).result == (
+        "Bozza ridotta verificata.\n\n"
+        "Affermazioni non supportate dalle fonti:\n- fa cose inventate"
+    )
 
 
 def test_unverified_supported_answer_is_never_exposed_as_verified():

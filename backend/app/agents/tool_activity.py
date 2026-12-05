@@ -3,6 +3,7 @@
 
 import json
 from collections.abc import Iterator, Mapping, Sequence
+from itertools import takewhile
 from typing import Literal
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
@@ -16,6 +17,7 @@ _PUBLIC_ARGUMENTS = {
     "read_page": ("page_id",),
     "check_answer_grounding": ("chunk_ids",),
 }
+GROUNDING_UNSUPPORTED_HEADER = "Affermazioni non supportate dai chunk:"
 _GROUNDING_VERDICTS = {
     "Bozza VERIFICATA (ridotta)": "Bozza ridotta verificata.",
     "Bozza VERIFICATA": "Bozza verificata.",
@@ -31,6 +33,29 @@ _GROUNDING_VERDICTS = {
 def _preview(text: str, limit: int) -> str:
     text = text.replace("\x00", "�")
     return text if len(text) <= limit else text[:limit] + "\n[… anteprima abbreviata]"
+
+
+def _public_grounding_result(text: str) -> str:
+    verdict = next(
+        (
+            label
+            for prefix, label in _GROUNDING_VERDICTS.items()
+            if text.startswith(prefix)
+        ),
+        "Controllo di grounding completato.",
+    )
+    if not text.startswith(("Bozza NON verificata", "Bozza VERIFICATA (ridotta)")):
+        return verdict
+    _, _, report = text.partition(f"\n{GROUNDING_UNSUPPORTED_HEADER}\n")
+    claims = list(takewhile(lambda line: line.startswith("- "), report.splitlines()))
+    if claims and claims != ["- (non specificate)"]:
+        return _preview(
+            verdict
+            + "\n\nAffermazioni non supportate dalle fonti:\n"
+            + "\n".join(claims),
+            8000,
+        )
+    return verdict
 
 
 def start_tool_step(
@@ -56,15 +81,7 @@ def finish_tool_step(
     if status == "error":
         result = "Il tool ha restituito un errore."
     elif step.name == "check_answer_grounding":
-        # The grounding tool may quote claims from a rejected draft.
-        result = next(
-            (
-                label
-                for prefix, label in _GROUNDING_VERDICTS.items()
-                if text.startswith(prefix)
-            ),
-            "Controllo di grounding completato.",
-        )
+        result = _public_grounding_result(text)
     else:
         result = _preview(text, 8000)
     return step.model_copy(update={"status": status, "result": result})
