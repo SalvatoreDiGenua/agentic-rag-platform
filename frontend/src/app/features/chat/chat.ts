@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { CollectionsService } from '../../api';
 import { ChatHistoryStore } from '../../shared/services/chat-history-store';
 import { MatIconModule } from '@angular/material/icon';
@@ -43,6 +43,7 @@ export class Chat {
         : 'automatic',
   );
   private readonly router = inject(Router);
+  private readonly transloco = inject(TranslocoService);
   private readonly history = inject(ChatHistoryStore);
   private readonly collectionsApi = inject(CollectionsService);
   readonly collections = rxResource({
@@ -181,6 +182,10 @@ export class Chat {
       this.collectionId(),
       this.scopeMode(),
     );
+  }
+
+  sendSuggestion(key: string): void {
+    this.sendMessage(this.transloco.translate(key));
   }
 
   cancelMessage(): void {

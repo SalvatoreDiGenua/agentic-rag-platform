@@ -7,6 +7,7 @@ import { ChatSourceScope } from '../citations/chat-source-scope';
 import { ChatMessage as ChatMessageModel } from '../../../core/models/chat';
 import { ChatCitations } from '../citations/chat-citations';
 import { ChatToolActivity } from './chat-tool-activity';
+import { TranslocoPipe } from '@jsverse/transloco';
 
 @Component({
   selector: 'app-chat-message',
@@ -18,6 +19,7 @@ import { ChatToolActivity } from './chat-tool-activity';
     MarkdownComponent,
     ChatCitations,
     ChatToolActivity,
+    TranslocoPipe,
   ],
 })
 export class ChatMessage {
@@ -38,7 +40,7 @@ export class ChatMessage {
       return null;
     }
     return verificationStatus === 'partial_verified'
-      ? 'Copertura parziale'
-      : 'Risposta non verificata';
+      ? 'chatRouting.partialCoverage'
+      : 'chatRouting.unverifiedResponse';
   });
 }

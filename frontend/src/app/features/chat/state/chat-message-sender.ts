@@ -18,6 +18,7 @@ import { ChatStreamService } from './chat-stream';
 import { ChatHistoryStore } from '../../../shared/services/chat-history-store';
 import { getApiErrorMessage } from '../../../core/services/api-error/api-error-message';
 import { SnackbarService } from '../../../shared/services/snackbar';
+import { TranslocoService } from '@jsverse/transloco';
 
 const NEW_CONVERSATION_KEY = '@new';
 export type ChatScopeMode = 'automatic' | 'manual';
@@ -56,6 +57,7 @@ export class ChatMessageSender {
   private readonly history = inject(ChatHistoryStore);
   private readonly router = inject(Router);
   private readonly snackbar = inject(SnackbarService);
+  private readonly transloco = inject(TranslocoService);
 
   // Angular riutilizza il componente quando cambia chat_id: ogni conversazione
   // mantiene una propria coda, senza bloccare i messaggi delle altre.
@@ -107,7 +109,7 @@ export class ChatMessageSender {
     worker.controller?.abort();
     worker.routing = null;
     if (!worker.conversationId) worker.processing = false;
-    this.failQueue(worker, 'Invio annullato.');
+    this.failQueue(worker, this.transloco.translate('common.cancelled'));
     // A cancelled startup may finish later; a new question gets a fresh scope.
     if (!worker.conversationId) this.workers.delete(worker.key);
   }
@@ -362,7 +364,8 @@ export class ChatMessageSender {
           }
 
           // Il backend deve confermare la fine: un'interruzione non è un successo.
-          if (controller.signal.aborted) throw new Error('Invio annullato.');
+          if (controller.signal.aborted)
+            throw new Error(this.transloco.translate('common.cancelled'));
           if (!completion) {
             throw new Error('Stream terminato senza conferma.');
           }
@@ -380,7 +383,7 @@ export class ChatMessageSender {
         } catch (error: unknown) {
           if (controller.signal.aborted) {
             this.patch(worker, turn.assistantId, {
-              content: 'Risposta interrotta.',
+              content: this.transloco.translate('common.responseInterrupted'),
               status: 'error',
             });
           } else {
@@ -398,7 +401,7 @@ export class ChatMessageSender {
       }
     } finally {
       if (worker.queue.length && !worker.routing)
-        this.failQueue(worker, 'Invio annullato.');
+        this.failQueue(worker, this.transloco.translate('common.cancelled'));
       worker.processing = false;
       worker.cancelled = false;
       this.publish(worker);

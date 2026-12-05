@@ -2,10 +2,12 @@ import { inject, Service } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Snackbar } from '../components/snackbar/snackbar';
 import { SnackbarType, SnackbarData } from '../models/snackbar';
+import { TranslocoService } from '@jsverse/transloco';
 
 @Service()
 export class SnackbarService {
   private readonly snackBar = inject(MatSnackBar);
+  private readonly transloco = inject(TranslocoService);
 
   open(
     type: SnackbarType,
@@ -30,19 +32,36 @@ export class SnackbarService {
     });
   }
 
-  success(message: string, title = 'Operazione completata'): void {
-    this.open('success', message, title);
+  success(message: string, title?: string): void {
+    this.open(
+      'success',
+      message,
+      title ?? this.transloco.translate('common.operationCompleted'),
+    );
   }
 
-  error(message: string, title = 'Si è verificato un errore'): void {
-    this.open('error', message, title, 6000);
+  error(message: string, title?: string): void {
+    this.open(
+      'error',
+      message,
+      title ?? this.transloco.translate('common.error'),
+      6000,
+    );
   }
 
-  warning(message: string, title = 'Attenzione'): void {
-    this.open('warning', message, title);
+  warning(message: string, title?: string): void {
+    this.open(
+      'warning',
+      message,
+      title ?? this.transloco.translate('common.attention'),
+    );
   }
 
-  info(message: string, title = 'Informazione'): void {
-    this.open('info', message, title);
+  info(message: string, title?: string): void {
+    this.open(
+      'info',
+      message,
+      title ?? this.transloco.translate('common.information'),
+    );
   }
 }

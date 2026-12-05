@@ -47,7 +47,7 @@
           class="!h-4 !w-4 !text-base"
           aria-hidden="true"
         />
-        {{ label }}
+        {{ label | transloco }}
       </span>
     }
     <div
@@ -77,13 +77,13 @@
             class="!text-[16px]"
             aria-hidden="true"
           />
-          In coda, dopo la risposta precedente
+          {{ 'chatRouting.queuedMessage' | transloco }}
         </p>
       }
       @if (message().status === 'streaming') {
         <div
           class="chat__typing gap-1 flex items-center"
-          aria-label="L'assistente sta scrivendo"
+          [attr.aria-label]="'chatRouting.responseInProgress' | transloco"
         >
           <span></span>
           <span></span>
@@ -97,7 +97,7 @@
             class="!text-[16px]"
             aria-hidden="true"
           />
-          Errore nella risposta
+          {{ 'chatRouting.responseError' | transloco }}
         </p>
       }
     </div>

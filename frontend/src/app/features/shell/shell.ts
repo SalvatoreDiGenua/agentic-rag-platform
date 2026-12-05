@@ -5,6 +5,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { RouterOutlet } from '@angular/router';
 import { map } from 'rxjs';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { Language } from '../../core/i18n/language';
 import { ChatHistory } from './components/chat-history/chat-history';
 import { Menu } from './components/menu/menu';
@@ -15,6 +16,7 @@ import { Toolbar } from './components/toolbar/toolbar';
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
   imports: [
+    TranslocoPipe,
     RouterOutlet,
     MatSidenavModule,
     Toolbar,

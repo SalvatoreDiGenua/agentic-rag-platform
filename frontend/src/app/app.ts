@@ -1,11 +1,14 @@
 import { Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { TranslocoPipe } from '@jsverse/transloco';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, TranslocoPipe],
   template: `
-    <a class="skip-link" href="#main-content"> Vai al contenuto principale </a>
+    <a class="skip-link" href="#main-content">
+      {{ 'common.skipToContent' | transloco }}
+    </a>
     <router-outlet />
   `,
   styles: `

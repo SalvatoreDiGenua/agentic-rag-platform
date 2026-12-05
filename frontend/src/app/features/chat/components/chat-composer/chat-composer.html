@@ -8,19 +8,19 @@
       rows="2"
       [value]="draft()"
       [disabled]="!canCompose()"
-      placeholder="Scrivi una domanda sui documenti..."
-      aria-label="Messaggio"
+      [placeholder]="'chatRouting.subtitle' | transloco"
+      [attr.aria-label]="'chatRouting.sendMessage' | transloco"
       (input)="updateDraft($event)"
       (keydown)="handleKeydown($event)"
     ></textarea>
     <mat-hint>
       @if (processing()) {
-        Risposta in corso.
+        {{ 'chatRouting.responseInProgress' | transloco }}
         @if (queuedCount() > 0) {
-          {{ queuedCount() }} in coda.
+          {{ 'chatRouting.queuedCount' | transloco: { count: queuedCount() } }}
         }
       } @else {
-        Invio per inviare, Maiusc + Invio per andare a capo
+        {{ 'chatRouting.sendHint' | transloco }}
       }
     </mat-hint>
   </mat-form-field>
@@ -29,8 +29,8 @@
       <button
         mat-icon-button
         type="button"
-        aria-label="Interrompi risposta e annulla i messaggi in coda"
-        title="Interrompi risposta"
+        [attr.aria-label]="'chatRouting.stopQueued' | transloco"
+        [title]="'chatRouting.stopResponse' | transloco"
         (click)="cancel()"
       >
         <mat-icon fontIcon="stop_circle" />
@@ -41,7 +41,7 @@
       type="submit"
       class="chat__send !h-12 !w-12 !shadow-none"
       [disabled]="!canSend()"
-      aria-label="Invia messaggio"
+      [attr.aria-label]="'chatRouting.sendMessage' | transloco"
     >
       <mat-icon fontIcon="arrow_upward" />
     </button>

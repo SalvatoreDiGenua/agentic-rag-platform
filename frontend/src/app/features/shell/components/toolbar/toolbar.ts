@@ -8,6 +8,7 @@ import { Auth } from '../../../../core/auth/auth';
 import { AdministrationDialog } from '../administration-dialog/administration-dialog';
 import { Avatar } from '../avatar/avatar';
 import { Language } from '../../../../core/i18n/language';
+import { TranslocoPipe } from '@jsverse/transloco';
 
 @Component({
   selector: 'app-toolbar',
@@ -19,6 +20,7 @@ import { Language } from '../../../../core/i18n/language';
     MatIconModule,
     MatDialogModule,
     Avatar,
+    TranslocoPipe,
   ],
 })
 export class Toolbar {

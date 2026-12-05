@@ -15,6 +15,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ChatHistoryStore } from '../../../../shared/services/chat-history-store';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 const DELETE_CONVERSATION_LOCK_ID = 'delete-conversation';
 
@@ -29,6 +30,7 @@ const DELETE_CONVERSATION_LOCK_ID = 'delete-conversation';
     MatIconModule,
     MatProgressSpinnerModule,
     RouterLinkActive,
+    TranslocoPipe,
   ],
 })
 export class ChatHistory {
@@ -46,11 +48,16 @@ export class ChatHistory {
   private readonly conversations = inject(ConversationsService);
   private readonly router = inject(Router);
   private readonly snackbar = inject(SnackbarService);
+  private readonly transloco = inject(TranslocoService);
 
   async deleteChat(chatId: string, title: string): Promise<void> {
     if (this.isDeleting()) return;
 
-    if (!confirm(`Eliminare definitivamente la conversazione "${title}"?`)) {
+    if (
+      !confirm(
+        this.transloco.translate('common.confirmDeleteConversation', { title }),
+      )
+    ) {
       return;
     }
 
@@ -81,12 +88,18 @@ export class ChatHistory {
       this.store.refresh();
 
       if (deleted) {
-        this.snackbar.success('Conversazione eliminata.');
+        this.snackbar.success(
+          this.transloco.translate('common.conversationDeleted'),
+        );
       } else {
-        this.snackbar.warning('La conversazione non esiste più.');
+        this.snackbar.warning(
+          this.transloco.translate('common.conversationMissing'),
+        );
       }
     } catch {
-      this.snackbar.error('Impossibile eliminare la conversazione. Riprova.');
+      this.snackbar.error(
+        this.transloco.translate('common.deleteConversationError'),
+      );
     } finally {
       this.redirecting.set(false);
       this.deletingId.set(null);

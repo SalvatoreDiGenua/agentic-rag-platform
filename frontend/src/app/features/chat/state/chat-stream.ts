@@ -8,11 +8,13 @@ import {
 import { Auth } from '../../../core/auth/auth';
 import { ApiHttpError } from '../../../core/services/api-error/api-http-error';
 import { ChatCitation, ChatStreamEvent } from '../../../core/models/chat';
+import { TranslocoService } from '@jsverse/transloco';
 
 @Service()
 export class ChatStreamService {
   private readonly configuration = inject(Configuration);
   private readonly auth = inject(Auth);
+  private readonly transloco = inject(TranslocoService);
 
   async *streamChat(
     conversationId: string,
@@ -41,14 +43,17 @@ export class ChatStreamService {
       if (isAbortError(error)) throw error;
       throw new ApiHttpError(
         0,
-        error instanceof Error ? error.message : 'Errore di connessione.',
+        error instanceof Error
+          ? error.message
+          : this.transloco.translate('common.connectionError'),
       );
     }
     if (!response.ok) {
       if (response.status === 401) this.auth.expire();
       throw new ApiHttpError(response.status, `HTTP ${response.status}`);
     }
-    if (!response.body) throw new Error('Risposta priva di stream.');
+    if (!response.body)
+      throw new Error(this.transloco.translate('common.streamError'));
 
     for await (const line of readNdjsonLines(response.body)) {
       const event = parseChatStreamEvent(line);

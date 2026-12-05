@@ -1,4 +1,7 @@
-<section class="chat min-h-0 flex h-full flex-col" aria-label="Assistente chat">
+<section
+  class="chat min-h-0 flex h-full flex-col"
+  [attr.aria-label]="'chatRouting.title' | transloco"
+>
   <app-chat-header
     [collections]="collectionOptions()"
     [collectionId]="collectionId()"
@@ -27,7 +30,9 @@
           class="gap-3 flex flex-1 flex-col items-center justify-center text-muted"
         >
           <mat-progress-spinner mode="indeterminate" diameter="32" />
-          <p class="text-sm">Caricamento conversazione...</p>
+          <p class="text-sm">
+            {{ 'chatRouting.loadingConversation' | transloco }}
+          </p>
         </div>
       } @else if (loadError()) {
         <div class="flex flex-1 items-center justify-center">
@@ -41,7 +46,7 @@
               aria-hidden="true"
             />
             <h2 class="text-base font-semibold text-foreground">
-              Impossibile caricare la conversazione
+              {{ 'chatRouting.loadConversationError' | transloco }}
             </h2>
             <p class="mt-2 text-sm leading-6 text-muted">
               {{ loadErrorMessage() }}
@@ -67,11 +72,10 @@
             <h2
               class="max-w-lg text-3xl font-bold leading-tight sm:text-[42px] tracking-[-0.035em] text-foreground"
             >
-              Dai valore ai tuoi documenti.
+              {{ 'chatRouting.welcomeTitle' | transloco }}
             </h2>
             <p class="mt-5 max-w-lg text-base leading-7 text-muted">
-              Chiedi, esplora e confronta le informazioni nei PDF caricati. Le
-              risposte possono includere i riferimenti alle fonti.
+              {{ 'chatRouting.welcomeDescription' | transloco }}
             </p>
             <div
               class="mt-9 gap-2 pt-6 sm:flex-row sm:gap-3 flex flex-col border-t border-border"
@@ -79,10 +83,10 @@
               <button
                 type="button"
                 [disabled]="!canCompose()"
-                (click)="sendMessage('Quali documenti sono disponibili?')"
+                (click)="sendSuggestion('chatRouting.suggestDocumentsPrompt')"
                 class="min-h-11 gap-3 rounded-xl px-4 py-3 text-sm font-medium inline-flex items-center justify-between border border-border bg-surface text-left text-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Quali documenti posso consultare?
+                {{ 'chatRouting.suggestDocuments' | transloco }}
                 <mat-icon
                   fontIcon="north_east"
                   class="!text-[18px]"
@@ -92,14 +96,10 @@
               <button
                 type="button"
                 [disabled]="!canCompose()"
-                (click)="
-                  sendMessage(
-                    'Fornisci una panoramica degli argomenti presenti nei documenti.'
-                  )
-                "
+                (click)="sendSuggestion('chatRouting.suggestTopicsPrompt')"
                 class="min-h-11 gap-3 rounded-xl px-4 py-3 text-sm font-medium inline-flex items-center justify-between border border-border bg-surface text-left text-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Esplora gli argomenti
+                {{ 'chatRouting.suggestTopics' | transloco }}
                 <mat-icon
                   fontIcon="north_east"
                   class="!text-[18px]"

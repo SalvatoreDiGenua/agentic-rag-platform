@@ -1,21 +1,26 @@
-<section class="citations-dialog" aria-label="Fonti e contesto della risposta">
+<section
+  class="citations-dialog"
+  [attr.aria-label]="'citations.responseSources' | transloco"
+>
   <header class="dialog-heading">
     <div class="dialog-heading__copy">
-      <h2 class="dialog-title">Fonti e contesto</h2>
+      <h2 class="dialog-title">
+        {{ 'chatRouting.sourcesAndContext' | transloco }}
+      </h2>
       <p class="dialog-subtitle">
         @if (collectionLabel) {
-          Raccolta: {{ collectionLabel }}
+          {{ 'citations.collection' | transloco: { name: collectionLabel } }}
         } @else if (independentDocuments) {
-          Documenti indipendenti
+          {{ 'citations.independent' | transloco }}
         } @else {
-          Raccolta non disponibile per questa conversazione
+          {{ 'citations.unavailableCollection' | transloco }}
         }
       </p>
     </div>
     <button
       mat-icon-button
       type="button"
-      aria-label="Chiudi fonti e contesto"
+      [attr.aria-label]="'citations.closeSources' | transloco"
       (click)="close()"
     >
       <mat-icon fontIcon="close" aria-hidden="true" />
@@ -25,13 +30,13 @@
   <div class="context-summary">
     @if (citationCount === 0) {
       <p class="context-notice" role="status">
-        Questa risposta non contiene citazioni documentali.
+        {{ 'citations.noCitations' | transloco }}
       </p>
     }
     <div
       class="context-tabs"
       role="group"
-      aria-label="Scegli le fonti da consultare"
+      [attr.aria-label]="'citations.chooseSources' | transloco"
     >
       <button
         type="button"
@@ -40,7 +45,9 @@
         [attr.aria-pressed]="view() === 'citations'"
         (click)="selectView('citations')"
       >
-        Citazioni della risposta ({{ citationCount }})
+        {{
+          'citations.responseCitations' | transloco: { count: citationCount }
+        }}
       </button>
       <button
         type="button"
@@ -51,8 +58,8 @@
       >
         {{
           independentDocuments
-            ? 'Documenti indipendenti'
-            : 'Documenti della raccolta'
+            ? ('citations.independent' | transloco)
+            : ('citations.collectionDocuments' | transloco)
         }}
       </button>
     </div>
@@ -60,43 +67,46 @@
       <p class="dialog-subtitle">
         {{
           independentDocuments
-            ? 'Documenti indipendenti attualmente disponibili.'
-            : 'Documenti attualmente disponibili nella raccolta.'
+            ? ('citations.currentlyIndependent' | transloco)
+            : ('citations.currentlyCollection' | transloco)
         }}
         La disponibilità non indica che siano stati usati o verificati per
-        questa risposta.
+        {{ 'citations.availabilityNote' | transloco }}
       </p>
       @if (loadingCatalog()) {
         <p class="dialog-subtitle" role="status">
-          Caricamento dei documenti disponibili…
+          {{ 'citations.loadingAvailable' | transloco }}
         </p>
       } @else if (catalogError()) {
         <div class="catalog-error" role="alert">
-          <p>Non è stato possibile caricare i documenti di questo contesto.</p>
+          <p>{{ 'citations.catalogError' | transloco }}</p>
           <button mat-stroked-button type="button" (click)="loadCatalog()">
-            Riprova
+            {{ 'common.retry' | transloco }}
           </button>
         </div>
       } @else if (!hasCatalogScope) {
         <p class="dialog-subtitle">
-          Il contesto dei documenti non è disponibile.
+          {{ 'citations.contextUnavailable' | transloco }}
         </p>
       } @else if (catalog().length === 0) {
         <p class="dialog-subtitle">
-          Nessun documento disponibile in questo contesto.
+          {{ 'citations.noAvailable' | transloco }}
         </p>
       }
     }
   </div>
 
   <div class="citations-layout">
-    <aside class="documents-sidebar" aria-label="Documenti ed estratti">
+    <aside
+      class="documents-sidebar"
+      [attr.aria-label]="'citations.documentsAvailable' | transloco"
+    >
       <div class="sidebar-section-heading">
         <h3>
           {{
             view() === 'citations'
-              ? 'Documenti citati'
-              : 'Documenti disponibili'
+              ? ('citations.documentsCited' | transloco)
+              : ('citations.documentsAvailable' | transloco)
           }}
         </h3>
         <span class="sidebar-count">{{ files().length }}</span>
@@ -105,7 +115,7 @@
       <nav
         class="document-list"
         [class.document-list--catalog]="view() === 'catalog'"
-        aria-label="Scegli il documento"
+        [attr.aria-label]="'citations.chooseDocument' | transloco"
       >
         @for (file of files(); track file.documentId) {
           <button
@@ -126,9 +136,13 @@
               <span class="file-count">
                 @if (view() === 'citations') {
                   {{ file.citations.length }}
-                  {{ file.citations.length === 1 ? 'citazione' : 'citazioni' }}
+                  {{
+                    file.citations.length === 1
+                      ? ('citations.citation' | transloco)
+                      : ('citations.citationsPlural' | transloco)
+                  }}
                 } @else {
-                  Disponibile per consultazione
+                  {{ 'citations.availableForSearch' | transloco }}
                 }
               </span>
             </span>
@@ -140,17 +154,26 @@
           </button>
         } @empty {
           @if (view() === 'citations') {
-            <p class="empty-documents">Nessun documento citato.</p>
+            <p class="empty-documents">
+              {{ 'citations.noCitedDocuments' | transloco }}
+            </p>
           }
         }
       </nav>
 
       @if (selectedCitation(); as citation) {
-        <section class="quote-section" aria-label="Testo originale citato">
+        <section
+          class="quote-section"
+          [attr.aria-label]="'citations.originalText' | transloco"
+        >
           <div class="quote-heading">
             <div>
-              <h3>Estratto dal documento</h3>
-              <p>Pagina {{ citation.page_number }}</p>
+              <h3>{{ 'citations.excerpt' | transloco }}</h3>
+              <p>
+                {{
+                  'citations.page' | transloco: { page: citation.page_number }
+                }}
+              </p>
             </div>
           </div>
 
@@ -165,7 +188,10 @@
       }
     </aside>
 
-    <section class="document-workspace" aria-label="Anteprima del documento">
+    <section
+      class="document-workspace"
+      [attr.aria-label]="'citations.documentPreview' | transloco"
+    >
       @if (selectedFile(); as file) {
         <header class="document-toolbar">
           <div class="document-identity">
@@ -178,7 +204,7 @@
           <div class="mobile-document-select">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-select
-                aria-label="Seleziona documento"
+                [attr.aria-label]="'citations.selectDocument' | transloco"
                 [value]="selectedFileId()"
                 (selectionChange)="selectFile($event.value)"
               >
@@ -191,7 +217,10 @@
             </mat-form-field>
           </div>
 
-          <nav class="page-list" aria-label="Pagine citate">
+          <nav
+            class="page-list"
+            [attr.aria-label]="'citations.citedPages' | transloco"
+          >
             @for (page of citationPages(); track page.pageNumber) {
               <button
                 type="button"
@@ -201,11 +230,12 @@
                 "
                 [attr.aria-pressed]="selectedCitationPageIndex() === $index"
                 [attr.aria-label]="
-                  'Mostra citazioni a pagina ' + page.pageNumber
+                  'citations.showPageCitations'
+                    | transloco: { page: page.pageNumber }
                 "
                 (click)="selectCitation($index)"
               >
-                Pagina {{ page.pageNumber }}
+                {{ 'citations.page' | transloco: { page: page.pageNumber } }}
                 @if (page.citations.length > 1) {
                   <span class="page-count">{{ page.citations.length }}</span>
                 }
@@ -218,7 +248,10 @@
           @if (selectedCitation(); as citation) {
             <details>
               <summary>
-                Leggi l'estratto citato · pagina {{ citation.page_number }}
+                {{
+                  'citations.readExcerpt'
+                    | transloco: { page: citation.page_number }
+                }}
               </summary>
               <ng-container *ngTemplateOutlet="excerptSwitcher" />
               <p class="quote-text">{{ citation.text_quote }}</p>
@@ -240,21 +273,24 @@
           </div>
         } @else if (loadingFile()) {
           <div class="workspace-feedback" role="status">
-            <mat-spinner diameter="34" aria-label="Caricamento documento" />
-            <p>Caricamento del documento…</p>
+            <mat-spinner
+              diameter="34"
+              [attr.aria-label]="'citations.loadingDocument' | transloco"
+            />
+            <p>{{ 'citations.loadingDocumentText' | transloco }}</p>
           </div>
         } @else if (fileError()) {
           <div class="workspace-feedback" role="alert">
             <mat-icon fontIcon="error_outline" />
-            <p>Non è stato possibile caricare il PDF.</p>
+            <p>{{ 'citations.pdfLoadError' | transloco }}</p>
             <button mat-stroked-button type="button" (click)="retryFile()">
-              Riprova
+              {{ 'common.retry' | transloco }}
             </button>
           </div>
         } @else if (!isSelectedFilePdf()) {
           <div class="workspace-feedback">
             <mat-icon fontIcon="description" aria-hidden="true" />
-            <p>L'anteprima è disponibile per i documenti PDF.</p>
+            <p>{{ 'citations.pdfOnly' | transloco }}</p>
           </div>
         }
       } @else {
@@ -262,8 +298,8 @@
           <p>
             {{
               view() === 'citations'
-                ? 'Nessuna citazione disponibile.'
-                : 'Seleziona un documento disponibile per consultarne il PDF.'
+                ? ('citations.noCitationAvailable' | transloco)
+                : ('citations.selectAvailableDocument' | transloco)
             }}
           </p>
         </div>
@@ -277,7 +313,7 @@
     <div
       class="excerpt-switcher"
       role="group"
-      aria-label="Scegli il passaggio citato"
+      [attr.aria-label]="'citations.chooseExcerpt' | transloco"
     >
       @for (item of selectedCitationPage()?.citations ?? []; track $index) {
         <button
@@ -287,7 +323,7 @@
           [attr.aria-pressed]="selectedCitationIndex() === $index"
           (click)="selectExcerpt($index)"
         >
-          Estratto {{ $index + 1 }}
+          {{ 'citations.excerptNumber' | transloco: { number: $index + 1 } }}
         </button>
       }
     </div>
@@ -309,19 +345,18 @@
         />
         <span>
           @if (percent === 0) {
-            Nessun passaggio rintracciato nel testo di questa pagina PDF.
+            {{ 'citations.noMatch' | transloco }}
           } @else {
-            {{ percent }}% delle parole dell'estratto rintracciate nel testo
-            della pagina.
+            {{ 'citations.matchPercent' | transloco: { percent: percent } }}
             @if (percent < 90) {
-              Le parti non ritrovate non vengono evidenziate.
+              {{ 'citations.partialMatch' | transloco }}
             }
           }
         </span>
       </div>
     } @else {
       <p class="match-awaiting">
-        L'evidenziazione è basata sul testo riconosciuto nel PDF.
+        {{ 'citations.matchInfo' | transloco }}
       </p>
     }
   }

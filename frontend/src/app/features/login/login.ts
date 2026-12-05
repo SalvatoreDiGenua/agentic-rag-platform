@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Auth } from '../../core/auth/auth';
 
 @Component({
@@ -17,12 +18,14 @@ import { Auth } from '../../core/auth/auth';
     MatFormFieldModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    TranslocoPipe,
   ],
 })
 export class Login {
   private readonly auth = inject(Auth);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly transloco = inject(TranslocoService);
 
   private readonly redirecting = signal(false);
   readonly loading = computed(
@@ -64,7 +67,7 @@ export class Login {
       this.redirecting.set(true);
       await this.router.navigateByUrl(safeReturn);
     } catch {
-      this.loginError.set('Credenziali non valide o servizio non disponibile.');
+      this.loginError.set(this.transloco.translate('login.invalidCredentials'));
     } finally {
       this.passwordControl.reset();
       this.redirecting.set(false);

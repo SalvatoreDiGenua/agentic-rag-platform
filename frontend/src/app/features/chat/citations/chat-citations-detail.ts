@@ -32,6 +32,7 @@ import {
 import { CitationSearchResult } from '../../../shared/components/pdf-viewer/citation-search';
 import { GetFileExtension } from '../../../shared/pipes/get-file-extension';
 import { DocumentFileService } from '../../../core/services/documents/document-file';
+import { TranslocoPipe } from '@jsverse/transloco';
 
 export interface ChatCitationsDetailData {
   citations: ChatCitation[];
@@ -51,6 +52,7 @@ export interface ChatCitationsDetailData {
     MatProgressSpinnerModule,
     MatSelectModule,
     PdfViewer,
+    TranslocoPipe,
   ],
 })
 export class ChatCitationsDetail {

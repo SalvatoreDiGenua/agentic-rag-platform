@@ -6,15 +6,17 @@ import { ChatSourceScope } from './chat-source-scope';
 import { ChatCitation } from '../../../core/models/chat';
 import { GetFileExtension } from '../../../shared/pipes/get-file-extension';
 import { ChatCitationsDetail } from './chat-citations-detail';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 @Component({
   selector: 'app-chat-citations',
   templateUrl: './chat-citations.html',
   styleUrl: './chat-citations.scss',
-  imports: [MatDialogModule, MatTooltipModule, GetFileExtension],
+  imports: [MatDialogModule, MatTooltipModule, GetFileExtension, TranslocoPipe],
 })
 export class ChatCitations {
   private readonly dialog = inject(MatDialog);
+  private readonly transloco = inject(TranslocoService);
 
   readonly citations = input<ChatCitation[]>([]);
   readonly sourceScope = input<ChatSourceScope>({ kind: 'unknown' });
@@ -33,7 +35,7 @@ export class ChatCitations {
         citations: this.citations(),
         scope: this.sourceScope(),
       },
-      ariaLabel: 'Fonti e contesto della risposta',
+      ariaLabel: this.transloco.translate('citations.responseSources'),
       width: '95dvw',
       minWidth: '95dvw',
       height: '95dvh',
