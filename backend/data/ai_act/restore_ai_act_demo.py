@@ -22,7 +22,13 @@ ALTER TABLE pg_temp.documents ADD COLUMN IF NOT EXISTS embedding_model text;
 CREATE TEMP TABLE document_pages (LIKE public.document_pages) ON COMMIT DROP;
 CREATE TEMP TABLE document_chunks (LIKE public.document_chunks) ON COMMIT DROP;
 CREATE TEMP TABLE demo_graph_fixture (payload jsonb NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE demo_conversation_fixture (payload jsonb NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE demo_conversation_fixture (
+    payload jsonb NOT NULL CHECK ((
+        jsonb_typeof(payload->'turns') = 'array'
+        AND jsonb_array_length(payload->'turns') > 0
+        AND jsonb_typeof(payload->'sources') = 'array'
+    ) IS TRUE)
+) ON COMMIT DROP;
 """
 IMPORT_STAGE = """
 CREATE TEMP TABLE seed_ids (old_id uuid PRIMARY KEY, new_id uuid NOT NULL) ON COMMIT DROP;

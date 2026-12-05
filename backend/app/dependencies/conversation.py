@@ -1,3 +1,4 @@
+from functools import partial
 from typing import Annotated
 
 from fastapi import Depends
@@ -13,6 +14,8 @@ from ..models.agent_settings import AgentSettings, AgentType
 from ..repositories.conversation.postgres import PostgresConversationRepository
 from ..repositories.conversation.repository import ConversationRepository
 from ..services.conversation import ConversationService
+from ..services.document_clarification import request_document_clarification
+from ..services.open_ai_model import build_open_ai_model
 from ..services.query_understanding import QueryUnderstandingService
 from ..services.retrieval import RetrievalService
 from ..services.validation import ValidationService
@@ -82,4 +85,10 @@ def get_conversation_service(
         repository=repository,
         agent=agent,
         history_window=settings.agent_history_window,
+        clarify=partial(
+            request_document_clarification,
+            lambda: build_open_ai_model(
+                settings, timeout=8, max_retries=0, max_tokens=384
+            ),
+        ),
     )

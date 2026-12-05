@@ -11,7 +11,10 @@ from .context import KnowledgeBaseContext
 
 
 def best_effort_document_response(
-    context: KnowledgeBaseContext, final_answer: str = ""
+    context: KnowledgeBaseContext,
+    final_answer: str = "",
+    *,
+    include_document_hint: bool = True,
 ) -> str:
     if context.fallback_answer:
         return context.fallback_answer
@@ -29,10 +32,10 @@ def best_effort_document_response(
         return (
             "Non sono riuscito a completare una risposta basata sui documenti. Riprova."
         )
-    return (
-        "Non ho trovato passaggi sufficienti per rispondere alla domanda. "
-        "Puoi indicare un documento o un argomento più specifico."
-    )
+    message = "Non ho trovato passaggi sufficienti per rispondere alla domanda."
+    if include_document_hint:
+        message += " Puoi indicare un documento o un argomento più specifico."
+    return message
 
 
 def synthesize_document_response(

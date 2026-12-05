@@ -2,7 +2,7 @@
 # con fonti ed eventi degli strumenti.
 
 import json
-from collections.abc import Collection, Generator
+from collections.abc import Callable, Collection, Generator
 from contextlib import closing
 from datetime import UTC, datetime
 from time import perf_counter
@@ -48,10 +48,12 @@ class ConversationService:
         repository: ConversationRepository,
         agent: AgentRuntime[KnowledgeBaseContext],
         history_window: int = 12,
+        clarify: Callable[[KnowledgeBaseContext], str | None] | None = None,
     ):
         self.repository = repository
         self.agent = agent
         self.history_window = history_window
+        self.clarify = clarify
         self.stream_token_usage: dict = {}
 
     def add_message(
@@ -278,7 +280,7 @@ class ConversationService:
             [step.name for step in steps] or "nessuno",
         )
         assistant_content, resources = self._resolve_agent_response(
-            conversation_id, messages
+            conversation_id, messages, steps
         )
         context = self.agent.context
         if (
@@ -309,7 +311,10 @@ class ConversationService:
         )
 
     def _resolve_agent_response(
-        self, conversation_id: UUID, messages: list[BaseMessage]
+        self,
+        conversation_id: UUID,
+        messages: list[BaseMessage],
+        steps: list[AgentToolStep],
     ) -> tuple[str, DocumentRetrievedChunks]:
         """Applica il grounding prima di persistere la risposta dell'assistente.
 
@@ -321,14 +326,25 @@ class ConversationService:
             context.policy_stop_reason == "ambiguous"
             and not context.resolve_evidence(None)[0]
         ):
+            question = best_effort_document_response(context)
+            if self._repeats_question(question):
+                context.verification_status = "insufficient_evidence"
+                return (
+                    "Non ho ancora elementi per individuare il riferimento nei documenti.",
+                    [],
+                )
             context.verification_status = "not_required"
-            return best_effort_document_response(context), []
+            return question, []
         if context.search_attempted or context.retrieved or context.pages_read:
             if context.has_verified_answer and context.verified_draft:
                 # La bozza verificata va salvata senza modifiche: un testo diverso
                 # non sarebbe più coperto dallo stesso controllo delle fonti.
                 assistant_content = context.verified_draft
                 resources = context.verified_retrieved_chunks()
+                if context.verification_status == "partial_verified":
+                    question = self._document_clarification()
+                    if question:
+                        assistant_content = f"{assistant_content}\n\n{question}"
             else:
                 resources = []
                 limit_hit = any(
@@ -359,8 +375,26 @@ class ConversationService:
                     )
                 elif context.verification_status in ("failed",):
                     context.verification_status = "grounding_failed"
+                if self._search_failed(steps) and not context.resolve_evidence(None)[0]:
+                    context.mark_verification_failed("unavailable")
+                if context.verification_status == "unavailable":
+                    return (
+                        "La ricerca o la verifica delle fonti è temporaneamente indisponibile. Riprova tra poco.",
+                        [],
+                    )
+                if (
+                    context.verification_status == "insufficient_evidence"
+                    or (
+                        context.verification_status == "grounding_failed"
+                        and context.missing_aspects
+                    )
+                ) and (question := self._document_clarification()):
+                    context.verification_status = "not_required"
+                    return question, []
                 assistant_content = best_effort_document_response(
-                    context, assistant_content
+                    context,
+                    assistant_content,
+                    include_document_hint=self.clarify is None,
                 )
                 logger.warning(
                     "Document answer without positive grounding for conversation {} (status={}, checks={}, searches={})",
@@ -382,6 +416,39 @@ class ConversationService:
                 )
 
         return str(assistant_content), resources
+
+    @staticmethod
+    def _search_failed(steps: list[AgentToolStep]) -> bool:
+        statuses = {
+            step.status for step in steps if step.name == "search_knowledge_base"
+        }
+        return "error" in statuses and "success" not in statuses
+
+    def _document_clarification(self) -> str | None:
+        context = self.agent.context
+        if self.clarify is None or context.policy_stop_reason in {
+            "corpus_limit",
+            "graph_incompatible",
+            "graph_unavailable",
+            "not_indexed",
+        }:
+            return None
+        proposed = (self.clarify(context) or "").strip()
+        if (
+            not proposed.endswith("?")
+            or proposed.count("?") != 1
+            or self._repeats_question(proposed)
+        ):
+            return None
+        return proposed
+
+    def _repeats_question(self, question: str) -> bool:
+        normalized = " ".join(question.casefold().split())
+        return any(
+            normalized == " ".join(message.text.split("\n\n")[-1].casefold().split())
+            for message in self.agent.context.prior_messages
+            if isinstance(message, AIMessage)
+        )
 
     def exists(self, conversation_id: UUID) -> bool:
         return self.repository.exists(conversation_id=conversation_id)

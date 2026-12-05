@@ -21,19 +21,14 @@ Il comando aggiunge una nuova raccolta demo anche a un database che contiene gi�
 
 ## Conversazioni già pronte
 
-La nuova raccolta include cinque chat di esempio. Le risposte sono state preparate per la demo e le citazioni sono collegate ai chunk reali tramite il normale storico della chat. Aprire lo storico nella nuova raccolta e selezionare **Citazioni** sotto la risposta per consultare i PDF e gli estratti.
+La nuova raccolta include 20 chat generate tramite le API del backend a partire dagli otto PDF. Ogni chat termina con una risposta verificata e almeno una citazione salvata dal backend. Il seed ripristina anche i turni precedenti, comprese le domande di chiarimento, le risposte dell’utente e l’**Attività dei tool** presente nello storico. Nel file JSON sono registrati anche lo stato della verifica e le modalità di retrieval richiesta e osservata.
 
-| Quesito | Tema | Fonti nel dialog |
-| --- | --- | --- |
-| `ai-01` | Alfabetizzazione in materia di IA | AI Act originario, p. 51 |
-| `ai-02` | Lettere richiamate dai capitoli Transparency e Copyright | Transparency, p. 2 e Copyright, p. 3 |
-| `ai-03` | Articolo 53 come nodo comune | Transparency, p. 2 e Copyright, p. 3 |
-| `ai-04` | Destinatari delle lettere a) e b) | AI Act originario, p. 84 |
-| `ai-05` | Scadenza per i sistemi che generano contenuti sintetici | Digital Omnibus, p. 35 |
+| Agente | Vector | Graph | Hybrid |
+| --- | ---: | ---: | ---: |
+| LangGraph | 4 | 3 | 3 |
+| LangChain | 3 | 4 | 3 |
 
-Le chat vengono create alla prossima importazione nella raccolta appena generata. La consultazione dello storico e delle citazioni avviene senza una chiamata al modello.
-
-La sezione **Attività dei tool** mostra una traccia ricostruita dalle citazioni salvate. Usa `search_knowledge_base` per i risultati di ricerca, `grade_retrieved_chunks` per la selezione dei passaggi e `read_page` quando serve mostrare il contesto della pagina. Gli UUID sono quelli della raccolta importata e i punteggi di ricerca sono illustrativi. La corrispondenza tra estratto e pagina viene controllata dal ripristino. La traccia omette `check_answer_grounding` perché l'importazione non esegue la verifica semantica.
+Il ripristino riconcilia gli UUID di documenti, pagine e chunk con quelli della nuova raccolta e verifica la corrispondenza degli estratti con le pagine citate. La consultazione dello storico, delle citazioni e dell’attività salvata avviene senza chiamate al modello.
 
 ## Demo live
 
@@ -43,7 +38,7 @@ Per mostrare i grafici, aprire **Raccolte**, selezionare la raccolta appena stam
 
 ### Domanda da usare
 
-Selezionare la raccolta **Demo AI Act** appena importata e aprire una nuova chat. Usare il quesito `ai-02`:
+Selezionare la raccolta **Demo AI Act** appena importata e aprire una nuova chat con la domanda seguente.
 
 > Limitatamente ai capitoli Transparency e Copyright del codice GPAI, quali lettere dell’articolo 53, paragrafo 1, richiama ciascun capitolo per il proprio tema principale?
 

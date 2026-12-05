@@ -3,6 +3,7 @@
 
 import json
 from datetime import UTC, datetime
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -592,3 +593,113 @@ def test_negative_grounding_is_not_confused_with_missing_evidence():
     assert assistant.resources == []
     assert assistant.content == "bozza non verificata"
     assert assistant.verification_status == "grounding_failed"
+
+
+@pytest.mark.parametrize("agent_type", list(AgentType))
+@pytest.mark.parametrize("streaming", [False, True])
+def test_document_clarification_preserves_partial_answer_and_resumes(
+    agent_type, streaming
+):
+    class TurnAgent(FakeAgent):
+        def stream(self, input, **kwargs):
+            messages = self.invoke(input, **kwargs)["messages"]
+            yield (
+                ("values", {"messages": messages})
+                if agent_type == AgentType.LANGGRAPH
+                else {"messages": messages}
+            )
+
+    conversation_id = uuid4()
+    repository = FakeConversationRepository()
+    question = "Quali aspetti deve coprire la valutazione?"
+    clarification = "Ti interessa la valutazione relativa ai rischi specifici?"
+    follow_up = "Sì, i rischi per gli interessati."
+    evidence = make_chunk("La valutazione descrive i processi.", 0.9)
+    partial = make_context()
+    partial.register([evidence])
+    partial.record_coverage(covers_question=False, missing_aspects=["rischi"])
+    partial.mark_verified("La valutazione descrive i processi.", [evidence])
+    first = ConversationService(
+        repository,
+        AgentRuntime(TurnAgent([AIMessage("Bozza")]), partial, agent_type),
+        clarify=lambda _: clarification,
+    )
+    if streaming:
+        _, response = next(first.stream_message_with_agent(conversation_id, question))
+    else:
+        _, response = first.add_message_with_agent(conversation_id, question)
+
+    assert response.content == f"La valutazione descrive i processi.\n\n{clarification}"
+    assert response.verification_status == "partial_verified"
+    assert [resource.chunk_id for resource in response.resources] == [evidence.chunk_id]
+
+    complete = make_context()
+    complete.register([evidence])
+    complete.mark_verified("Risposta sui rischi per gli interessati.", [evidence])
+    agent = TurnAgent([AIMessage("Risposta")])
+    second = ConversationService(repository, AgentRuntime(agent, complete, agent_type))
+    if streaming:
+        _, result = next(second.stream_message_with_agent(conversation_id, follow_up))
+    else:
+        _, result = second.add_message_with_agent(conversation_id, follow_up)
+
+    assert [message.text for message in agent.received] == [
+        question,
+        response.content,
+        follow_up,
+    ]
+    assert result.verification_status == "verified"
+    assert result.resources
+
+
+@pytest.mark.parametrize(
+    ("status", "reason", "ask"),
+    [
+        ("insufficient_evidence", "exhausted", True),
+        ("insufficient_evidence", "graph_unavailable", False),
+        ("unavailable", None, False),
+    ],
+)
+def test_clarification_distinguishes_evidence_gaps_and_technical_failures(
+    status, reason, ask
+):
+    context = make_context()
+    context.search_attempted = True
+    context.policy_stop_reason = reason
+    context.mark_verification_failed(status)
+    clarify = Mock(return_value="Quale versione del regolamento ti interessa?")
+    service = ConversationService(
+        FakeConversationRepository(),
+        AgentRuntime(FakeAgent([AIMessage("Bozza")]), context),
+        clarify=clarify,
+    )
+    _, response = service.add_message_with_agent(uuid4(), "Quale versione si applica?")
+
+    assert clarify.called is ask
+    assert response.resources == []
+    if ask:
+        assert response.content == clarify.return_value
+        assert response.verification_status == "not_required"
+    if status == "unavailable":
+        assert "temporaneamente indisponibile" in response.content
+
+
+def test_document_clarification_does_not_repeat_the_last_question():
+    context = make_context()
+    context.search_attempted = True
+    context.mark_verification_failed("insufficient_evidence")
+    repository = FakeConversationRepository()
+    conversation_id = uuid4()
+    clarify = Mock(return_value="Quale versione del regolamento ti interessa?")
+    service = ConversationService(
+        repository,
+        AgentRuntime(FakeAgent([AIMessage("Bozza")]), context),
+        clarify=clarify,
+    )
+    service.add_message(conversation_id, "user", "Quale versione si applica?")
+    service.add_message(conversation_id, "assistant", clarify.return_value)
+
+    _, response = service.add_message_with_agent(conversation_id, "Non so quale.")
+
+    assert response.verification_status == "insufficient_evidence"
+    assert clarify.return_value not in response.content
