@@ -18,7 +18,7 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
     uv sync --locked --python /usr/local/bin/python --no-dev --no-cache
 
-ARG INSTALL_ONTOLOGY_SHACL=0
+ARG INSTALL_ONTOLOGY_SHACL=1
 COPY benchmarks/requirements-ontology-eval.txt /tmp/requirements-ontology-eval.txt
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
     if [ "$INSTALL_ONTOLOGY_SHACL" = "1" ]; then \

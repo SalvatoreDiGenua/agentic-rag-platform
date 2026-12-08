@@ -313,18 +313,21 @@ controllo SHACL. Ogni bozza conserva la propria politica sulle evidenze.
 
 Per il profilo locale con SHACL, installare le dipendenze in un ambiente già
 configurato per il backend con `uv pip install --no-deps -r benchmarks/requirements-ontology-eval.txt`.
-Per il profilo Docker, impostare `ONTOLOGY_SHACL_VALIDATE=true` in `backend/.env`
-ed eseguire dalla radice del progetto di prova:
+L'immagine Docker del backend installa il validatore SHACL di default. La
+validazione delle approvazioni è attiva con `ONTOLOGY_SHACL_VALIDATE=true`,
+come in `backend/.env.example`. Per aggiornare un'immagine esistente, eseguire
+dalla radice del progetto:
 
 ```text
-docker compose build --build-arg INSTALL_ONTOLOGY_SHACL=1 backend
-docker compose up -d --no-build --force-recreate backend worker
+docker compose build backend
+docker compose up -d --no-build --force-recreate --wait backend worker
 ```
 
 Per disattivare il controllo sulle approvazioni successive, impostare
-`ONTOLOGY_SHACL_VALIDATE=false` e ricreare l'API. Il build con
-`INSTALL_ONTOLOGY_SHACL=0` produce l'immagine di controllo. Se il flag è attivo
-e il validatore manca, l'approvazione restituisce `503`.
+`ONTOLOGY_SHACL_VALIDATE=false` e ricreare l'API. Per produrre l'immagine di
+controllo del benchmark, usare `docker compose build --build-arg
+INSTALL_ONTOLOGY_SHACL=0 backend`. Se il flag di validazione è attivo e il
+validatore manca, l'approvazione restituisce `503`.
 
 Il worker supporta `GRAPH_RESOLVE_DOCUMENT_ALIASES=true` per collegare tra chunk
 una sigla dichiarata esplicitamente nello stesso PDF. Il collegamento richiede
