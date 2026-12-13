@@ -462,6 +462,51 @@ def test_failure_during_checkpoint_prevents_refill():
     assert extractor.counts.model_calls == 2
 
 
+@pytest.mark.parametrize("fails", [True, False], ids=["timeout", "success"])
+def test_peer_finishing_during_refill_check_is_processed_before_submit(fails):
+    from concurrent.futures import Future
+
+    document, pages, chunks = fixture_chunks(4)
+    first, second, third, fourth = (Future() for _ in chunks)
+    valid = {"entities": [], "relations": []}
+    first.set_result(valid)
+    third.set_result(valid)
+    fourth.set_result(valid)
+    saved = []
+
+    def check_current():
+        # The first check after saving chunk 0 guards the next dispatch.
+        if saved and not second.done():
+            if fails:
+                second.set_exception(TimeoutError("provider"))
+            else:
+                second.set_result(valid)
+
+    def save(chunk, result, usage):
+        if chunk == chunks[1].id:
+            assert submit.call_count == 2
+        if chunk == chunks[2].id and not fails:
+            # Both slots should be refilled once the peer has been saved.
+            assert submit.call_count == 4
+        saved.append(chunk)
+
+    extractor = KnowledgeExtractor(
+        Mock(), max_concurrency=2, check_current=check_current, on_validated=save
+    )
+    with patch("app.knowledge_graph.extraction.ThreadPoolExecutor") as pool:
+        submit = pool.return_value.__enter__.return_value.submit
+        submit.side_effect = [first, second, third, fourth]
+        if fails:
+            with pytest.raises(TimeoutError, match="provider"):
+                extractor.extract(document, pages, chunks)
+            assert submit.call_count == 2
+            assert saved == [chunks[0].id]
+        else:
+            extractor.extract(document, pages, chunks)
+            assert submit.call_count == 4
+            assert saved == [chunk.id for chunk in chunks]
+
+
 def test_deadline_drains_active_peer_before_continuation():
     from app.knowledge_graph.checkpoints import GraphContinuation
 

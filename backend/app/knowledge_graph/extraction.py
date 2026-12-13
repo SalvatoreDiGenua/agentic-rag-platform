@@ -310,6 +310,7 @@ class KnowledgeExtractor:
 
         groups = enumerate(self._pending_groups(pending))
         limit = self.max_concurrency
+        batch = []
         active = {}
         ready = {}
         next_output = 0
@@ -326,15 +327,18 @@ class KnowledgeExtractor:
                     and not expired
                     and not any(future.done() for future in active)
                 ):
-                    batch = list(islice(groups, slots))
+                    batch.extend(islice(groups, slots - len(batch)))
                     if batch:
                         self._check_current()
                         expired = monotonic() >= deadline
-                        if not expired:
+                        # Keep the batch queued while we handle peers that finished
+                        # during the database check, including provider failures.
+                        if not expired and not any(future.done() for future in active):
                             for index, group in batch:
                                 future = executor.submit(self._invoke, group[0][1])
                                 active[future] = (index, group)
                                 self.counts.model_calls += 1
+                            batch.clear()
                 if not active:
                     break
                 done, _ = wait(active, return_when=FIRST_COMPLETED)
