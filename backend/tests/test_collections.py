@@ -923,12 +923,12 @@ def test_staged_upload_preserves_manual_metadata_and_obeys_graph_setting(service
     assert result.keywords == ["manual"]
 
 
-def test_samples_cover_newest_of_many_documents_with_fair_bounded_excerpts(
-    service, engine
-):
+@pytest.mark.parametrize("count", [1, 20, 21, 25, 43])
+@pytest.mark.parametrize("diverse", [False, True])
+def test_sample_query_budget(service, engine, count, diverse):
     collection = service.create(CollectionCreate())
     document_ids = []
-    for index in range(25):
+    for index in range(count):
         document_id = uuid4()
         document_ids.append(document_id)
         service.session.add(
@@ -950,6 +950,7 @@ def test_samples_cover_newest_of_many_documents_with_fair_bounded_excerpts(
                 )
             )
     service.session.commit()
+    collection_id = collection.id
     queries = []
 
     def count_queries(_connection, _cursor, statement, *_args):
@@ -957,19 +958,22 @@ def test_samples_cover_newest_of_many_documents_with_fair_bounded_excerpts(
 
     event.listen(engine, "before_cursor_execute", count_queries)
     try:
-        samples = service.repository.samples(collection.id)
+        samples = service.repository.samples(collection_id, diversify=diverse)
     finally:
         event.remove(engine, "before_cursor_execute", count_queries)
-    assert len(queries) <= 5
-    selected = {sample["document_id"] for sample in samples}
-    expected = {str(document_ids[index * 24 // 19]) for index in range(20)}
+    assert len(queries) == (4 if diverse else 3)
+    selected = list(dict.fromkeys(sample["document_id"] for sample in samples))
+    size = min(count, 20)
+    expected = [
+        str(document_ids[index * (count - 1) // max(1, size - 1)])
+        for index in range(size)
+    ]
     assert selected == expected
-    assert str(document_ids[-1]) in selected
-    assert str(document_ids[0]) in selected
-    assert len(samples) == 60
+    assert len(samples) == 3 * size
+    per_page = min(1500, 36000 // size // 3)
     budget_by_document = Counter()
     for sample in samples:
         budget_by_document[sample["document_id"]] += len(sample["text"])
-        assert len(sample["text"]) == 600
-    assert set(budget_by_document.values()) == {1800}
-    assert sum(budget_by_document.values()) == 36000
+        assert len(sample["text"]) == per_page
+    assert set(budget_by_document.values()) == {3 * per_page}
+    assert sum(budget_by_document.values()) == 3 * size * per_page
