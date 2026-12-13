@@ -65,3 +65,25 @@ def test_heartbeat_rejection_signals_cooperative_stop():
     finished.wait.return_value = False
     runner._heartbeat(Mock(), finished, lost, stop)
     assert lost.is_set()
+
+
+def test_progress_rejection_stops_without_a_separate_lease_read():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.services.ingestion import IngestionJobRunner
+
+    processor = Mock()
+    runner = IngestionJobRunner(
+        Mock(), settings=SimpleNamespace(), processor_factory=lambda: processor
+    )
+    repo = runner.repository = Mock()
+    repo.progress.return_value = False
+    processor.prepare.side_effect = lambda claim, progress, check: progress(
+        "chunking", 1, 2
+    )
+    assert runner.run_once()
+    repo.progress.assert_called_once_with(repo.claim.return_value, "chunking", 1, 2)
+    repo.current.assert_called_once_with(repo.claim.return_value)
+    repo.publish.assert_not_called()
+    repo.fail.assert_not_called()

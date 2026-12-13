@@ -277,7 +277,6 @@ class CollectionRepository:
         self, collection_id: UUID, *, diversify: bool = False
     ) -> list[dict[str, str]]:
         """Sample the collection's full chronology with a fair, bounded text budget."""
-        self.get(collection_id)
         document_count = (
             self.session.scalar(
                 select(func.count())
@@ -288,6 +287,8 @@ class CollectionRepository:
         )
         selected_count = min(20, document_count)
         if not selected_count:
+            # A matching document already proves existence via its foreign key.
+            self.get(collection_id)
             raise ValueError("Collection has insufficient extracted text.")
         ranked_documents = (
             select(

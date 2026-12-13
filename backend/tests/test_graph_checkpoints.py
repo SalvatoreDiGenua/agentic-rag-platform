@@ -44,7 +44,10 @@ def test_slice_resume_never_replays_checkpointed_provider_calls():
         slice_seconds=10,
     )
     with (
-        patch("app.knowledge_graph.extraction.monotonic", side_effect=[0, 0, 11]),
+        patch(
+            "app.knowledge_graph.extraction.monotonic",
+            side_effect=lambda: 11 if cache else 0,
+        ),
         pytest.raises(GraphContinuation),
     ):
         extractor.extract(document, pages, chunks)
@@ -110,10 +113,10 @@ def test_invalid_paid_peer_does_not_discard_valid_peer_checkpoint():
     document, pages, chunks = fixture_chunks(2)
     cache = {}
     model = Mock()
-    model.invoke.side_effect = [
-        {"entities": "invalid", "relations": []},
-        {"entities": [], "relations": []},
-    ]
+    model.invoke.side_effect = lambda messages: {
+        "entities": "invalid" if "Concept 0." in messages[-1][1] else [],
+        "relations": [],
+    }
     extractor = KnowledgeExtractor(
         model,
         max_concurrency=2,
@@ -377,3 +380,130 @@ def test_cli_resumes_slices_and_processes_siblings(monkeypatch):
     monkeypatch.setattr("sys.argv", ["indexing"])
     assert indexing.main() == 0
     assert calls == [documents[0], documents[1], documents[0], documents[0]]
+
+
+def test_refill_before_slow_peer():
+    from threading import Lock
+
+    _, pages, chunks = fixture_chunks(6)
+    saved = []
+    release = Event()
+    lock = Lock()
+    active = peak = 0
+
+    def invoke(messages):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        try:
+            if "Concept 0." in messages[-1][1]:
+                assert release.wait(2), "free slots were not refilled"
+            return {"entities": [], "relations": []}
+        finally:
+            with lock:
+                active -= 1
+
+    def save(chunk, result, usage):
+        saved.append(chunk)
+        if len(saved) == 3:
+            release.set()
+
+    extractor = KnowledgeExtractor(
+        Mock(invoke=invoke), max_concurrency=2, on_validated=save
+    )
+    rows = list(extractor._responses(chunks, {p.id: p for p in pages}))
+    assert [row[0] for row in rows] == [chunk.id for chunk in chunks]
+    assert saved[:3] == [chunk.id for chunk in chunks[1:4]]
+    assert peak == 2
+
+
+def test_vocabulary_rendered_once_per_configured_extractor():
+    document, pages, chunks = fixture_chunks()
+    model = Mock()
+    model.invoke.return_value = {"entities": [], "relations": []}
+    base = KnowledgeExtractor(model)
+    for marker in ("one", "two"):
+        vocab = Mock(
+            collection_id=uuid4(),
+            class_ids=("Entity", "Concept"),
+            predicate_ids=("uses",),
+        )
+        vocab.prompt.return_value = marker
+        base.for_collection(vocab.collection_id, vocab).extract(document, pages, chunks)
+        vocab.prompt.assert_called_once()
+        assert all(
+            call.args[0][0][1].endswith(marker) for call in model.invoke.call_args_list
+        )
+        model.reset_mock()
+
+
+def test_failure_during_checkpoint_prevents_refill():
+    from concurrent.futures import Future
+
+    document, pages, chunks = fixture_chunks()
+    first, second, third = Future(), Future(), Future()
+    first.set_result({"entities": [], "relations": []})
+    third.set_result({"entities": [], "relations": []})
+    saved = []
+
+    def save(chunk, result, usage):
+        saved.append(chunk)
+        if chunk == chunks[0].id:
+            second.set_exception(TimeoutError("provider"))
+
+    extractor = KnowledgeExtractor(Mock(), max_concurrency=2, on_validated=save)
+    with patch("app.knowledge_graph.extraction.ThreadPoolExecutor") as pool:
+        submit = pool.return_value.__enter__.return_value.submit
+        submit.side_effect = [first, second, third]
+        with pytest.raises(TimeoutError, match="provider"):
+            extractor.extract(document, pages, chunks)
+    assert saved == [chunks[0].id]
+    assert extractor.counts.model_calls == 2
+
+
+def test_deadline_drains_active_peer_before_continuation():
+    from app.knowledge_graph.checkpoints import GraphContinuation
+
+    document, pages, chunks = fixture_chunks()
+    saved = []
+    release = Event()
+
+    def invoke(messages):
+        if "Concept 1." in messages[-1][1]:
+            assert release.wait(2)
+        return {"entities": [], "relations": []}
+
+    def save(chunk, result, usage):
+        saved.append(chunk)
+        release.set()
+
+    extractor = KnowledgeExtractor(
+        Mock(invoke=invoke), max_concurrency=2, on_validated=save, slice_seconds=10
+    )
+    with (
+        patch(
+            "app.knowledge_graph.extraction.monotonic",
+            side_effect=lambda: 11 if saved else 0,
+        ),
+        pytest.raises(GraphContinuation),
+    ):
+        extractor.extract(document, pages, chunks)
+    assert saved == [chunks[0].id, chunks[1].id]
+    assert extractor.counts.model_calls == 2
+
+
+def test_cached_chunks_precede_noncontiguous_reuse_groups():
+    _, pages, chunks = fixture_chunks(4)
+    pages[3].text = chunks[3].text = pages[0].text
+    model = Mock()
+    model.invoke.return_value = {"entities": [], "relations": []}
+    extractor = KnowledgeExtractor(
+        model,
+        max_concurrency=2,
+        reuse_identical_inputs=True,
+        checkpoints={chunks[1].id: {"entities": [], "relations": []}},
+    )
+    rows = extractor._responses(chunks, {p.id: p for p in pages})
+    assert [row[0] for row in rows] == [chunks[i].id for i in (1, 0, 3, 2)]
+    assert extractor.counts.model_calls == 2

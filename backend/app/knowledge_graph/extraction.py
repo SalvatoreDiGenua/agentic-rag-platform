@@ -1,15 +1,12 @@
-# L'estrazione con il modello produce candidati che vengono controllati sulle citazioni
-# originali del PDF.
-
 """Extract candidate knowledge and anchor it to stored PDF page excerpts."""
 
 import json
 import re
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
-from itertools import batched
+from itertools import islice
 from threading import Event
 from time import monotonic
 from typing import Annotated, Literal
@@ -206,7 +203,12 @@ class KnowledgeExtractor:
         resolve_document_acronyms: bool = False,
     ):
         self.extractor = extractor
+        if max_concurrency < 1:
+            raise ValueError("Graph concurrency must be positive.")
         self.max_concurrency = max_concurrency
+        self._system_prompt = EXTRACTION_PROMPT + (
+            vocabulary.prompt() if vocabulary else ""
+        )
         self.vocabulary = vocabulary
         self.collection_id = collection_id
         if not 10 <= slice_seconds <= 600:
@@ -279,11 +281,7 @@ class KnowledgeExtractor:
     def _invoke(self, spans: list[DocumentSourceSpan]):
         return self.extractor.invoke(
             [
-                (
-                    "system",
-                    EXTRACTION_PROMPT
-                    + (self.vocabulary.prompt() if self.vocabulary else ""),
-                ),
+                ("system", self._system_prompt),
                 (
                     "human",
                     json.dumps([span.text for span in spans], ensure_ascii=False),
@@ -302,63 +300,82 @@ class KnowledgeExtractor:
             and (spans := _verified_spans(chunk, pages))
         )
         deadline = monotonic() + self.slice_seconds
-        with ThreadPoolExecutor(max_workers=self.max_concurrency) as executor:
-            pending: list[ChunkSource] = []
-            for chunk_id, spans in jobs:
-                # Il checkpoint consente di riprendere il documento senza richiamare il
-                # modello.
-                if chunk_id in self.checkpoints:
-                    check_stop(self.stop_event)
-                    yield chunk_id, spans, self.checkpoints[chunk_id]
-                else:
-                    pending.append((chunk_id, spans))
-            groups = self._pending_groups(pending)
-            for batch in batched(groups, self.max_concurrency):
-                self._check_current()
-                if monotonic() >= deadline:
-                    raise GraphContinuation(
-                        "Graph slice completed; more chunks remain."
-                    )
-                responses = [
-                    executor.submit(self._invoke, group[0][1]) for group in batch
-                ]
-                self.counts.model_calls += len(responses)
-                failure = None
-                # Preserve successful peers even if another already dispatched call fails.
-                for group, response in zip(batch, responses, strict=True):
+        pending: list[ChunkSource] = []
+        for chunk_id, spans in jobs:
+            if chunk_id in self.checkpoints:
+                check_stop(self.stop_event)
+                yield chunk_id, spans, self.checkpoints[chunk_id]
+            else:
+                pending.append((chunk_id, spans))
+
+        groups = enumerate(self._pending_groups(pending))
+        limit = self.max_concurrency
+        active = {}
+        ready = {}
+        next_output = 0
+        failure = None
+        expired = False
+        with ThreadPoolExecutor(max_workers=limit) as executor:
+            while True:
+                # Reserve one window for out-of-order results behind a slow call.
+                slots = min(limit - len(active), 2 * limit - len(active) - len(ready))
+                # A peer may have failed while the caller saved or consumed a result.
+                if (
+                    slots
+                    and failure is None
+                    and not expired
+                    and not any(future.done() for future in active)
+                ):
+                    batch = list(islice(groups, slots))
+                    if batch:
+                        self._check_current()
+                        expired = monotonic() >= deadline
+                        if not expired:
+                            for index, group in batch:
+                                future = executor.submit(self._invoke, group[0][1])
+                                active[future] = (index, group)
+                                self.counts.model_calls += 1
+                if not active:
+                    break
+                done, _ = wait(active, return_when=FIRST_COMPLETED)
+                for future in sorted(done, key=lambda f: active[f][0]):
+                    index, group = active.pop(future)
                     try:
-                        result = response.result()
-                        usage = None
-                        if isinstance(result, dict) and "raw" in result:
-                            usage = getattr(result["raw"], "usage_metadata", None)
-                            if usage:
-                                previous_in, previous_out = self.token_usage or (0, 0)
-                                self.token_usage = (
-                                    previous_in + usage["input_tokens"],
-                                    previous_out + usage["output_tokens"],
-                                )
-                            if result["parsing_error"] is not None:
-                                raise result["parsing_error"]
-                            result = result["parsed"]
-                        result = self.schema.model_validate(result)
-                    except Exception as error:  # noqa: BLE001 - preserve successful already-paid peers
+                        result, usage = self._validated_response(future.result())
+                    except Exception as error:  # noqa: BLE001 - drain already dispatched peers
                         failure = failure or error
                         continue
-                    token_pair = (
-                        (usage["input_tokens"], usage["output_tokens"])
-                        if usage
-                        else None
-                    )
-                    for chunk_id, spans in group:
+                    # Checkpoint now even when an earlier group is still running.
+                    for chunk_id, _spans in group:
                         self._check_current()
                         if self.on_validated is not None:
                             self.on_validated(
-                                chunk_id, result.model_dump(mode="json"), token_pair
+                                chunk_id, result.model_dump(mode="json"), usage
                             )
+                        usage = None
+                    ready[index] = (group, result)
+                while next_output in ready:
+                    group, result = ready.pop(next_output)
+                    next_output += 1
+                    for chunk_id, spans in group:
                         yield chunk_id, spans, result
-                        token_pair = None
-                if failure is not None:
-                    raise failure
+        if failure is not None:
+            raise failure
+        if expired:
+            raise GraphContinuation("Graph slice completed; more chunks remain.")
+
+    def _validated_response(self, result):
+        tokens = None
+        if isinstance(result, dict) and "raw" in result:
+            usage = getattr(result["raw"], "usage_metadata", None)
+            if usage:
+                tokens = (usage["input_tokens"], usage["output_tokens"])
+                previous_in, previous_out = self.token_usage or (0, 0)
+                self.token_usage = (previous_in + tokens[0], previous_out + tokens[1])
+            if result["parsing_error"] is not None:
+                raise result["parsing_error"]
+            result = result["parsed"]
+        return self.schema.model_validate(result), tokens
 
     def _pending_groups(
         self, pending: list[ChunkSource]

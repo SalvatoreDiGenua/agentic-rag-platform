@@ -103,7 +103,6 @@ class IngestionProcessor:
         check()
         progress("chunking", 0, None)
 
-        # Prepare chunks locally before sending their text to the gateway.
         chunker, chunks = self.chunk_pages(pages, get_embedding_tokenizer(), progress)
         leaves = leaf_chunks(chunks)
         if not leaves:
@@ -166,7 +165,9 @@ class IngestionJobRunner:
                 raise InterruptedError("Ingestion work was revoked or stopped.")
 
         def progress(stage, completed, total):
-            check()
+            # The progress UPDATE checks the same lease fence atomically.
+            if stop.is_set():
+                raise InterruptedError("Ingestion stopped.")
             if not self.repository.progress(claim, stage, completed, total):
                 raise InterruptedError("Ingestion lease was lost.")
             if stop.is_set():

@@ -2,9 +2,11 @@
 # passaggio attraversa un cambio di pagina.
 
 import re
+from bisect import bisect_right
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import groupby
+from operator import itemgetter
 
 from ..models.document import DocumentPage, DocumentPages, DocumentSourceSpan
 from .pdf_layout import PageBlock, block_offsets_valid
@@ -29,10 +31,12 @@ class SourceText:
     spans: list[tuple[int, DocumentSourceSpan]]
     embedding_prefix: str = ""
 
-    # Riporta le posizioni del testo riunito negli intervalli delle pagine originali.
     def page_spans(self, start: int, end: int) -> list[DocumentSourceSpan]:
         excerpts = []
-        for position, span in self.spans:
+        # Joined spans never overlap. A separator can put start in a gap.
+        first = max(0, bisect_right(self.spans, start, key=itemgetter(0)) - 1)
+        for index in range(first, len(self.spans)):
+            position, span = self.spans[index]
             if position >= end:
                 break
             left = max(0, start - position)

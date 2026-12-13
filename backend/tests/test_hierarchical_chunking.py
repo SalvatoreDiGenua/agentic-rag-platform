@@ -318,3 +318,42 @@ def test_usable_blocks_must_cover_the_canonical_page_before_chunking():
     assert len(chunks) == 1
     assert chunks[0].source_spans[0].text == page.text
     assert chunks[0].embedding_text is None
+
+
+def test_late_span_lookup():
+    from app.models.document import DocumentSourceSpan
+    from app.services.document_structure import SourceText
+
+    class Spans(list):
+        reads = 0
+
+        def __getitem__(self, index):
+            self.reads += 1
+            return super().__getitem__(index)
+
+        def __iter__(self):
+            for i in range(len(self)):
+                yield self[i]
+
+    spans = Spans()
+    for i in range(1024):
+        spans.append(
+            (
+                i * 5,
+                DocumentSourceSpan(
+                    page_id=uuid4(),
+                    page_number=i + 1,
+                    start_offset=10,
+                    end_offset=14,
+                    text="echo",
+                ),
+            )
+        )
+    source = SourceText(" ".join(["echo"] * 1024), spans)
+    result = source.page_spans(1022 * 5 + 1, 1023 * 5 + 2)
+    assert [(s.page_number, s.start_offset, s.end_offset, s.text) for s in result] == [
+        (1023, 11, 14, "cho"),
+        (1024, 10, 12, "ec"),
+    ]
+    assert spans.reads <= 15
+    assert source.page_spans(4, 5) == []
